@@ -4,13 +4,14 @@ import { parseFlames, flameToXML, parseGradientFile } from './engine/flamexml.js
 import { Renderer } from './engine/renderer.js';
 import { GPURenderer, gpuSupport, gpuFlameProblems } from './engine/gpu/gpurenderer.js';
 import { variationNames, variationInfo, defaultParams, variationCount, hasVariation, resolveName } from './engine/variations/registry.js';
+import { SCRIPT_LIST } from './engine/scripts/list.js';
 import { GENERATORS, goodRandomFlame, mutateFlame, fitView, randomPalette, PALETTE_PRESETS, presetPalette, NICE, randomVariation } from './engine/random.js';
 import { KERNEL_NAMES } from './engine/filters.js';
 import { el, numRow, selectRow, toast, download, fmtNum } from './ui/widgets.js';
 import { initTabs } from './ui/tabs.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -277,8 +278,26 @@ $('selExample').addEventListener('change', async () => {
 });
 
 for (const g of GENERATORS) $('selGen').append(el('option', { value: g, text: g }));
-function randomFlameAction() {
-  const f = goodRandomFlame($('selGen').value || 'Classic');
+// JWildfire's script-based random generator ("RunRandomScript"): any script, or one chosen script
+{
+  const grp = el('optgroup', { label: 'JWildfire scripts' });
+  grp.append(el('option', { value: 'script:', text: 'Scripts: any (random)' }));
+  for (const s of SCRIPT_LIST) grp.append(el('option', { value: 'script:' + s.name, text: s.name.replace(/\s+/g, ' ').trim() + (s.credit ? ' — ' + s.credit : '') }));
+  $('selGen').append(grp);
+  try { const g = localStorage.getItem('campfire.gen'); if (g && [...$('selGen').options].some(o => o.value === g)) $('selGen').value = g; } catch (e) { }
+  $('selGen').addEventListener('change', () => { try { localStorage.setItem('campfire.gen', $('selGen').value); } catch (e) { } });
+}
+let scriptMod = null;
+async function randomFlameAction() {
+  const g = $('selGen').value || 'Classic';
+  let f;
+  if (g.startsWith('script:')) {
+    try {
+      if (!scriptMod) { toast('Loading JWildfire scripts…'); scriptMod = await import('./engine/scripts/runscript.js'); }
+      f = scriptMod.randomScriptFlame(g.slice(7) || null);
+    } catch (e) { console.warn(e); toast('Script failed: ' + (e.message || e)); return; }
+    if (!f) { toast('That script did not produce a flame — try again'); return; }
+  } else f = goodRandomFlame(g);
   if (f) { setFlame(f); showWarnings([], ''); }
 }
 $('bRandom').onclick = randomFlameAction; $('bRandomTop').onclick = randomFlameAction;

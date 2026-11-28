@@ -344,6 +344,11 @@ class Compiler {
     if (t.v === '!') { this.next(); const e = this.unary(); return { code: `(!${this.toBool(e)})`, type: 'bool' }; }
     if (t.v === '~') { this.next(); const e = this.unary(); if (e.type !== 'int') fail('~'); return { code: `(~${e.code})`, type: 'int' }; }
     if (t.v === '++' || t.v === '--') { this.next(); const e = this.unary(); if (!e.lvalue) fail('++ non-lvalue'); return { code: `${t.v}${e.code}`, type: e.type }; }
+    if (t.v === '*' && this.peek(1) && this.ptrs && this.ptrs.has(this.peek(1).v)) {
+      // *p where p is an out-parameter of a helper function
+      this.next(); const id = this.next().v;
+      return { code: LN(id), type: this.lookup(id), lvalue: true };
+    }
     if (t.v === '&' || t.v === '*') fail('pointer');
     if (t.v === '(') {
       // cast?
@@ -472,9 +477,21 @@ class Compiler {
     }
     const h = this.helpers.get(name);
     if (h) {
-      const as = this.args();
-      if (as.length !== h.params.length) fail('helper arity ' + name);
-      return { code: `${h.glslName}(${as.map((a, i) => this.coerce(a, h.params[i])).join(', ')})`, type: h.ret };
+      const as = [];
+      this.expect('(');
+      for (let i = 0; i < h.params.length; i++) {
+        if (i) this.expect(',');
+        if (h.ptr && h.ptr[i]) {
+          // &local for an out-parameter
+          let code;
+          if (this.is('&')) { this.next(); const id = this.next().v; const ty = this.lookup(id); if (ty !== h.params[i]) fail('out arg type'); code = LN(id); }
+          else if (this.ptrs && this.ptrs.has(this.peek().v)) { const id = this.next().v; code = LN(id); }
+          else fail('out arg');
+          as.push(code);
+        } else as.push(this.coerce(this.assignExpr(), h.params[i]));
+      }
+      this.expect(')');
+      return { code: `${h.glslName}(${as.join(', ')})`, type: h.ret };
     }
     const m = MATH[name];
     if (!m) fail('unknown function ' + name);
@@ -527,8 +544,10 @@ export function compileHelpers(fnSrc, varName) {
       const pt = TYPE_NAMES[toks[q].v];
       if (pt === undefined) fail('helper param type ' + toks[q].v);
       q++;
-      if (toks[q].v === '*' || toks[q].v === '&') fail('pointer param');
-      params.push({ type: pt, name: toks[q].v });
+      let ptr = false;
+      if (toks[q].v === '*') { if (pt !== 'float' && pt !== 'int') fail('pointer param type'); ptr = true; q++; }
+      else if (toks[q].v === '&') fail('reference param');
+      params.push({ type: pt, name: toks[q].v, ptr });
       p = q + 1;
       if (toks[p].v === ',') p++;
     }
@@ -540,17 +559,18 @@ export function compileHelpers(fnSrc, varName) {
     p++;
   }
   // declare all first (helpers may call each other)
-  for (const f of funcs) helpers.set(f.name, { ret: f.ret, params: f.params.map(q => q.type), glslName: 'H_' + varName.replace(/[^A-Za-z0-9_]/g, '_') + '_' + f.name });
+  for (const f of funcs) helpers.set(f.name, { ret: f.ret, params: f.params.map(q => q.type), ptr: f.params.map(q => q.ptr), glslName: 'H_' + varName.replace(/[^A-Za-z0-9_]/g, '_') + '_' + f.name });
   for (const f of funcs) {
     const c = new Compiler({ varName: '\u0000', params: [], amountExpr: '0.0', paramExpr: () => '0.0', helpers, inFunction: true, retType: f.ret });
     c.toks = f.body; c.p = 0;
     c.push();
+    c.ptrs = new Set(f.params.filter(q => q.ptr).map(q => q.name));
     for (const q of f.params) c.declare(q.name, q.type);
     const body = c.block(null);
     if (c.uses.random) fail('helper uses RANDFLOAT');
     if (Object.values(c.uses).some(Boolean)) fail('helper uses template symbols');
     const h = helpers.get(f.name);
-    out.push(`${f.ret} ${h.glslName}(${f.params.map(q => `${q.type} ${LN(q.name)}`).join(', ')}) {\n${body}\n}`);
+    out.push(`${f.ret} ${h.glslName}(${f.params.map(q => `${q.ptr ? 'inout ' : ''}${q.type} ${LN(q.name)}`).join(', ')}) {\n${body}\n}`);
   }
   return { helpers, glsl: out.join('\n') };
 }

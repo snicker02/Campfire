@@ -3,6 +3,7 @@
 // Emits one ES module. Each class is wrapped in its own block scope.
 // Files that cannot be translated are reported on stderr and skipped.
 import fs from 'fs';
+import { fileURLToPath } from 'url';
 import path from 'path';
 
 const KEYWORDS = new Set(('abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for goto if implements import instanceof int interface long native new package private protected public return short static strictfp super switch synchronized this throw throws transient try void volatile while true false null var').split(' '));
@@ -151,7 +152,41 @@ function parseClass(toks, fileName) {
     if (toks[p].v === ';') { p++; continue; }
     const mods = new Set();
     while (MODIFIERS.has(toks[p].v)) { mods.add(toks[p].v); p++; }
-    if (['class', 'interface', 'enum'].includes(toks[p].v)) throw new Fail('inner type');
+    if (toks[p].v === 'class') {
+      // nested data class (fields only, e.g. "private static class Point { double x, y; }")
+      const iname = toks[p + 1].v;
+      let q = p + 2;
+      while (toks[q].v !== '{') q++;
+      const ie = matchClose(toks, q);
+      const fields = [];
+      let r = q + 1;
+      while (r < ie) {
+        while (MODIFIERS.has(toks[r].v)) r++;
+        if (toks[r].v === ';') { r++; continue; }
+        const ty = parseType(toks, r);
+        if (!ty || toks[ty.end + 1] && toks[ty.end + 1].v === '(') throw new Fail('inner type with methods');
+        r = ty.end;
+        for (;;) {
+          const fname = toks[r].v; r++;
+          let dims = ty.dims;
+          while (toks[r].v === '[' && toks[r + 1].v === ']') { dims++; r += 2; }
+          let init = null;
+          if (toks[r].v === '=') {
+            r++; const s0 = r; let d = 0;
+            while (r < ie) { const v = toks[r].v; if (toks[r].t === 'op') { if (v === '(' || v === '[' || v === '{') d++; else if (v === ')' || v === ']' || v === '}') d--; else if ((v === ',' || v === ';') && d === 0) break; } r++; }
+            init = toks.slice(s0, r);
+          }
+          fields.push({ name: fname, kind: typeKind(ty.base, dims), base: ty.base, dims, init });
+          if (toks[r].v === ',') { r++; continue; }
+          if (toks[r].v === ';') { r++; break; }
+          throw new Fail('inner field decl');
+        }
+      }
+      if (!ci.inner) ci.inner = new Map();
+      ci.inner.set(iname, fields);
+      p = ie + 1; continue;
+    }
+    if (['interface', 'enum'].includes(toks[p].v)) throw new Fail('inner type');
     if (toks[p].v === '{') throw new Fail('initializer block');
     if (toks[p].v === '<') throw new Fail('generic method');
     // constructor?
@@ -179,11 +214,15 @@ function parseClass(toks, fileName) {
       if (toks[b].v !== '{') throw new Fail('method body');
       const be = matchClose(toks, b);
       if (!DROP_METHODS.has(mname)) {
-        if (ci.methods.has(mname)) {
-          // allow overloads only if one of them is dropped-equivalent; otherwise fail
-          throw new Fail('overload ' + mname);
-        }
-        ci.methods.set(mname, { static: mods.has('static'), params, body: toks.slice(b + 1, be), ret: typeKind(ty.base, ty.dims) });
+        const md = { static: mods.has('static'), params, body: toks.slice(b + 1, be), ret: typeKind(ty.base, ty.dims) };
+        if (ci.methods.has(mname) || (ci.overloads && ci.overloads.has(mname))) {
+          if (!Conv.prototype.scriptMode) throw new Fail('overload ' + mname);
+          // script mode: overloads become name$0, name$1, ... chosen at the call site by argument kinds
+          if (!ci.overloads) ci.overloads = new Map();
+          if (!ci.overloads.has(mname)) { const first = ci.methods.get(mname); ci.methods.delete(mname); ci.methods.set(mname + '$0', first); ci.overloads.set(mname, [first]); }
+          const list = ci.overloads.get(mname);
+          ci.methods.set(mname + '$' + list.length, md); list.push(md);
+        } else ci.methods.set(mname, md);
       }
       p = be + 1; continue;
     }
@@ -586,7 +625,7 @@ class Conv {
       if (/^0[xX]/.test(v)) { if (/[lL]$/.test(v)) v = v.slice(0, -1); isInt = true; }
       let isLong = /[lL]$/.test(v);
       const isFloat = /[fF]$/.test(v) && !/^0[xX]/.test(v);
-      v = v.replace(/[fFdDlL]$/, '');
+      if (!/^0[xX]/.test(v)) v = v.replace(/[fFdDlL]$/, ''); // hex digits f/d are not suffixes
       if (/^0[0-7]+$/.test(v)) throw new Fail('octal');
       code = isFloat ? 'Math.fround(' + v + ')' : v; kind = isInt ? (isLong ? 'long' : 'int') : (isFloat ? 'float' : 'dbl');
       k = i + 1;
@@ -596,7 +635,7 @@ class Conv {
       const e = matchClose(toks, i);
       // cast?
       const ty = parseType(toks, i + 1);
-      if (ty && ty.end === e && (PRIMS.has(ty.base) || KNOWN_TYPES.has(ty.base)) && e + 1 < b && this.startsOperand(toks[e + 1])) {
+      if (ty && ty.end === e && (PRIMS.has(ty.base) || KNOWN_TYPES.has(ty.base) || (this.scriptMode && /^[A-Z]/.test(ty.base) && !this.lookupLocal(ty.base))) && e + 1 < b && this.startsOperand(toks[e + 1])) {
         const r = this.atom(toks, e + 1, b);
         let inner = r.code;
         if (ty.dims > 0 || !PRIMS.has(ty.base)) return { code: inner, kind: typeKind(ty.base, ty.dims), end: r.end };
@@ -642,10 +681,18 @@ class Conv {
         if (toks[e + 1] && toks[e + 1].v === '{') throw new Fail('anonymous class');
         const args = this.args(toks, p + 1, e);
         const cls = ty.base;
-        if (!['XYZPoint', 'DoubleWrapperWF', 'Error', 'IllegalArgumentException', 'IllegalStateException', 'RuntimeException'].includes(cls) && !this.all.has(cls)) throw new Fail('new ' + cls);
+        if (this.scriptMode && /Func$/.test(cls) && !this.all.has(cls)) { code = '__newVar(' + JSON.stringify(cls) + ')'; kind = 'obj:VariationFunc'; k = e + 1; }
+        else {
+        let innerOwner = null;
+        for (let c = this.ci; c && !innerOwner; c = this.all.get(c.base)) if (c.inner && c.inner.has(cls)) innerOwner = c;
+        if (innerOwner) { if (args.length) throw new Fail('inner ctor args'); code = 'new ' + innerOwner.name + '$' + cls + '()'; kind = 'obj:' + cls; k = e + 1; }
+        else {
+        if (!this.scriptMode && !['XYZPoint', 'DoubleWrapperWF', 'Error', 'IllegalArgumentException', 'IllegalStateException', 'RuntimeException'].includes(cls) && !this.all.has(cls)) throw new Fail('new ' + cls);
         if (cls.endsWith('Exception')) code = 'new Error(' + args.join(', ') + ')';
-        else code = 'new ' + cls + '(' + args.join(', ') + ')';
+        else code = 'new ' + cls.split('.').pop() + '(' + args.join(', ') + ')';
         kind = 'obj:' + cls; k = e + 1;
+        }
+        }
       } else throw new Fail('new form');
     } else if (t.t === 'id') {
       const v = t.v;
@@ -657,8 +704,33 @@ class Conv {
       else if (KEYWORDS.has(v) && !PRIMS.has(v)) throw new Fail('keyword in expr: ' + v);
       else {
         const isCall = toks[i + 1] && toks[i + 1].v === '(';
+        let ovEnd = 0;
         const loc = this.lookupLocal(v);
         if (loc !== null && !isCall) { code = v; kind = loc; }
+        else if (isCall && this.ci.overloads && this.ci.overloads.has(v)) {
+          // pick the overload whose parameter kinds fit the argument kinds (int args prefer int params)
+          const e = matchClose(toks, i + 1);
+          const segs = []; let s0 = i + 2, dd = 0;
+          for (let q = i + 2; q <= e; q++) {
+            if (q === e || (toks[q].t === 'op' && toks[q].v === ',' && dd === 0)) { if (q > s0) segs.push(this.expr(toks, s0, q)); s0 = q + 1; continue; }
+            const vv = toks[q].v; if (toks[q].t === 'op') { if (vv === '(' || vv === '[' || vv === '{') dd++; else if (vv === ')' || vv === ']' || vv === '}') dd--; }
+          }
+          const list = this.ci.overloads.get(v);
+          let best = -1, bestScore = -1;
+          list.forEach((m, n) => {
+            if (m.params.length !== segs.length) return;
+            let sc = 1;
+            for (let q = 0; q < segs.length; q++) {
+              const pk = m.params[q].kind, ak = segs[q].kind;
+              if (pk === ak) sc += 2; else if (isIntKind(pk) && !isIntKind(ak)) { sc = -1; break; } else sc += 1;
+            }
+            if (sc > bestScore) { bestScore = sc; best = n; }
+          });
+          if (best < 0) throw new Fail('no overload ' + v);
+          code = (list[best].static ? this.ci.name + '.' : 'this.') + v + '$' + best + '(' + segs.map(x => x.code).join(', ') + ')';
+          kind = list[best].ret;
+          ovEnd = e + 1;
+        }
         else if (isCall) {
           const mm = this.method(v);
           if (mm) { code = mm.m.static ? (mm.owner.name + '.' + v) : 'this.' + v; kind = mm.m.ret; }
@@ -674,9 +746,10 @@ class Conv {
           else if (v === 'MathLib') { code = 'MathLib'; kind = 'obj:MathLib'; }
           else if (v === this.ci.name || this.all.has(v)) { code = v; kind = 'obj:class'; }
           else if (GLOBALS.has(v)) { code = v; kind = (v === 'TRUE' || v === 'FALSE') ? 'int' : (/^[A-Z]/.test(v) ? 'obj:' + v : 'dbl'); }
+          else if (this.scriptMode && /^[A-Z]/.test(v)) { code = v; kind = 'obj:static'; }
           else throw new Fail('unknown ident ' + v);
         }
-        k = i + 1;
+        k = ovEnd || i + 1;
       }
     } else {
       throw new Fail('atom ' + t.v);
@@ -695,7 +768,7 @@ class Conv {
         else if (code.startsWith('Tools.')) { kind = INT_FUNCS.has(last) ? 'int' : 'dbl'; if (last === 'limitValue' && args.length) kind = 'dbl'; }
         else if (code.startsWith('MathLib.')) { kind = INT_FUNCS.has(last) ? 'int' : 'dbl'; }
         else if (code.startsWith('Double.') || code.startsWith('Integer.')) kind = (last === 'isNaN' || last === 'isInfinite') ? 'bool' : 'dbl';
-        else if (last === 'length') kind = 'int';
+        else if (last === 'length' || (this.scriptMode && (last === 'size' || last === 'nextInt' || last === 'parseInt' || last === 'indexOf'))) kind = 'int';
         else if (['equals', 'equalsIgnoreCase'].includes(last)) {
           // receiver.equals(x)
           const recv = code.slice(0, code.length - last.length - 1);
@@ -780,6 +853,11 @@ function emitClass(ci, all) {
   const lines = [];
   const baseName = ci.base === 'SimpleVariationFunc' || ci.base === 'VariationFunc' ? ci.base : (all.has(ci.base) ? ci.base : null);
   if (!baseName) throw new Fail('base ' + ci.base);
+  for (const [iname, fields] of ci.inner || []) {
+    cv.scopes = [new Map()];
+    const inits = fields.map(f => `this.${f.name} = ${f.init ? (f.init[0].v === '{' ? cv.arrayInit(f.init, 0, f.init.length - 1, f.base) : cv.coerce(cv.expr(f.init, 0, f.init.length), f.kind)) : defaultValue(f.kind)};`);
+    lines.push(`class ${ci.name}$${iname} { constructor() { ${inits.join(' ')} } }`);
+  }
   lines.push(`class ${ci.name} extends ${baseName} {`);
   // constructor: instance field inits + ctor body
   const ctorParts = [];
@@ -910,4 +988,5 @@ function main() {
   fs.writeFileSync(outFile + '.failed.json', JSON.stringify(failed, null, 1));
   console.error(`translated ${blocks.length}, failed ${failed.length}`);
 }
-main();
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) main();
+export { tokenize, parseClass, Conv, emitClass, Fail, matchClose, ClassInfo };

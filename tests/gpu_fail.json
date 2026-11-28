@@ -6,10 +6,11 @@
   "unknown identifier varpar": 1,
   "bitwise on non-int": 1,
   "unknown param scatterarea": 1,
-  "helper (": 1,
+  "helper (": 2,
   "return in variation": 3,
   "expected ) got": 1,
-  "unknown param freqx": 1
+  "unknown param freqx": 1,
+  "unknown function RANDINT": 1
  },
  "validate": [
   {
@@ -39,7 +40,7 @@
    "zAdd": false,
    "stat": true,
    "match": 0.8,
-   "why": "stat p0c1 q50 cpu=2.796 gpu=2.775 spread=0.400"
+   "why": "stat p0c1 q50 cpu=2.799 gpu=2.793 spread=0.400"
   },
   {
    "name": "chrysanthemum",
@@ -147,19 +148,12 @@
    "why": "stat p0c1 q50 cpu=0.02034 gpu=0.01976 spread=1.51"
   },
   {
-   "name": "iconattractor_js",
-   "ok": false,
-   "zAdd": false,
-   "match": 0.375,
-   "why": "pt1 z=false gpu=1515.8,1348.0,0.050000,0.062500 cpu=1515.8,1348.0,0.050000,0.17620"
-  },
-  {
    "name": "julia3Dq",
    "ok": false,
    "zAdd": false,
    "stat": true,
    "match": 0.4,
-   "why": "stat p0c0 q50 cpu=0.3950 gpu=-0.1946 spread=1.20"
+   "why": "stat p0c0 q50 cpu=0.4311 gpu=-0.2306 spread=1.35"
   },
   {
    "name": "juliac",
@@ -167,7 +161,7 @@
    "zAdd": false,
    "stat": true,
    "match": 0.6,
-   "why": "stat p0c0 q50 cpu=0.5435 gpu=0.1341 spread=0.00"
+   "why": "stat p0c0 q50 cpu=0.03625 gpu=0.03625 spread=0.00"
   },
   {
    "name": "julian2",
@@ -234,7 +228,7 @@
    "zAdd": false,
    "stat": true,
    "match": 0.6,
-   "why": "stat p0c0 q50 cpu=0.4322 gpu=0.4314 spread=1.30"
+   "why": "stat p0c0 q50 cpu=-0.1563 gpu=-0.1570 spread=1.40"
   },
   {
    "name": "post_point_symmetry_wf",
@@ -360,6 +354,14 @@
    "zAdd": true,
    "match": 0.03125,
    "why": "pt0 z=false gpu=0.52495,0.21205,0.050000,0.45530 cpu=-0.35106,0.18761,0.050000,0.45530"
+  },
+  {
+   "name": "bwrands",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.8,
+   "why": "stat p3c1 q50 cpu=-1.288 gpu=-1.288 spread=0.00"
   }
  ]
 }
