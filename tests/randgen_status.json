@@ -1,6 +1,7 @@
 {
  "ok": [
   "(All)",
+  "Affine3D",
   "Black&White",
   "Brokat",
   "Brokat3D",
@@ -36,6 +37,7 @@
   "Simple (stunning)",
   "Simple tiling",
   "Solid (experimental)",
+  "Solid (recursive)",
   "Solid (stunning)",
   "Solid Julia3D",
   "Spherical",
@@ -51,32 +53,24 @@
  ],
  "unavailable": [
   {
-   "name": "Affine3D",
-   "why": "variation not available: affine3D"
-  },
-  {
    "name": "Bokeh",
    "why": "bokeh is not available"
   },
   {
    "name": "Mandelbrot",
-   "why": "variation not available: fract_meteors_wf; variation not available: fract_salamander_wf; variation not available: fract_julia_wf; variation not available: fract_dragon_wf; variation not available: fract_mandelbrot_wf"
+   "why": "variation not available: fract_meteors_wf; variation not available: fract_salamander_wf; variation not available: fract_dragon_wf"
   },
   {
    "name": "Painterly",
    "why": "brush-stroke variations are not available"
   },
   {
-   "name": "Solid (recursive)",
-   "why": "variation not available: rhodonea; variation not available: polarplot2d_wf; variation not available: sunflower; variation not available: affine3D; variation not available: yplot2d_wf"
-  },
-  {
    "name": "Solid (shadows)",
-   "why": "variation not available: plane_wf"
+   "why": "index 0"
   },
   {
    "name": "Solid Labyrinth",
-   "why": "variation not available: dc_perlin; SolidLabyrinthRandomFlameGenerator; variation not available: dc_crackle_wf"
+   "why": "SolidLabyrinthRandomFlameGenerator; variation not available: dc_perlin; variation not available: dc_crackle_wf"
   }
  ]
 }

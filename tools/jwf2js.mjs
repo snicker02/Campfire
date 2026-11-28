@@ -210,7 +210,11 @@ function parseClass(toks, fileName) {
       const params = parseParams(toks.slice(p + 1, pe));
       let b = pe + 1;
       if (toks[b].v === 'throws') { while (toks[b].v !== '{' && toks[b].v !== ';') b++; }
-      if (toks[b].v === ';') { p = b + 1; continue; } // abstract
+      if (toks[b].v === ';') { // abstract: remember it, subclasses implement it
+        if (!ci.abstracts) ci.abstracts = new Map();
+        ci.abstracts.set(mname, typeKind(ty.base, ty.dims));
+        p = b + 1; continue;
+      }
       if (toks[b].v !== '{') throw new Fail('method body');
       const be = matchClose(toks, b);
       if (!DROP_METHODS.has(mname)) {
@@ -274,6 +278,7 @@ function parseParams(ptoks) {
 
 // ---------------------------------------------------------------- code conversion
 class Conv {
+  abstractKind(v) { for (let c = this.ci; c; c = this.all.get(c.base)) if (c.abstracts && c.abstracts.has(v)) return c.abstracts.get(v); return null; }
   constructor(ci, allClasses) {
     this.ci = ci; this.all = allClasses;
     this.scopes = [];
@@ -737,6 +742,7 @@ class Conv {
           if (mm) { code = mm.m.static ? (mm.owner.name + '.' + v) : 'this.' + v; kind = mm.m.ret; }
           else if (BASE_METHODS.has(v)) { code = 'this.' + v; kind = v === 'limitIntVal' ? 'int' : 'dbl'; }
           else if (GLOBALS.has(v)) { code = v; kind = INT_FUNCS.has(v) ? 'int' : 'dbl'; if (v === 'round') kind = 'long'; }
+          else if (this.abstractKind(v)) { code = 'this.' + v; kind = this.abstractKind(v); }
           else if (this.scriptMode) { code = 'this.' + v; kind = 'dbl'; } // abstract / inherited from a runtime base
           else throw new Fail('unknown call ' + v);
         } else {
