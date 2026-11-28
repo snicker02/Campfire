@@ -2,6 +2,7 @@
 import { newFlame, newXForm, newVariation, cloneFlame, identity6, PALETTE_SIZE } from './engine/flame.js';
 import { parseFlames, flameToXML, parseGradientFile } from './engine/flamexml.js';
 import { Renderer } from './engine/renderer.js';
+import { GPURenderer, gpuSupport, gpuFlameProblems } from './engine/gpu/gpurenderer.js';
 import { variationNames, variationInfo, defaultParams, variationCount, hasVariation, resolveName } from './engine/variations/registry.js';
 import { GENERATORS, goodRandomFlame, mutateFlame, fitView, randomPalette, PALETTE_PRESETS, presetPalette, NICE, randomVariation } from './engine/random.js';
 import { KERNEL_NAMES } from './engine/filters.js';
@@ -9,7 +10,7 @@ import { el, numRow, selectRow, toast, download, fmtNum } from './ui/widgets.js'
 import { initTabs } from './ui/tabs.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.1.3';
+const VERSION = '0.2.0';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -42,8 +43,7 @@ function threadCount() {
   return app.threads > 0 ? Math.min(app.threads, hc) : hc;
 }
 try { app.threads = +localStorage.getItem('campfire.threads') || 0; } catch (e) { app.threads = 0; }
-const preview = new Renderer({
-  workers: threadCount(),
+const previewOpts = {
   onImage: (rgba, w, h) => {
     if (cRender.width !== w || cRender.height !== h) { cRender.width = w; cRender.height = h; imgData = null; }
     if (!imgData || imgData.width !== w || imgData.height !== h) imgData = new ImageData(w, h);
@@ -55,7 +55,39 @@ const preview = new Renderer({
     $('stRate').textContent = p.rate ? `${(p.rate / 1e6).toFixed(1)} M it/s` : '';
   },
   onWarnings: (w) => showRenderWarnings(w),
-});
+};
+// CPU (web workers) and GPU (WebGL2) previews; exactly one is active
+const cpuPreview = new Renderer({ workers: threadCount(), ...previewOpts });
+let gpuPreview = null;
+let preview = cpuPreview;
+try { app.device = localStorage.getItem('campfire.device') === 'gpu' ? 'gpu' : 'cpu'; } catch (e) { app.device = 'cpu'; }
+// the device a render actually runs on: GPU mode falls back to the CPU (with a visible note) for flames the GPU can't do
+function setDeviceStatus(dev, why) {
+  const st = $('stDevice'), note = $('devNote');
+  st.textContent = dev === 'gpu' ? 'GPU' : (app.device === 'gpu' ? 'CPU (fallback)' : 'CPU');
+  st.className = dev === 'gpu' ? 'dev gpu' : (app.device === 'gpu' ? 'dev fallback' : 'dev');
+  st.title = why || '';
+  note.hidden = !(app.device === 'gpu' && why);
+  note.textContent = why ? 'Rendering on the CPU: ' + why : '';
+}
+function startPreview(w, h, q) {
+  if (app.device === 'gpu') {
+    const sup = gpuSupport();
+    if (sup.ok) {
+      if (!gpuPreview) gpuPreview = new GPURenderer({ ...previewOpts, walkers: 256 });
+      if (gpuPreview.start(app.flame, w, h, q)) {
+        cpuPreview.stop();
+        preview = gpuPreview;
+        setDeviceStatus('gpu');
+        return;
+      }
+      setDeviceStatus('cpu', gpuPreview.lastError);
+    } else setDeviceStatus('cpu', 'this browser has no GPU support (' + sup.reason + ')');
+  } else setDeviceStatus('cpu');
+  if (gpuPreview) gpuPreview.stop();
+  preview = cpuPreview;
+  cpuPreview.start(app.flame, w, h, q);
+}
 
 let stageW = 1, stageH = 1;
 let restartPending = null;
@@ -74,7 +106,7 @@ function restart(draft = false) {
     restartPending = null;
     if (!app.flame) return;
     const [w, h] = renderSize(draft);
-    preview.start(app.flame, w, h, draft ? Math.min(10, app.previewQ) : app.previewQ);
+    startPreview(w, h, draft ? Math.min(10, app.previewQ) : app.previewQ);
     if (app.paused) setPaused(false);
   });
 }
@@ -640,7 +672,19 @@ $('selPrevQ').addEventListener('change', () => { app.previewQ = +$('selPrevQ').v
   sel.addEventListener('change', () => {
     app.threads = +sel.value;
     try { localStorage.setItem('campfire.threads', app.threads); } catch (e) { }
-    preview.setWorkers(threadCount());
+    cpuPreview.setWorkers(threadCount());
+    restart();
+  });
+}
+{
+  const sel = $('selDevice'), sup = gpuSupport();
+  if (!sup.ok) { sel.querySelector('option[value="gpu"]').textContent = 'GPU (not available)'; sel.querySelector('option[value="gpu"]').disabled = true; if (app.device === 'gpu') app.device = 'cpu'; }
+  sel.value = app.device;
+  $('rowThreads').hidden = app.device === 'gpu';
+  sel.addEventListener('change', () => {
+    app.device = sel.value === 'gpu' ? 'gpu' : 'cpu';
+    try { localStorage.setItem('campfire.device', app.device); } catch (e) { }
+    $('rowThreads').hidden = app.device === 'gpu';
     restart();
   });
 }
@@ -682,18 +726,26 @@ $('bRender').onclick = () => {
   finalSize = [w, h];
   $('bRender').disabled = true; $('bRenderCancel').hidden = false; $('rProg').hidden = false; $('rResult').hidden = true;
   const t0 = performance.now();
-  finalR = new Renderer({
-    workers, toneLive: false, postEvery: 1500, float32: rasterBytes > 64e6,
+  const finalOpts = {
     onProgress: (p) => {
       const frac = Math.min(1, p.density / p.target);
       $('rProg').firstElementChild.style.width = (frac * 100).toFixed(1) + '%';
       const el2 = (performance.now() - t0) / 1000;
       const eta = frac > 0.02 ? el2 * (1 - frac) / frac : 0;
-      $('rProg').lastElementChild.textContent = `${(frac * 100).toFixed(1)}%  ·  ${(p.rate / 1e6).toFixed(1)} M it/s${eta ? '  ·  ~' + Math.ceil(eta) + ' s left' : ''}`;
+      $('rProg').lastElementChild.textContent = `${p.gpu ? 'GPU' : 'CPU'}  ·  ${(frac * 100).toFixed(1)}%  ·  ${(p.rate / 1e6).toFixed(1)} M it/s${eta ? '  ·  ~' + Math.ceil(eta) + ' s left' : ''}`;
     },
     onImage: (rgba, iw, ih) => finishRender(rgba, iw, ih),
-  });
-  finalR.start(cloneFlame(app.flame), w, h, q);
+    onWarnings: (w) => showRenderWarnings(w),
+  };
+  const fl = cloneFlame(app.flame);
+  if (app.device === 'gpu' && gpuSupport().ok) {
+    finalR = new GPURenderer({ ...finalOpts, toneLive: false, walkers: 512 });
+    if (finalR.start(fl, w, h, q)) return;
+    toast('Rendering on the CPU: ' + finalR.lastError);
+    finalR.destroy();
+  }
+  finalR = new Renderer({ workers, toneLive: false, postEvery: 1500, float32: rasterBytes > 64e6, ...finalOpts });
+  finalR.start(fl, w, h, q);
 };
 $('bRenderCancel').onclick = () => { if (finalR) { finalR.destroy(); finalR = null; } endRender(); toast('Render cancelled'); };
 function endRender() {

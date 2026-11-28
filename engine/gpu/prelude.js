@@ -1,0 +1,41 @@
+// prelude.js — GLSL helpers with C/Java semantics used by the translated JWildfire GPU variation code.
+export const GLSL_PRELUDE = `
+const float PI = 3.141592653589793;
+const float M_PI = 3.141592653589793;
+const float M_PI_F = 3.141592653589793;
+const float M_PI_2_F = 1.5707963267949;
+const float M_PI_4_F = 0.78539816339745;
+const float M_1_PI_F = 0.31830988618379;
+const float M_2_PI_F = 0.63661977236758;
+const float M_E = 2.718281828459045;
+const float M_SQRT2 = 1.4142135623730951;
+const float EPSILON = 0.000000001;
+const float epsilon = 1.0e-20;
+float c_sqr(float x) { return x * x; }
+float c_sqrt_safe(float x) { return x <= 0.0 ? 0.0 : sqrt(x); }
+float c_frac(float x) { return x - trunc(x); }
+float c_fmod(float x, float y) { return x - y * trunc(x / y); }
+float c_round(float x) { return x < 0.0 ? -floor(-x + 0.5) : floor(x + 0.5); }
+int c_lround(float x) { return int(c_round(x)); }
+int c_lrint(float x) { return int(roundEven(x)); }
+float c_log10(float x) { return log(x) * 0.4342944819032518; }
+float c_log1p(float x) { return log(1.0 + x); }
+float c_expm1(float x) { return exp(x) - 1.0; }
+float c_cbrt(float x) { return x < 0.0 ? -pow(-x, 1.0 / 3.0) : pow(x, 1.0 / 3.0); }
+float c_hypot(float x, float y) { return sqrt(x * x + y * y); }
+float c_copysign(float m, float s) { return s < 0.0 ? -abs(m) : abs(m); }
+bool c_isfinite(float x) { return !isnan(x) && !isinf(x); }
+float c_erf(float z) {
+  float t = 1.0 / (1.0 + 0.5 * abs(z));
+  float a = 1.0 - t * exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
+  return z >= 0.0 ? a : -a;
+}
+// C/JavaScript pow: negative base with integer exponent is defined
+float c_pow(float x, float y) {
+  if (x >= 0.0) return (x == 0.0 && y == 0.0) ? 1.0 : pow(x, y);
+  if (y == trunc(y)) { float r = pow(-x, y); return (mod(y, 2.0) == 1.0) ? -r : r; }
+  return intBitsToFloat(0x7fc00000);
+}
+vec2 c_pow(vec2 x, vec2 y) { return vec2(c_pow(x.x, y.x), c_pow(x.y, y.y)); }
+vec3 c_pow(vec3 x, vec3 y) { return vec3(c_pow(x.x, y.x), c_pow(x.y, y.y), c_pow(x.z, y.z)); }
+`;

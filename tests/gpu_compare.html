@@ -1,0 +1,49 @@
+<!doctype html><meta charset=utf-8><title>gpu vs cpu</title>
+<script type=module>
+import { parseFlames } from '../engine/flamexml.js';
+import { FlameIterator } from '../engine/iterator.js';
+import { toneMap, achievedDensity } from '../engine/tonemap.js';
+import { GPURenderer } from '../engine/gpu/gpurenderer.js';
+const W = 320, H = 240, DENS = 40;
+function cpuRender(flame) {
+  const it = new FlameIterator(flame, W, H, 1234);
+  const v = it.view, acc = new Float64Array(v.rasterW * v.rasterH * 4);
+  const target = DENS * v.rasterW * v.rasterH / v.os;
+  while (it.samples < target) it.iterate(20000, acc);
+  let h = 0; for (let i = 3; i < acc.length; i += 4) h += acc[i]; window.LASTC = h / it.samples;
+  return toneMap(flame, acc, v, achievedDensity(it.samples, v));
+}
+function gpuRender(flame) {
+  return new Promise((res, rej) => {
+    const r = new GPURenderer({ toneLive: false, tileBytes: window.TILEB || undefined, onImage: (img) => { const c = img.slice(); let h = 0; for (let i = 3; i < r.acc.length; i += 4) h += r.acc[i]; window.LASTG = h / r.samples; r.destroy(); res(c); } });
+    if (!r.start(flame, W, H, DENS)) rej(new Error(r.lastError));
+  });
+}
+function lum(img, bw, bh) {
+  const out = new Float64Array(bw * bh), sx = W / bw, sy = H / bh;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = (y * W + x) * 4; out[Math.floor(y / sy) * bw + Math.floor(x / sx)] += 0.3 * img[k] + 0.59 * img[k + 1] + 0.11 * img[k + 2]; }
+  return out.map(v => v / (sx * sy));
+}
+function corr(a, b) {
+  let ma = 0, mb = 0; for (let i = 0; i < a.length; i++) { ma += a[i]; mb += b[i]; } ma /= a.length; mb /= a.length;
+  let sab = 0, saa = 0, sbb = 0; for (let i = 0; i < a.length; i++) { const da = a[i] - ma, db = b[i] - mb; sab += da * db; saa += da * da; sbb += db * db; }
+  return { r: sab / Math.sqrt(saa * sbb + 1e-12), ma, mb };
+}
+window.compare = async (files) => {
+  const out = [];
+  for (const f of files) {
+    const fl = parseFlames(await (await fetch('../examples/' + f)).text()).flames[0]; if (window.MOD) window.MOD(fl);
+    try {
+      const t0 = performance.now(); const c = cpuRender(fl); const t1 = performance.now();
+      const g = await gpuRender(fl); const t2 = performance.now();
+      const a = lum(c, 40, 30), b = lum(g, 40, 30);
+      const k = corr(a, b);
+      let mad = 0; for (let i = 0; i < a.length; i++) mad += Math.abs(a[i] - b[i]); mad /= a.length;
+      out.push({ f, r: +k.r.toFixed(4), meanCpu: +k.ma.toFixed(1), meanGpu: +k.mb.toFixed(1), mad: +mad.toFixed(2), hitC: +window.LASTC.toFixed(3), hitG: +window.LASTG.toFixed(3), cpuMs: Math.round(t1 - t0), gpuMs: Math.round(t2 - t1) });
+      if (window.SAVE) window.SAVE[f] = { c: Array.from(c), g: Array.from(g) };
+    } catch (e) { out.push({ f, err: String(e.message || e).slice(0, 300) }); }
+  }
+  return out;
+};
+window.ready = true;
+</script>

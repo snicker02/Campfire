@@ -134,3 +134,7 @@ body.tabbed.land aside#panel { grid-column: 2; grid-row: 2; border-left: 1px sol
   input[type=checkbox] { width: 19px; height: 19px; }
   .xflist button { min-width: 46px; }
 }
+#status .dev { font-weight: 600; }
+#status .dev.gpu { color: #9fe3a0; }
+#status .dev.fallback { color: #ffc27a; }
+#devNote { color: #ffc27a; }

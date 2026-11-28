@@ -1,0 +1,365 @@
+{
+ "translate": {
+  "unknown function atan": 1,
+  "unknown template symbol": 2,
+  "assign to non-lvalue": 2,
+  "unknown identifier varpar": 1,
+  "bitwise on non-int": 1,
+  "unknown param scatterarea": 1,
+  "helper (": 1,
+  "return in variation": 3,
+  "expected ) got": 1,
+  "unknown param freqx": 1
+ },
+ "validate": [
+  {
+   "name": "brick",
+   "ok": false,
+   "zAdd": true,
+   "match": 0.765625,
+   "why": "pt0 z=false gpu=-0.21380,0.064553,0.050000,0.45530 cpu=0.18620,0.064552,0.050000,0.45530"
+  },
+  {
+   "name": "cell",
+   "ok": false,
+   "zAdd": false,
+   "match": 0,
+   "why": "pt0 z=true gpu=1.4662,-0.42455,0.050000,0.45530 cpu=1.4662,-0.42455,0.29923,0.45530"
+  },
+  {
+   "name": "chainmail",
+   "ok": false,
+   "zAdd": true,
+   "match": 0.671875,
+   "why": "pt7 z=false gpu=0.0067338,0.19647,0.050000,0.93014 cpu=0.19326,0.19643,0.050000,0.93014"
+  },
+  {
+   "name": "checkerboard_wf",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.8,
+   "why": "stat p0c1 q50 cpu=2.796 gpu=2.775 spread=0.400"
+  },
+  {
+   "name": "chrysanthemum",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.6,
+   "why": "stat p0c0 q50 cpu=0.1000 gpu=0.09998 spread=0.964"
+  },
+  {
+   "name": "chunk",
+   "ok": false,
+   "zAdd": false,
+   "match": 0.125,
+   "why": "pt0 z=true gpu=0.10000,0.20000,0.29923,0.45530 cpu=0.10000,0.20000,0.050000,0.45530"
+  },
+  {
+   "name": "circular2",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.875,
+   "why": "stat p0c1 q50 cpu=0.5053 gpu=0.3603 spread=1.66"
+  },
+  {
+   "name": "circular",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.875,
+   "why": "stat p1c0 q50 cpu=0.6859 gpu=0.8192 spread=2.37"
+  },
+  {
+   "name": "circus",
+   "ok": false,
+   "zAdd": false,
+   "match": 0,
+   "why": "pt0 z=true gpu=1.0633,0.084614,0.050000,0.45530 cpu=1.0633,-0.16462,0.29923,0.45530"
+  },
+  {
+   "name": "complex",
+   "ok": false,
+   "why": "ERROR: 0:167: '[]' : array index out of range\n"
+  },
+  {
+   "name": "cos2_bs",
+   "ok": false,
+   "zAdd": false,
+   "match": 0,
+   "why": "pt0 z=true gpu=0.48921,0.50900,-0.19923,0.45530 cpu=0.48921,0.50900,0.29923,0.45530"
+  },
+  {
+   "name": "cylinder",
+   "ok": false,
+   "zAdd": false,
+   "match": 0,
+   "why": "pt0 z=true gpu=0.81576,-0.13545,0.40734,0.45530 cpu=0.81576,-0.13545,0.29923,0.45530"
+  },
+  {
+   "name": "dc_gnarly",
+   "ok": false,
+   "zAdd": true,
+   "stat": true,
+   "match": 0.6,
+   "why": "stat p0c0 q50 cpu=0.5364 gpu=0.5459 spread=1.55"
+  },
+  {
+   "name": "hypertile1",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.7,
+   "why": "stat p0c0 q50 cpu=0.9638 gpu=0.9638 spread=0.450"
+  },
+  {
+   "name": "hypertile2",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.6,
+   "why": "stat p0c0 q50 cpu=-0.1756 gpu=-0.1752 spread=1.45"
+  },
+  {
+   "name": "hypertile3D1",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.5,
+   "why": "stat p0c0 q50 cpu=0.9725 gpu=0.9725 spread=0.435"
+  },
+  {
+   "name": "hypertile3D2",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.6,
+   "why": "stat p0c1 q50 cpu=0.02034 gpu=0.01976 spread=1.51"
+  },
+  {
+   "name": "hypertile3D2b",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.6,
+   "why": "stat p0c1 q50 cpu=0.02034 gpu=0.01976 spread=1.51"
+  },
+  {
+   "name": "iconattractor_js",
+   "ok": false,
+   "zAdd": false,
+   "match": 0.375,
+   "why": "pt1 z=false gpu=1515.8,1348.0,0.050000,0.062500 cpu=1515.8,1348.0,0.050000,0.17620"
+  },
+  {
+   "name": "julia3Dq",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.4,
+   "why": "stat p0c0 q50 cpu=0.3950 gpu=-0.1946 spread=1.20"
+  },
+  {
+   "name": "juliac",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.6,
+   "why": "stat p0c0 q50 cpu=0.5435 gpu=0.1341 spread=0.00"
+  },
+  {
+   "name": "julian2",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.6,
+   "why": "stat p0c0 q50 cpu=0.02460 gpu=0.02460 spread=0.00"
+  },
+  {
+   "name": "juliaq",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.6,
+   "why": "stat p0c0 q50 cpu=-0.05667 gpu=0.2567 spread=2.17e-7"
+  },
+  {
+   "name": "linearT3D",
+   "ok": false,
+   "zAdd": false,
+   "match": 0.015625,
+   "why": "pt0 z=false gpu=1.0185,-0.18216,0.34688,0.45530 cpu=1.0185,-0.18216,0.25923,0.45530"
+  },
+  {
+   "name": "log_db",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.775,
+   "why": "stat p0c1 q50 cpu=-0.08948 gpu=-0.08948 spread=15.1"
+  },
+  {
+   "name": "onion",
+   "ok": false,
+   "zAdd": false,
+   "match": 0,
+   "why": "pt0 z=false gpu=0.48863,0.052894,0.050000,0.45530 cpu=0.48863,0.052894,1.0892,0.45530"
+  },
+  {
+   "name": "ouroboros",
+   "ok": false,
+   "zAdd": true,
+   "match": 0.0625,
+   "why": "pt0 z=false gpu=0.18393,0.21968,0.050000,0.45530 cpu=0.24367,0.23370,0.050000,0.45530"
+  },
+  {
+   "name": "ovoid3d",
+   "ok": false,
+   "zAdd": false,
+   "match": 0.09375,
+   "why": "pt0 z=false gpu=0.68114,-0.019975,0.21344,0.45530 cpu=0.64354,-0.0057414,0.20286,0.45530"
+  },
+  {
+   "name": "perspective",
+   "ok": false,
+   "zAdd": false,
+   "match": 0,
+   "why": "pt0 z=false gpu=0.89785,-0.045794,0.050000,0.45530 cpu=0.86553,0.037126,0.050000,0.45530"
+  },
+  {
+   "name": "phoenix_julia",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.6,
+   "why": "stat p0c0 q50 cpu=0.4322 gpu=0.4314 spread=1.30"
+  },
+  {
+   "name": "post_point_symmetry_wf",
+   "ok": false,
+   "zAdd": false,
+   "match": 0.875,
+   "why": "pt1 z=false gpu=1.2689,1.3718,0.99568,0.85703 cpu=0.49554,-0.81826,0.99568,0.85703"
+  },
+  {
+   "name": "pre_blur",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.5,
+   "why": "stat p0c0 q50 cpu=1.074 gpu=1.110 spread=2.09"
+  },
+  {
+   "name": "pre_circlecrop",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.36363636363636365,
+   "why": "stat hide 0 vs 2048"
+  },
+  {
+   "name": "pre_flatten",
+   "ok": false,
+   "zAdd": false,
+   "match": 0,
+   "why": "pt0 z=false gpu=1.1078,-0.41931,0.062308 cpu=1.1078,-0.41931,0.31154"
+  },
+  {
+   "name": "r_circleblur",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.85,
+   "why": "stat p1c0 q50 cpu=-0.3875 gpu=-0.3860 spread=0.0361"
+  },
+  {
+   "name": "rays3",
+   "ok": false,
+   "zAdd": false,
+   "match": 0.203125,
+   "why": "pt0 z=false gpu=0.020035,-1.8697,0.050000,0.45530 cpu=0.017832,-1.6641,0.050000,0.45530"
+  },
+  {
+   "name": "recurrenceplot",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.6,
+   "why": "stat p0c0 q50 cpu=0.03943 gpu=0.000 spread=0.605"
+  },
+  {
+   "name": "ripple",
+   "ok": false,
+   "zAdd": false,
+   "match": 0,
+   "why": "pt0 z=true gpu=0.86514,-0.32747,0.24923,0.45530 cpu=0.86514,-0.32747,0.29923,0.45530"
+  },
+  {
+   "name": "rippled",
+   "ok": false,
+   "zAdd": false,
+   "match": 0,
+   "why": "pt0 z=false gpu=0.78516,-0.056043,0.050000,0.45530 cpu=0.88516,0.14396,0.050000,0.45530"
+  },
+  {
+   "name": "rose_wf",
+   "ok": false,
+   "zAdd": true,
+   "stat": true,
+   "match": 0.8,
+   "why": "stat p0c1 q50 cpu=0.1899 gpu=0.4392 spread=0.0154"
+  },
+  {
+   "name": "shredlin",
+   "ok": false,
+   "zAdd": false,
+   "match": 0,
+   "why": "pt0 z=false gpu=1.1431,-0.16772,0.050000,0.45530 cpu=1.0431,-0.36772,0.050000,0.45530"
+  },
+  {
+   "name": "vogel",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.6,
+   "why": "stat p0c0 q50 cpu=4.062 gpu=3.132 spread=7.30"
+  },
+  {
+   "name": "voronoi_fold",
+   "ok": false,
+   "zAdd": true,
+   "match": 0.078125,
+   "why": "pt0 z=false gpu=0.78138,-0.13491,0.050000,0.45530 cpu=1.2289,-0.11964,0.050000,0.45530"
+  },
+  {
+   "name": "waves22",
+   "ok": false,
+   "zAdd": false,
+   "match": 0.28125,
+   "why": "pt0 z=false gpu=0.98452,-0.098164,0.050000,0.45530 cpu=0.98788,-0.098164,0.050000,0.45530"
+  },
+  {
+   "name": "waves42",
+   "ok": false,
+   "zAdd": false,
+   "match": 0.734375,
+   "why": "pt7 z=false gpu=0.84100,-1.0270,0.050000,0.93014 cpu=0.84674,-1.0269,0.050000,0.93014"
+  },
+  {
+   "name": "waves4",
+   "ok": false,
+   "zAdd": false,
+   "match": 0.71875,
+   "why": "pt3 z=false gpu=-0.54230,-1.2553,0.050000,0.30170 cpu=-0.53959,-1.2553,0.050000,0.30170"
+  },
+  {
+   "name": "worley",
+   "ok": false,
+   "zAdd": true,
+   "match": 0.03125,
+   "why": "pt0 z=false gpu=0.52495,0.21205,0.050000,0.45530 cpu=-0.35106,0.18761,0.050000,0.45530"
+  }
+ ]
+}
