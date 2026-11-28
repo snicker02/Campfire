@@ -42,7 +42,9 @@ const TYPE_NAMES = {
   float: 'float', double: 'float', int: 'int', long: 'int', short: 'int', bool: 'bool', unsigned: 'int', uint: 'int',
   float2: 'vec2', float3: 'vec3', float4: 'vec4', vec2: 'vec2', vec3: 'vec3', vec4: 'vec4',
   int2: 'ivec2', int3: 'ivec3', void: 'void',
+  Complex: 'Complex', // the FARender kernel's complex-number struct (see tools/gpu_complex.cu)
 };
+const COMPLEX_FIELDS = ['re', 'im', 'per_fix', 'save_re', 'save_im'];
 const isVec = (t) => t === 'vec2' || t === 'vec3' || t === 'vec4';
 const isNum = (t) => t === 'float' || t === 'int' || isVec(t);
 
@@ -65,6 +67,9 @@ const MATH = {
   sqrf: F('c_sqr'), sqrtf_safe: F('c_sqrt_safe'), fracf: F('c_frac'), lerpf: F('mix'),
   hypotf: F('c_hypot', 'float', 2), copysignf: F('c_copysign'), erff: F('c_erf'), erf: F('c_erf'),
   lroundf: F('c_lround', 'int', 1), lrintf: F('c_lrint', 'int', 1),
+  // aliases emitted by java2gpu for Java Math / Tools calls
+  j_round: F('j_round', 'int', 1), j_ftoi: F('c_lround', 'int', 1), j_sign: F('sign'), j_signum: F('sign'),
+  j_rad: F('radians'), j_deg: F('degrees'),
   isnan: F('isnan', 'bool', 1), isinf: F('isinf', 'bool', 1), isfinite: F('c_isfinite', 'bool', 1),
 };
 // prelude helpers with C semantics live in the engine (shared with the runtime shaders)
@@ -201,9 +206,12 @@ class Compiler {
       let arr = null;
       if (this.is('[')) {
         this.next();
-        const sz = this.next();
-        if (!sz || sz.t !== 'num') fail('array size');
-        arr = parseInt(sz.v, 10);
+        if (this.is(']')) arr = -1; // name[] = { ... }: size from the initializer
+        else {
+          const sz = this.next();
+          if (!sz || sz.t !== 'num') fail('array size');
+          arr = parseInt(sz.v, 10);
+        }
         this.expect(']');
       }
       let init = null;
@@ -214,13 +222,15 @@ class Compiler {
           const items = [];
           while (!this.is('}')) { items.push(this.coerce(this.assignExpr(), base)); if (this.is(',')) this.next(); }
           this.expect('}');
+          if (arr < 0) arr = items.length;
           while (items.length < arr) items.push(base === 'int' ? '0' : '0.0');
           init = `${base}[${arr}](${items.join(', ')})`;
         } else init = this.coerce(this.assignExpr(), base);
       }
+      if (arr === -1) fail('array size');
       this.declare(name, arr !== null ? base + '[]' : base);
       if (arr !== null) parts.push(`${base} ${LN(name)}[${arr}]${init ? ' = ' + init : ''}`);
-      else parts.push(`${base} ${LN(name)}${init !== null ? ' = ' + init : (base === 'float' ? ' = 0.0' : base === 'int' ? ' = 0' : base === 'bool' ? ' = false' : ` = ${base}(0.0)`)}`);
+      else parts.push(`${base} ${LN(name)}${init !== null ? ' = ' + init : (base === 'float' ? ' = 0.0' : base === 'int' ? ' = 0' : base === 'bool' ? ' = false' : base === 'Complex' ? ' = Complex(0.0, 0.0, 0.0, 0.0, 0.0)' : ` = ${base}(0.0)`)}`);
       if (this.is(',')) { this.next(); continue; }
       break;
     }
@@ -372,6 +382,11 @@ class Compiler {
       if (t.v === '.') {
         this.next();
         const m = this.next().v;
+        if (e.type === 'Complex' && !e.ptr) {
+          if (!COMPLEX_FIELDS.includes(m)) fail('Complex member ' + m);
+          e = { code: `${e.code}.${m}`, type: 'float', lvalue: e.lvalue };
+          continue;
+        }
         if (!isVec(e.type) || !/^[xyzwrgba]{1,4}$/.test(m)) fail('member ' + m);
         e = { code: `${e.code}.${m}`, type: m.length === 1 ? 'float' : 'vec' + m.length, lvalue: e.lvalue };
         continue;
@@ -384,7 +399,15 @@ class Compiler {
         e = { code: `${e.code}[${this.coerce(idx, 'int')}]`, type: e.type.endsWith('[]') ? e.type.slice(0, -2) : 'float', lvalue: true };
         continue;
       }
-      if (t.v === '->') fail('->');
+      if (t.v === '->') {
+        // p->re where p is a Complex* parameter (an inout struct in GLSL)
+        if (e.type !== 'Complex' || !e.ptr) fail('->');
+        this.next();
+        const m = this.next().v;
+        if (!COMPLEX_FIELDS.includes(m)) fail('Complex member ' + m);
+        e = { code: `${e.code}.${m}`, type: 'float', lvalue: true };
+        continue;
+      }
       break;
     }
     return e;
@@ -420,7 +443,7 @@ class Compiler {
     const sym = this.symbol(v);
     if (sym) return sym;
     const lt = this.lookup(v);
-    if (lt) return { code: LN(v), type: lt, lvalue: true };
+    if (lt) return { code: LN(v), type: lt, lvalue: true, ptr: !!(this.ptrs && this.ptrs.has(v)) };
     fail('unknown identifier ' + v);
   }
   symbol(v) {
@@ -475,8 +498,20 @@ class Compiler {
       const as = this.args();
       return { code: `vec${n}(${as.map(a => isVec(a.type) ? a.code : this.coerce(a, 'float')).join(', ')})`, type: 'vec' + n };
     }
-    const h = this.helpers.get(name);
-    if (h) {
+    const h0 = this.helpers.get(name);
+    if (h0 && h0.alts) {
+      // overloaded helper (Complex_times(Complex, float) / (Complex, Complex)): first one whose types fit
+      const at = this.p;
+      for (const alt of h0.alts) {
+        try { return this.helperCall(alt); } catch (e) { if (!(e instanceof Unsupported)) throw e; this.p = at; }
+      }
+      fail('no overload of ' + name);
+    }
+    if (h0) return this.helperCall(h0);
+    return this.mathCall(name);
+  }
+  helperCall(h) {
+    {
       const as = [];
       this.expect('(');
       for (let i = 0; i < h.params.length; i++) {
@@ -485,13 +520,21 @@ class Compiler {
           // &local for an out-parameter
           let code;
           if (this.is('&')) { this.next(); const id = this.next().v; const ty = this.lookup(id); if (ty !== h.params[i]) fail('out arg type'); code = LN(id); }
-          else if (this.ptrs && this.ptrs.has(this.peek().v)) { const id = this.next().v; code = LN(id); }
+          else if (this.ptrs && this.ptrs.has(this.peek().v) && this.lookup(this.peek().v) === h.params[i] && [',', ')'].includes(this.peek(1).v)) {
+            const id = this.next().v; code = LN(id);
+            if (!h.written || h.written[i]) this.ptrWrites.add(id); // passed on to a parameter that may change it
+          }
           else fail('out arg');
           as.push(code);
         } else as.push(this.coerce(this.assignExpr(), h.params[i]));
       }
       this.expect(')');
       return { code: `${h.glslName}(${as.join(', ')})`, type: h.ret };
+    }
+  }
+  mathCall(name) {
+    {
+      if (this.is('(') && this.peek(1) && this.peek(1).v === '&') fail('pointer arg to ' + name);
     }
     const m = MATH[name];
     if (!m) fail('unknown function ' + name);
@@ -523,8 +566,8 @@ function fmtFloat(x) {
 
 // ----------------------------------------------------------------- helpers from getGPUFunctions
 // parses "__device__ float name(float a, float b) { ... }" definitions
-export function compileHelpers(fnSrc, varName) {
-  const helpers = new Map();
+export function compileHelpers(fnSrc, varName, lib = false) {
+  const helpers = new Map(lib ? [] : LIB_HELPERS);
   const out = [];
   if (!fnSrc || !fnSrc.trim()) return { helpers, glsl: '' };
   const toks = tokenize(fnSrc);
@@ -545,7 +588,7 @@ export function compileHelpers(fnSrc, varName) {
       if (pt === undefined) fail('helper param type ' + toks[q].v);
       q++;
       let ptr = false;
-      if (toks[q].v === '*') { if (pt !== 'float' && pt !== 'int') fail('pointer param type'); ptr = true; q++; }
+      if (toks[q].v === '*') { if (pt !== 'float' && pt !== 'int' && pt !== 'Complex') fail('pointer param type'); ptr = true; q++; }
       else if (toks[q].v === '&') fail('reference param');
       params.push({ type: pt, name: toks[q].v, ptr });
       p = q + 1;
@@ -559,18 +602,32 @@ export function compileHelpers(fnSrc, varName) {
     p++;
   }
   // declare all first (helpers may call each other)
-  for (const f of funcs) helpers.set(f.name, { ret: f.ret, params: f.params.map(q => q.type), ptr: f.params.map(q => q.ptr), glslName: 'H_' + varName.replace(/[^A-Za-z0-9_]/g, '_') + '_' + f.name });
+  for (const f of funcs) {
+    const h = { ret: f.ret, params: f.params.map(q => q.type), ptr: f.params.map(q => q.ptr), glslName: lib ? f.name : 'H_' + varName.replace(/[^A-Za-z0-9_]/g, '_') + '_' + f.name };
+    f.h = h;
+    const prev = helpers.get(f.name);
+    if (prev && (lib || !LIB_HELPERS.has(f.name) || prev !== LIB_HELPERS.get(f.name))) { if (!lib) fail('overloaded helper ' + f.name); if (!prev.alts) prev.alts = [{ ...prev }]; prev.alts.push(h); }
+    else helpers.set(f.name, h);
+  }
   for (const f of funcs) {
     const c = new Compiler({ varName: '\u0000', params: [], amountExpr: '0.0', paramExpr: () => '0.0', helpers, inFunction: true, retType: f.ret });
     c.toks = f.body; c.p = 0;
     c.push();
     c.ptrs = new Set(f.params.filter(q => q.ptr).map(q => q.name));
     for (const q of f.params) c.declare(q.name, q.type);
+    c.ptrWrites = new Set();
     const body = c.block(null);
+    // a pointer parameter the function never changes becomes 'in', so passing one variable twice
+    // (Complex_Mul(&z, &z)) can't lose the result to GLSL's unordered copy-out
+    for (const q of f.params) if (q.ptr) {
+      const n = LN(q.name).replace(/[$]/g, '\\$&');
+      if (new RegExp(`(^|[^\\w.])${n}(\\.\\w+)?\\s*([-+*/%&|^]|<<|>>)?=(?!=)|(\\+\\+|--)\\s*${n}\\b|\\b${n}(\\.\\w+)?\\s*(\\+\\+|--)`).test(body)) c.ptrWrites.add(q.name);
+    }
+    f.h.written = f.params.map(q => q.ptr && c.ptrWrites.has(q.name));
     if (c.uses.random) fail('helper uses RANDFLOAT');
     if (Object.values(c.uses).some(Boolean)) fail('helper uses template symbols');
-    const h = helpers.get(f.name);
-    out.push(`${f.ret} ${h.glslName}(${f.params.map(q => `${q.ptr ? 'inout ' : ''}${q.type} ${LN(q.name)}`).join(', ')}) {\n${body}\n}`);
+    const h = f.h;
+    out.push(`${f.ret} ${h.glslName}(${f.params.map((q, i) => `${q.ptr && h.written[i] ? 'inout ' : ''}${q.type} ${LN(q.name)}`).join(', ')}) {\n${body}\n}`);
   }
   return { helpers, glsl: out.join('\n') };
 }
@@ -579,9 +636,23 @@ export function compileHelpers(fnSrc, varName) {
 export function translateVariation(code, { varName, params, amountExpr, paramExpr, helpers }) {
   if (/%[ds]/.test(code)) fail('format placeholder');
   if (/__color[RGBA]/.test(code)) fail('direct colour');
-  const c = new Compiler({ varName, params, amountExpr, paramExpr, helpers: helpers || new Map() });
+  const c = new Compiler({ varName, params, amountExpr, paramExpr, helpers: helpers || new Map(LIB_HELPERS) });
   c.toks = tokenize(code.replace(/\bADD_EPSILON\b/g, '+ epsilon')); c.p = 0;
   c.push();
   const body = c.block(null);
   return { body, uses: c.uses };
+}
+
+// ----------------------------------------------------------------- the Complex library
+// JWildfire's GPU code calls the FARender kernel's Complex_* functions. They are compiled once here;
+// tools/gpu_build.mjs writes the GLSL to engine/gpu/complexlib.js, which the prelude includes.
+export const COMPLEX_STRUCT = 'struct Complex { float per_fix; float re; float im; float save_re; float save_im; };';
+let LIB_HELPERS = new Map();
+export let COMPLEX_GLSL = '';
+if (typeof process !== 'undefined' && process.versions && process.versions.node) { // Node only (the browser validator just needs the prelude)
+  const fs = await import('fs');
+  const src = fs.readFileSync(new URL('./gpu_complex.cu', import.meta.url), 'utf8');
+  const r = compileHelpers(src, '', true);
+  LIB_HELPERS = r.helpers;
+  COMPLEX_GLSL = COMPLEX_STRUCT + '\n' + r.glsl;
 }

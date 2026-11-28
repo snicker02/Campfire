@@ -40,13 +40,15 @@ export async function validate(cands) {
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sT0, 0);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, sT1, 0);
   gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
-  const R2 = mkRand(777);
+  let R2 = mkRand(777);
   const out0 = new Float32Array(N * 4), out1 = new Float32Array(N * 4);
 
   const results = [];
   for (const c of cands) {
+    // each variation gets its own random sequence, so a result doesn't depend on which others are validated
+    { let h = 777; for (const ch of c.name) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; R2 = mkRand(h); }
     const C = CLASSES[c.cls];
-    const res = { name: c.name, ok: false };
+    const res = { name: c.name, key: c.key, ok: false };
     try {
       const inst0 = new C();
       const pn = inst0.getParameterNames() || [];
@@ -185,12 +187,23 @@ ${body.replace(/@XF:(p?)([a-f])@/g, (m, q, l) => `uX[${(q ? 6 : 0) + 'abcdef'.in
         }
         return { r: pass / tests, firstBad: why };
       };
+      // a distribution match has to hold for three independent random sequences, not just one lucky one
+      const statBoth = (preserveZ, body) => {
+        const seed = R2;
+        const r1 = stat(preserveZ, body);
+        { let h = 4242; for (const ch of c.name) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; R2 = mkRand(h); }
+        const r2 = stat(preserveZ, body);
+        { let h = 9001; for (const ch of c.name) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; R2 = mkRand(h); }
+        const r3 = stat(preserveZ, body);
+        R2 = seed;
+        return [r1, r2, r3].reduce((w, r) => r.r < w.r ? r : w);
+      };
       if (c.uses && c.uses.random) {
-        if (s0.r < 0.9) { const t = stat(false, c.code); if (t.r > s0.r) { s0.r = t.r; s0.firstBad = t.firstBad; res.stat = true; } }
+        if (s0.r < 0.9) { const t = statBoth(false, c.code); if (t.r > s0.r) { s0.r = t.r; s0.firstBad = t.firstBad; res.stat = true; } }
         if (s1.r < 0.9) {
-          const t = stat(true, c.codeZ + (res.zAdd ? '\nS_pz += @AMT@ * S_z;' : ''));
+          const t = statBoth(true, c.codeZ + (res.zAdd ? '\nS_pz += @AMT@ * S_z;' : ''));
           if (t.r > s1.r) { s1.r = t.r; s1.firstBad = t.firstBad; res.stat = true; }
-          if (s1.r < 0.9 && c.prio === 0 && !res.zAdd) { const t2 = stat(true, c.codeZ + '\nS_pz += @AMT@ * S_z;'); if (t2.r > s1.r) { s1.r = t2.r; s1.firstBad = t2.firstBad; res.zAdd = true; res.stat = true; } }
+          if (s1.r < 0.9 && c.prio === 0 && !res.zAdd) { const t2 = statBoth(true, c.codeZ + '\nS_pz += @AMT@ * S_z;'); if (t2.r > s1.r) { s1.r = t2.r; s1.firstBad = t2.firstBad; res.zAdd = true; res.stat = true; } }
         }
       }
       const matched = Math.min(s0.r, s1.r), total = 1, firstBad = s0.r <= s1.r ? s0.firstBad : s1.firstBad;

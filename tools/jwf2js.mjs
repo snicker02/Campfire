@@ -153,37 +153,18 @@ function parseClass(toks, fileName) {
     const mods = new Set();
     while (MODIFIERS.has(toks[p].v)) { mods.add(toks[p].v); p++; }
     if (toks[p].v === 'class') {
-      // nested data class (fields only, e.g. "private static class Point { double x, y; }")
+      // nested class: parsed as a class of its own, emitted as Outer$Inner right after the outer class
       const iname = toks[p + 1].v;
-      let q = p + 2;
+      let q = p + 2, ibase = null;
+      if (toks[q].v === '<') throw new Fail('generic inner class');
+      if (toks[q].v === 'extends') { ibase = toks[q + 1].v; q += 2; }
       while (toks[q].v !== '{') q++;
       const ie = matchClose(toks, q);
-      const fields = [];
-      let r = q + 1;
-      while (r < ie) {
-        while (MODIFIERS.has(toks[r].v)) r++;
-        if (toks[r].v === ';') { r++; continue; }
-        const ty = parseType(toks, r);
-        if (!ty || toks[ty.end + 1] && toks[ty.end + 1].v === '(') throw new Fail('inner type with methods');
-        r = ty.end;
-        for (;;) {
-          const fname = toks[r].v; r++;
-          let dims = ty.dims;
-          while (toks[r].v === '[' && toks[r + 1].v === ']') { dims++; r += 2; }
-          let init = null;
-          if (toks[r].v === '=') {
-            r++; const s0 = r; let d = 0;
-            while (r < ie) { const v = toks[r].v; if (toks[r].t === 'op') { if (v === '(' || v === '[' || v === '{') d++; else if (v === ')' || v === ']' || v === '}') d--; else if ((v === ',' || v === ';') && d === 0) break; } r++; }
-            init = toks.slice(s0, r);
-          }
-          fields.push({ name: fname, kind: typeKind(ty.base, dims), base: ty.base, dims, init });
-          if (toks[r].v === ',') { r++; continue; }
-          if (toks[r].v === ';') { r++; break; }
-          throw new Fail('inner field decl');
-        }
-      }
-      if (!ci.inner) ci.inner = new Map();
-      ci.inner.set(iname, fields);
+      const sub = [{ t: 'id', v: 'class' }, { t: 'id', v: iname }, ...(ibase ? [{ t: 'id', v: 'extends' }, { t: 'id', v: ibase }] : []), ...toks.slice(q, ie + 1)];
+      const ici = parseClass(sub, fileName);
+      ici.shortName = iname; ici.isStatic = mods.has('static'); ici.isAbstract = mods.has('abstract');
+      if (!ci.innerClasses) ci.innerClasses = [];
+      ci.innerClasses.push(ici);
       p = ie + 1; continue;
     }
     if (['interface', 'enum'].includes(toks[p].v)) throw new Fail('inner type');
@@ -195,8 +176,10 @@ function parseClass(toks, fileName) {
       const params = parseParams(toks.slice(p + 2, pe));
       let b = pe + 1; while (toks[b].v !== '{') b++;
       const be = matchClose(toks, b);
-      if (ci.ctor) throw new Fail('overloaded ctor');
-      ci.ctor = { params, body: toks.slice(b + 1, be) };
+      if (!ci.ctors) ci.ctors = [];
+      ci.ctors.push({ params, body: toks.slice(b + 1, be) });
+      if (ci.ctor && ci.ctor.params.length === params.length) throw new Fail('overloaded ctor (same arity)');
+      ci.ctor = ci.ctor || ci.ctors[0];
       p = be + 1; continue;
     }
     const ty = parseType(toks, p);
@@ -290,11 +273,28 @@ class Conv {
   // field lookup across inheritance chain (translated classes)
   field(name) {
     for (let c = this.ci; c; c = this.all.get(c.base)) if (c.fields.has(name)) return { f: c.fields.get(name), owner: c };
+    const o = this.outerOf();
+    if (o) for (let c = o; c; c = this.all.get(c.base)) if (c.fields.has(name)) return { f: c.fields.get(name), owner: c, viaOuter: true };
     return null;
   }
   method(name) {
     for (let c = this.ci; c; c = this.all.get(c.base)) if (c.methods.has(name)) return { m: c.methods.get(name), owner: c };
+    const o = this.outerOf();
+    if (o) for (let c = o; c; c = this.all.get(c.base)) if (c.methods.has(name)) return { m: c.methods.get(name), owner: c, viaOuter: true };
     return null;
+  }
+  // Java allows a field and a method with the same name (size / size()); JS doesn't: such fields get an f$ prefix
+  fieldName(name, start) {
+    for (let c = start || this.ci; c; c = this.all.get(c.base)) if (c.methods.has(name)) return 'f$' + name;
+    return name;
+  }
+  // the enclosing class of the current (inner) class, through inner base classes too
+  outerOf() { for (let c = this.ci; c; c = this.all.get(c.base)) if (c.outer) return c.outer; return null; }
+  // an inner class visible from here by its short name
+  innerByShort(n) {
+    const seen = new Set();
+    const scan = (start) => { for (let c = start; c && !seen.has(c); c = this.all.get(c.base)) { seen.add(c); for (const ic of c.innerClasses || []) if (ic.shortName === n) return ic; } return null; };
+    return scan(this.ci) || (this.outerOf() && scan(this.outerOf()));
   }
 
   // convert a statement list (method body)
@@ -373,6 +373,7 @@ class Conv {
       if (t.t === 'id' && t.v === 'catch' && toks[i + 1].v === '(') {
         const e = matchClose(toks, i + 1);
         out.push('catch (' + toks[e - 1].v + ')');
+        this.scopes[this.scopes.length - 1].set(toks[e - 1].v, typeKind(toks[e - 2].v, 0)); // the exception variable
         i = e + 1; prevSig = ')'; continue;
       }
       if (t.t === 'id' && (t.v === 'else' || t.v === 'do' || t.v === 'try' || t.v === 'finally')) {
@@ -605,7 +606,15 @@ class Conv {
         if (!intOps.has(it.op) && !(it.unary && (it.op === '-' || it.op === '+'))) onlyArith = false;
       }
     }
+    const qi = out.findIndex(x => !x.atom && x.op === '?');
+    const ci = qi < 0 ? -1 : out.findIndex((x, n) => n > qi && !x.atom && x.op === ':');
+    const segKind = (a, b) => (b - a === 1 && out[a].atom) ? out[a].kind : null;
     if (out.length === 1 && out[0].atom) kind = out[0].kind;
+    else if (qi > 0 && ci > qi && out.slice(ci + 1).every(x => x.atom || x.op !== '?')) {
+      // cond ? a : b takes its branches' kind (int when both are int)
+      const ka = segKind(qi + 1, ci), kb = segKind(ci + 1, out.length);
+      kind = ka && kb && isIntKind(ka) && isIntKind(kb) ? (ka === 'long' || kb === 'long' ? 'long' : 'int') : ka === 'bool' && kb === 'bool' ? 'bool' : 'dbl';
+    }
     else if (anyAtom && allInt && onlyArith) kind = out.some(x => x.kind === 'long') ? 'long' : 'int';
     else if (out.some(x => !x.atom && ['==', '!=', '<', '>', '<=', '>=', '&&', '||', '!'].includes(x.op))) kind = 'bool';
     else kind = 'dbl';
@@ -689,9 +698,11 @@ class Conv {
         const cls = ty.base;
         if (this.scriptMode && /Func$/.test(cls) && !this.all.has(cls)) { code = '__newVar(' + JSON.stringify(cls) + ')'; kind = 'obj:VariationFunc'; k = e + 1; }
         else {
-        let innerOwner = null;
-        for (let c = this.ci; c && !innerOwner; c = this.all.get(c.base)) if (c.inner && c.inner.has(cls)) innerOwner = c;
-        if (innerOwner) { if (args.length) throw new Fail('inner ctor args'); code = 'new ' + innerOwner.name + '$' + cls + '()'; kind = 'obj:' + cls; k = e + 1; }
+        const inner = this.innerByShort(cls);
+        if (inner) {
+          const outerRef = this.outerOf() ? 'this.__o' : 'this';
+          code = 'new ' + inner.name + '(' + [...(inner.isStatic ? [] : [outerRef]), ...args].join(', ') + ')'; kind = 'obj:' + cls; k = e + 1;
+        }
         else {
         if (!this.scriptMode && !['XYZPoint', 'DoubleWrapperWF', 'Error', 'IllegalArgumentException', 'IllegalStateException', 'RuntimeException'].includes(cls) && !this.all.has(cls)) throw new Fail('new ' + cls);
         if (cls.endsWith('Exception')) code = 'new Error(' + args.join(', ') + ')';
@@ -739,7 +750,7 @@ class Conv {
         }
         else if (isCall) {
           const mm = this.method(v);
-          if (mm) { code = mm.m.static ? (mm.owner.name + '.' + v) : 'this.' + v; kind = mm.m.ret; }
+          if (mm) { code = mm.m.static ? (mm.owner.name + '.' + v) : (mm.viaOuter ? 'this.__o.' : 'this.') + v; kind = mm.m.ret; }
           else if (BASE_METHODS.has(v)) { code = 'this.' + v; kind = v === 'limitIntVal' ? 'int' : 'dbl'; }
           else if (GLOBALS.has(v)) { code = v; kind = INT_FUNCS.has(v) ? 'int' : 'dbl'; if (v === 'round') kind = 'long'; }
           else if (this.abstractKind(v)) { code = 'this.' + v; kind = this.abstractKind(v); }
@@ -748,7 +759,7 @@ class Conv {
         } else {
           const ff = this.field(v);
           if (ff) {
-            code = ff.f.static ? (ff.owner.name + '.' + v) : 'this.' + v;
+            code = ff.f.static ? (ff.owner.name + '.' + v) : (ff.viaOuter ? 'this.__o.' : 'this.') + this.fieldName(v, ff.viaOuter ? this.outerOf() : null);
             kind = ff.f.kind;
           } else if (v === 'Math') { code = 'JMath'; kind = 'obj:Math'; }
           else if (v === 'MathLib') { code = 'MathLib'; kind = 'obj:MathLib'; }
@@ -798,7 +809,8 @@ class Conv {
           const f = owner.fields.get(nm), m = owner.methods.get(nm);
           kind = f ? f.kind : m ? m.ret : 'dbl';
         } else {
-          code += '.' + nm;
+          const isCallNext = toks[k + 2] && toks[k + 2].v === '(';
+          code += '.' + (code === 'this' && !isCallNext && this.field(nm) ? this.fieldName(nm) : nm);
           if (nm === 'length') kind = 'int';
           else if (kind && kind.startsWith('obj:XYZPoint')) kind = 'dbl';
           else if (code === 'Integer.MAX_VALUE' || code === 'Integer.MIN_VALUE') kind = 'int';
@@ -859,14 +871,10 @@ function defaultValue(kind) {
 function emitClass(ci, all) {
   const cv = new Conv(ci, all);
   const lines = [];
+  const isInner = !!ci.outer;
   const baseName = ci.base === 'SimpleVariationFunc' || ci.base === 'VariationFunc' ? ci.base : (all.has(ci.base) ? ci.base : null);
-  if (!baseName) throw new Fail('base ' + ci.base);
-  for (const [iname, fields] of ci.inner || []) {
-    cv.scopes = [new Map()];
-    const inits = fields.map(f => `this.${f.name} = ${f.init ? (f.init[0].v === '{' ? cv.arrayInit(f.init, 0, f.init.length - 1, f.base) : cv.coerce(cv.expr(f.init, 0, f.init.length), f.kind)) : defaultValue(f.kind)};`);
-    lines.push(`class ${ci.name}$${iname} { constructor() { ${inits.join(' ')} } }`);
-  }
-  lines.push(`class ${ci.name} extends ${baseName} {`);
+  if (!baseName && !(isInner && !ci.base)) throw new Fail('base ' + ci.base);
+  lines.push(baseName ? `class ${ci.name} extends ${baseName} {` : `class ${ci.name} {`);
   // constructor: instance field inits + ctor body
   const ctorParts = [];
   for (const [nm, f] of ci.fields) {
@@ -877,17 +885,38 @@ function emitClass(ci, all) {
       if (f.init[0].v === '{') init = cv.arrayInit(f.init, 0, f.init.length - 1, f.base);
       else init = cv.coerce(cv.expr(f.init, 0, f.init.length), f.kind);
     } else init = defaultValue(f.kind);
-    ctorParts.push(`this.${nm} = ${init};`);
+    ctorParts.push(`this.${cv.fieldName(nm)} = ${init};`);
   }
-  if (ci.ctor) {
-    if (ci.ctor.params.length) throw new Fail('ctor params');
+  let ctorParams = [];
+  if (ci.ctors && ci.ctors.length > 1) {
+    if (!isInner) throw new Fail('overloaded ctor');
+    // one JS constructor; each Java constructor body runs for its argument count
+    const branches = ci.ctors.map(c => {
+      let body = c.body;
+      if (body[0] && body[0].v === 'super' && body[1].v === '(') { const e = matchClose(body, 1); body = body.slice(e + 2); }
+      if (body[0] && body[0].v === 'this' && body[1].v === '(') throw new Fail('this() ctor');
+      cv.scopes = [];
+      const code = cv.block(body, c.params);
+      return `if (__a.length === ${c.params.length}) { ${c.params.map((p, i) => `let ${p.name} = __a[${i}];`).join(' ')} ${code} }`;
+    });
+    ctorParts.push(branches.join(' else '));
+    ci.__multiCtor = true;
+  } else if (ci.ctor) {
+    if (ci.ctor.params.length && !isInner) throw new Fail('ctor params');
+    ctorParams = ci.ctor.params;
     // strip explicit super(); call
     let body = ci.ctor.body;
     if (body[0] && body[0].v === 'super' && body[1].v === '(') { const e = matchClose(body, 1); body = body.slice(e + 2); }
     if (body[0] && body[0].v === 'this' && body[1].v === '(') throw new Fail('this() ctor');
-    ctorParts.push(cv.block(body, []));
+    ctorParts.push(cv.block(body, ctorParams));
   }
-  lines.push(`  constructor() { super(); ${ctorParts.join(' ')} }`);
+  if (isInner) {
+    const baseInner = baseName && all.get(baseName) && all.get(baseName).outer;
+    const outerArg = ci.isStatic ? [] : ['__o'];
+    const sup = baseName ? (baseInner && !all.get(baseName).isStatic ? 'super(__o); ' : 'super(); ') : '';
+    const plist = ci.__multiCtor ? [...outerArg, '...__a'] : [...outerArg, ...ctorParams.map(p => p.name)];
+    lines.push(`  constructor(${plist.join(', ')}) { ${sup}${ci.isStatic ? '' : 'this.__o = __o; '}${ctorParts.join(' ')} }`);
+  } else lines.push(`  constructor() { super(); ${ctorParts.join(' ')} }`);
   // param type metadata from getParameterValues + field kinds
   for (const [nm, m] of ci.methods) {
     cv.scopes = [];
@@ -941,14 +970,74 @@ function emitClass(ci, all) {
 }
 
 // --------------------------------------------------------------------------- main
+// source rewrites before parsing (variation build): static imports and fully-qualified names
+const MATH_NAMES = ['abs', 'sqrt', 'pow', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'exp', 'log', 'log10', 'sinh', 'cosh', 'tanh', 'floor', 'ceil', 'round', 'rint', 'max', 'min', 'hypot', 'cbrt', 'signum', 'toRadians', 'toDegrees', 'IEEEremainder', 'expm1', 'log1p'];
+function prepJava(src) {
+  // other libraries' Complex classes get their own names in javalib.js
+  if (/^import\s+hehl\.gl\.Complex\s*;/m.test(src)) src = src.replace(/\bComplex\b/g, 'HehlComplex').replace(/\bMsg\b/g, 'HehlMsg');
+  if (/^import\s+org\.nfunk\.jep\.type\.Complex\s*;/m.test(src)) src = src.replace(/\bComplex\b/g, 'JepComplex');
+  const owners = { Math: 'Math', StrictMath: 'Math', Tools: 'Tools', FastMath: 'FastMath' };
+  for (const m of [...src.matchAll(/^import\s+static\s+([\w.]+)\.(\w+|\*)\s*;/gm)]) {
+    const cls = m[1].split('.').pop(), name = m[2];
+    if (cls === 'MathLib') continue; // MathLib.* is the default scope
+    const owner = owners[cls] || cls;
+    const names = name === '*' ? (cls === 'Math' || cls === 'StrictMath' || cls === 'FastMath' ? [...MATH_NAMES, 'PI', 'E'] : []) : [name];
+    const body0 = src.indexOf('class ');
+    let head = src.slice(0, body0), body = src.slice(body0);
+    for (const n of names) {
+      // a bare use (not a member access, not a declaration of the same name)
+      body = body.replace(new RegExp('(^|[^.\\w$])' + n + '(?=\\s*\\(|\\b)', 'g'), (mm, pre, off, str) => {
+        const after = str.slice(off + mm.length);
+        if (/^\s*\(/.test(after) || /^(PI|E)$/.test(n)) return pre + owner + '.' + n;
+        return mm;
+      });
+    }
+    src = head + body;
+  }
+  src = src.replace(/^\s*import\s+static\s+(?!org\.jwildfire\.base\.mathlib\.MathLib)[^;]+;/gm, '');
+  src = src.replace(/\bnew\s+(\w+)\s*<[^()]*?>\s*\(/g, 'new $1('); // new HashMap<K, V>() -> new HashMap()
+  src = src.replace(/\bvar\b/g, 'var_'); // 'var' as a variable name (no variation uses Java 10 'var' declarations)
+  src = src.replace(/\bcern\.jet\.math\.Arithmetic\b/g, 'Arithmetic');
+  return src.replace(/\b(?:java\.(?:lang|util)|odk\.lang|org\.jwildfire\.base\.mathlib)\.(Math|StrictMath|Random|FastMath|Complex|Arrays)\b/g, '$1');
+}
+
+// nested classes get full names (Outer$Inner), an outer link, and are known to the translator
+function registerInner(ci, all) {
+  for (const ic of ci.innerClasses || []) {
+    ic.name = ci.name + '$' + ic.shortName;
+    ic.outer = ci;
+    all.set(ic.name, ic);
+    registerInner(ic, all);
+  }
+}
+// an inner class's "extends Iterator" names a sibling or an inner class of the outer's base classes
+function resolveInnerBases(all) {
+  for (const ic of all.values()) {
+    if (!ic.outer || !ic.base || all.has(ic.base)) continue;
+    for (let c = ic.outer; c; c = all.get(c.base)) {
+      const hit = (c.innerClasses || []).find(x => x.shortName === ic.base);
+      if (hit) { ic.base = hit.name; break; }
+    }
+  }
+}
+// the inner classes of a class, base classes first
+function innerOrder(ci, all) {
+  const list = [], seen = new Set();
+  const visit = (ic) => { if (seen.has(ic)) return; seen.add(ic); const b = all.get(ic.base); if (b && b.outer === ci) visit(b); list.push(ic); for (const x of ic.innerClasses || []) visit(x); };
+  for (const ic of ci.innerClasses || []) visit(ic);
+  return list;
+}
+
 function main() {
+  if (process.env.JWF2JS_LENIENT) Conv.prototype.scriptMode = true;
   const [outFile, ...files] = process.argv.slice(2);
   const all = new Map();
   const srcInfo = new Map();
   const failed = [];
   for (const f of files) {
     try {
-      const src = fs.readFileSync(f, 'utf8');
+      let src = fs.readFileSync(f, 'utf8');
+      src = prepJava(src);
       const toks = tokenize(src);
       const ci = parseClass(toks, f);
       // author/credit lines from the header comment (after license)
@@ -966,6 +1055,7 @@ function main() {
       }
       srcInfo.set(ci.name, { file: path.basename(f), credits: [...new Set(hdr)].slice(0, 6) });
       all.set(ci.name, ci);
+      registerInner(ci, all);
     } catch (e) {
       if (e instanceof Fail) failed.push([path.basename(f), 'parse: ' + e.message]);
       else failed.push([path.basename(f), 'parse-crash: ' + e.message]);
@@ -980,13 +1070,15 @@ function main() {
     if (ci.base && all.has(ci.base)) visit(ci.base);
     ordered.push(ci);
   };
-  for (const n of all.keys()) visit(n);
+  resolveInnerBases(all);
+  for (const n of all.keys()) if (!all.get(n).outer) visit(n);
   const blocks = [];
   const okNames = new Set();
   for (const ci of ordered) {
     if (ci.base && !['VariationFunc', 'SimpleVariationFunc'].includes(ci.base) && !okNames.has(ci.base)) { failed.push([srcInfo.get(ci.name).file, 'base not translated: ' + ci.base]); continue; }
     try {
-      const code = emitClass(ci, all);
+      let code = emitClass(ci, all);
+      for (const ic of innerOrder(ci, all)) code += '\n' + emitClass(ic, all);
       const info = srcInfo.get(ci.name);
       blocks.push({ name: ci.name, abstract: ci.isAbstract, code, info });
       okNames.add(ci.name);
@@ -997,6 +1089,7 @@ function main() {
   }
   let out = `// GENERATED by tools/jwf2js.mjs from JWildfire variation sources.\n// JWildfire (C) Andreas Maschke and contributors, GNU LGPL 2.1 or later.\n// Each class below is a mechanical translation of the named Java file; see the credits comment above it.\n/* eslint-disable */\n`;
   out += `import { VariationFunc, SimpleVariationFunc, XYZPoint, DoubleWrapperWF, MathLib, JMath, Tools, Double, Integer, Float, Long, System, __toInt, __toLong, __newArr, __strEq } from './varbase.js';\n`;
+  out += `import { Complex, HehlComplex, HehlMsg, JepComplex, Arithmetic, Random, ArrayList, List, LinkedList, Vector, HashMap, LinkedHashMap, ConcurrentHashMap, TreeMap, HashSet, Arrays, Collections, FastMath } from './javalib.js';\n`;
   out += `const { sinAndCos, sin, cos, tan, sqrt, sqr, atan2, atan, acos, asin, exp, log, log10, pow, floor, round, rint, trunc, frac, fmod, fabs, iabs, sign, min, max, iMin, iMax, sinh, cosh, tanh, acosh, erf, lgamma, M_PI, M_PI_2, M_PI_4, M_1_PI, M_2_PI, M_2PI, M_1_2PI, M_SQRT2, M_E, M_LOG2E, C_255, EPSILON, SMALL_EPSILON, TRUE, FALSE } = MathLib;\n`;
   out += `export const CLASSES = {};\n`;
   for (const b of blocks) {

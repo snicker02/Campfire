@@ -1,4 +1,5 @@
 // prelude.js — GLSL helpers with C/Java semantics used by the translated JWildfire GPU variation code.
+import { COMPLEX_GLSL } from './complexlib.js';
 export const GLSL_PRELUDE = `
 const float PI = 3.141592653589793;
 const float M_PI = 3.141592653589793;
@@ -17,6 +18,7 @@ float c_frac(float x) { return x - trunc(x); }
 float c_fmod(float x, float y) { return x - y * trunc(x / y); }
 float c_round(float x) { return x < 0.0 ? -floor(-x + 0.5) : floor(x + 0.5); }
 int c_lround(float x) { return int(c_round(x)); }
+int j_round(float x) { return int(floor(x + 0.5)); }
 int c_lrint(float x) { return int(roundEven(x)); }
 float c_log10(float x) { return log(x) * 0.4342944819032518; }
 float c_log1p(float x) { return log(1.0 + x); }
@@ -38,4 +40,5 @@ float c_pow(float x, float y) {
 }
 vec2 c_pow(vec2 x, vec2 y) { return vec2(c_pow(x.x, y.x), c_pow(x.y, y.y)); }
 vec3 c_pow(vec3 x, vec3 y) { return vec3(c_pow(x.x, y.x), c_pow(x.y, y.y), c_pow(x.z, y.z)); }
+${COMPLEX_GLSL}
 `;
