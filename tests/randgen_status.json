@@ -1,0 +1,82 @@
+{
+ "ok": [
+  "(All)",
+  "Black&White",
+  "Brokat",
+  "Brokat3D",
+  "Bubbles",
+  "Bubbles3D",
+  "Bubbles3D (experimental)",
+  "Cross",
+  "Duality",
+  "Duckies",
+  "EDisc",
+  "Flame with Background",
+  "Flowers3D (filled)",
+  "Flowers3D (stunning)",
+  "Galaxies",
+  "Ghosts",
+  "Gnarl",
+  "Gnarl (experimental)",
+  "Gnarl3D",
+  "JulianDisc",
+  "JulianRings",
+  "Julians",
+  "Layers",
+  "Linear only",
+  "Machine",
+  "Orchids",
+  "Outlines",
+  "Phoenix",
+  "Raster",
+  "Rays",
+  "RunRandomScript",
+  "Sierpinsky",
+  "Simple (experimental)",
+  "Simple (stunning)",
+  "Simple tiling",
+  "Solid (experimental)",
+  "Solid (stunning)",
+  "Solid Julia3D",
+  "Spherical",
+  "Spherical3D",
+  "Spirals",
+  "Spirals3D",
+  "Splits",
+  "Synth",
+  "Tentacle",
+  "Tile Ball",
+  "Underwater",
+  "Xenomorph"
+ ],
+ "unavailable": [
+  {
+   "name": "Affine3D",
+   "why": "variation not available: affine3D"
+  },
+  {
+   "name": "Bokeh",
+   "why": "bokeh is not available"
+  },
+  {
+   "name": "Mandelbrot",
+   "why": "variation not available: fract_meteors_wf; variation not available: fract_salamander_wf; variation not available: fract_julia_wf; variation not available: fract_dragon_wf; variation not available: fract_mandelbrot_wf"
+  },
+  {
+   "name": "Painterly",
+   "why": "brush-stroke variations are not available"
+  },
+  {
+   "name": "Solid (recursive)",
+   "why": "variation not available: rhodonea; variation not available: polarplot2d_wf; variation not available: sunflower; variation not available: affine3D; variation not available: yplot2d_wf"
+  },
+  {
+   "name": "Solid (shadows)",
+   "why": "variation not available: plane_wf"
+  },
+  {
+   "name": "Solid Labyrinth",
+   "why": "variation not available: dc_perlin; SolidLabyrinthRandomFlameGenerator; variation not available: dc_crackle_wf"
+  }
+ ]
+}

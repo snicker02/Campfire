@@ -32,6 +32,8 @@ export class List extends Array {
     const i = this.indexOf(x); if (i >= 0) { this.splice(i, 1); return true; } return false;
   }
   addAll(o) { for (const v of o) this.add(v); return true; }
+  toArray() { return Array.from(this); }
+  iterator() { let i = 0; const a = this; return { hasNext: () => i < a.length, next: () => a[i++] }; }
 }
 export const ArrayList = List;
 function listOf(arr, owner) { const l = new List(); for (const v of arr || []) l.push(v); if (owner) def(l, '__owner', owner); return l; }
@@ -117,6 +119,8 @@ export class RGBPalette {
   getSize() { return this.colors.length; }
   makeCopy() { const p = new RGBPalette(this.colors); p.name = this.name; return p; }
   setFlam3Name(n) { this.name = n; } getFlam3Name() { return this.name; }
+  // gradient-editor curve metadata (not used by Campfire's renderer)
+  setGradHue() { } setGradHueX() { } setGradSaturation() { } setGradSaturationX() { } setGradLuminosity() { } setGradLuminosityX() { }
   setModHue() { } setModSaturation() { } setModContrast() { } setModGamma() { } setModBrightness() { } setModShift() { } setModFrequency() { } setModBlur() { } setModRed() { } setModGreen() { } setModBlue() { } setModHueSpeed() { }
   // 256 entries; JWildfire pads/repeats short palettes with black
   toModel() { const out = []; for (let i = 0; i < 256; i++) out.push((this.colors[i] || [0, 0, 0]).map(v => Math.max(0, Math.min(255, Math.round(v))))); return out; }
@@ -270,6 +274,7 @@ export class XForm {
   getVariation(i) { return this.variations[i]; }
   getVariationCount() { return this.variations.length; }
   getVariations() { return listOf(this.variations); }
+  hasVariation(name) { return this.variations.some(v => v.name === resolveName(name) || (v.__func && v.__func.getName() === name)); }
   removeVariation(v) { const i = this.variations.indexOf(v); if (i >= 0) this.variations.splice(i, 1); }
   clearVariations() { this.variations.length = 0; }
   makeCopy() { return reviveXForm(JSON.parse(JSON.stringify(finalizeXForm(this, true))), null); }
@@ -347,6 +352,8 @@ export class Flame {
   getBgColorRed() { return this.bgColor[0]; } getBgColorGreen() { return this.bgColor[1]; } getBgColorBlue() { return this.bgColor[2]; }
   setBgColorType() { }
   getSolidRenderSettings() { return sink(); }
+  hashCode() { return (Math.random() * 2147483647) | 0; }
+  setDefaultSolidRenderingSettings() { } // solid (shaded) rendering isn't available
   // first-layer shortcuts JWildfire keeps for script compatibility
   getPalette() { return this.layers[0].getPalette(); }
   setPalette(p) { this.layers[0].setPalette(p); }
@@ -370,7 +377,7 @@ Flame.prototype.isPreserveZ = function () { return this.preserveZ; };
 // setters for features Campfire doesn't render (solid rendering, bokeh, gradient backgrounds, ...) are accepted and ignored
 for (const n of ['SpatialFilteringType', 'SpatialFilterKernel', 'PostNoiseFilter', 'PostNoiseFilterThreshold', 'PostBokehSize', 'PostBokehIntensity', 'PostBokehFilterKernel', 'PostBokehBrightness', 'PostBokehActivation',
   'SolidRenderingEnabled', 'BgColorULRed', 'BgColorULGreen', 'BgColorULBlue', 'BgColorURRed', 'BgColorURGreen', 'BgColorURBlue', 'BgColorLLRed', 'BgColorLLGreen', 'BgColorLLBlue', 'BgColorLRRed', 'BgColorLRGreen', 'BgColorLRBlue', 'BgColorCCRed', 'BgColorCCGreen', 'BgColorCCBlue',
-  'DimishZ', 'CamDOF', 'CamDOFArea', 'CamDOFExponent', 'FocusX', 'FocusY', 'FocusZ', 'MotionBlurLength', 'Frame', 'Fps', 'LowDensityContrast', 'SpatialOversampling', 'ColorOversampling', 'SampleJittering', 'PostBlurRadius', 'ZBufferScale']) {
+  'DimishZ', 'CamDOF', 'NewCamDOF', 'CamDOFAngle', 'CamDOFScale', 'CamDOFParam1', 'CamDOFParam2', 'CamDOFParam3', 'CamDOFParam4', 'CamDOFParam5', 'CamDOFParam6', 'CamDOFShape', 'CamDOFFade', 'CamDOFRotate', 'BGImageFilename', 'TiltShift', 'CamDOFArea', 'CamDOFExponent', 'FocusX', 'FocusY', 'FocusZ', 'MotionBlurLength', 'Frame', 'Fps', 'LowDensityContrast', 'SpatialOversampling', 'ColorOversampling', 'SampleJittering', 'PostBlurRadius', 'ZBufferScale']) {
   Flame.prototype['set' + n] = function () { };
 }
 
