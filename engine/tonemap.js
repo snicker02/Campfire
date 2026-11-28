@@ -3,6 +3,7 @@
 import { makeFilter, kernelOf } from './filters.js';
 
 const lumInt = (r, g, b) => r * 0.299 + g * 0.588 + b * 0.113;
+let scratch = null;
 
 // acc: raster accumulation (r,g,b,count per cell); view: computeView() result
 // density: sample density used for k2 (pass the achieved density for progressive display)
@@ -24,7 +25,10 @@ export function toneMap(flame, acc, view, density, out) {
 
   // per-cell pre-scaled values: R,G,B = ls*sum*balance, I = ls*count*W  (only cells with count > 0)
   const n = rasterW * rasterH;
-  const R = new Float32Array(n), G = new Float32Array(n), B = new Float32Array(n), I = new Float32Array(n);
+  // scratch buffers are reused between calls (tone mapping runs many times per render)
+  if (!scratch || scratch.n !== n) scratch = { n, R: new Float32Array(n), G: new Float32Array(n), B: new Float32Array(n), I: new Float32Array(n) };
+  else { scratch.R.fill(0); scratch.G.fill(0); scratch.B.fill(0); scratch.I.fill(0); }
+  const { R, G, B, I } = scratch;
   const br = flame.balanceRed, bg = flame.balanceGreen, bb = flame.balanceBlue;
   for (let c = 0, k = 0; c < n; c++, k += 4) {
     const cnt = acc[k + 3];
