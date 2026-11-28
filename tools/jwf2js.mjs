@@ -626,6 +626,7 @@ class Conv {
       let isLong = /[lL]$/.test(v);
       const isFloat = /[fF]$/.test(v) && !/^0[xX]/.test(v);
       if (!/^0[xX]/.test(v)) v = v.replace(/[fFdDlL]$/, ''); // hex digits f/d are not suffixes
+      if (/^0\d*[.eE]/.test(v)) v = v.replace(/^0+(?=\d)/, ''); // 00.0 is a valid Java double, not valid JS
       if (/^0[0-7]+$/.test(v)) throw new Fail('octal');
       code = isFloat ? 'Math.fround(' + v + ')' : v; kind = isInt ? (isLong ? 'long' : 'int') : (isFloat ? 'float' : 'dbl');
       k = i + 1;
@@ -736,6 +737,7 @@ class Conv {
           if (mm) { code = mm.m.static ? (mm.owner.name + '.' + v) : 'this.' + v; kind = mm.m.ret; }
           else if (BASE_METHODS.has(v)) { code = 'this.' + v; kind = v === 'limitIntVal' ? 'int' : 'dbl'; }
           else if (GLOBALS.has(v)) { code = v; kind = INT_FUNCS.has(v) ? 'int' : 'dbl'; if (v === 'round') kind = 'long'; }
+          else if (this.scriptMode) { code = 'this.' + v; kind = 'dbl'; } // abstract / inherited from a runtime base
           else throw new Fail('unknown call ' + v);
         } else {
           const ff = this.field(v);
@@ -886,6 +888,17 @@ function emitClass(ci, all) {
     const params = m.params.map(p => p.name).join(', ');
     const body = cv.block(m.body, m.params);
     lines.push(`  ${m.static ? 'static ' : ''}${nm}(${params}) { ${body} }`);
+  }
+  // overloads called from outside (other classes, the runtime): dispatch on argument count / number-ness
+  for (const [nm, list] of ci.overloads || []) {
+    const isNumKind = (k) => isIntKind(k) || k === 'dbl' || k === 'bool';
+    const test = list.map((m, i) => {
+      const conds = [`a.length === ${m.params.length}`, ...m.params.map((p, q) => isNumKind(p.kind) ? `typeof a[${q}] !== 'object'` : `typeof a[${q}] === 'object'`)];
+      return `if (${conds.join(' && ')}) return ${m.static ? ci.name : 'this'}.${nm}$${i}(...a);`;
+    }).join(' ');
+    const anyStatic = list.some(m => m.static);
+    if (anyStatic) lines.push(`  static ${nm}(...a) { ${list.map((m, i) => m.static ? `if (a.length === ${m.params.length}${m.params.map((p, q) => isNumKind(p.kind) ? ` && typeof a[${q}] !== 'object'` : ` && typeof a[${q}] === 'object'`).join('')}) return ${ci.name}.${nm}$${i}(...a);` : '').join(' ')} throw new Error('no overload ${nm}'); }`);
+    if (list.some(m => !m.static)) lines.push(`  ${nm}(...a) { ${test} throw new Error('no overload ${nm}'); }`);
   }
   // parameter kinds (int vs double) from getParameterValues() return expression
   const gpv = ci.methods.get('getParameterValues');

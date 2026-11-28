@@ -5,13 +5,14 @@ import { Renderer } from './engine/renderer.js';
 import { GPURenderer, gpuSupport, gpuFlameProblems } from './engine/gpu/gpurenderer.js';
 import { variationNames, variationInfo, defaultParams, variationCount, hasVariation, resolveName } from './engine/variations/registry.js';
 import { SCRIPT_LIST } from './engine/scripts/list.js';
+import { GENERATOR_LIST, SYMMETRY_LIST, GRADIENT_LIST } from './engine/randgen/list.js';
 import { GENERATORS, goodRandomFlame, mutateFlame, fitView, randomPalette, PALETTE_PRESETS, presetPalette, NICE, randomVariation } from './engine/random.js';
 import { KERNEL_NAMES } from './engine/filters.js';
 import { el, numRow, selectRow, toast, download, fmtNum } from './ui/widgets.js';
 import { initTabs } from './ui/tabs.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -287,6 +288,71 @@ for (const g of GENERATORS) $('selGen').append(el('option', { value: g, text: g 
   try { const g = localStorage.getItem('campfire.gen'); if (g && [...$('selGen').options].some(o => o.value === g)) $('selGen').value = g; } catch (e) { }
   $('selGen').addEventListener('change', () => { try { localStorage.setItem('campfire.gen', $('selGen').value); } catch (e) { } });
 }
+// ---------------------------------------------------------------- JWildfire random batch
+// The generators run in a module worker; each sample arrives with the small preview JWildfire's
+// sampler rendered to test its coverage, shown as a thumbnail. Click a thumbnail to load it.
+{
+  const fill = (id, list, key, def) => {
+    const sel = $(id);
+    for (const it of list) {
+      const name = typeof it === 'string' ? it : it.name;
+      sel.append(el('option', { value: name, text: name + (it.solid ? ' (no solid shading)' : '') }));
+    }
+    let v = def;
+    try { const sv = localStorage.getItem(key); if (sv && list.some(it => (it.name || it) === sv)) v = sv; } catch (e) { }
+    sel.value = v;
+    sel.addEventListener('change', () => { try { localStorage.setItem(key, sel.value); } catch (e) { } });
+  };
+  fill('rbGen', GENERATOR_LIST, 'campfire.rbGen', '(All)');
+  fill('rbSym', SYMMETRY_LIST, 'campfire.rbSym', 'None');
+  fill('rbGrad', GRADIENT_LIST, 'campfire.rbGrad', '(All)');
+  for (const [id, key] of [['rbQual', 'campfire.rbQual'], ['rbCount', 'campfire.rbCount']]) {
+    try { const sv = localStorage.getItem(key); if (sv && [...$(id).options].some(o => o.value === sv)) $(id).value = sv; } catch (e) { }
+    $(id).addEventListener('change', () => { try { localStorage.setItem(key, $(id).value); } catch (e) { } });
+  }
+}
+let batchWorker = null, batchId = 0;
+function stopBatch() {
+  if (batchWorker) batchWorker.postMessage({ stop: true });
+  batchId++;
+  $('bBatch').disabled = false; $('bBatchStop').disabled = true;
+}
+function runBatch() {
+  if (!batchWorker) {
+    batchWorker = new Worker(new URL('./engine/randgen/batch-worker.js', import.meta.url), { type: 'module' });
+    batchWorker.onerror = (e) => { console.warn(e); toast('Random batch failed to start'); stopBatch(); };
+  }
+  const id = ++batchId;
+  const count = +$('rbCount').value || 12;
+  const grid = $('batchGrid');
+  grid.textContent = '';
+  const cells = [];
+  for (let i = 0; i < count; i++) { const b = el('button', { class: 'thumb pending', title: 'working…' }); b.disabled = true; grid.append(b); cells.push(b); }
+  let done = 0;
+  const status = $('rbStatus');
+  status.hidden = false; status.textContent = `0 / ${count}`;
+  $('bBatch').disabled = true; $('bBatchStop').disabled = false;
+  batchWorker.onmessage = (e) => {
+    const m = e.data;
+    if (m.id !== batchId) return;
+    if (m.done) { status.textContent = `${done} of ${count} done`; $('bBatch').disabled = false; $('bBatchStop').disabled = true; return; }
+    const b = cells[m.i];
+    done++;
+    status.textContent = `${done} / ${count}`;
+    if (m.error || !m.flame) { b.className = 'thumb fail'; b.title = m.error || 'failed'; return; }
+    b.className = 'thumb'; b.disabled = false; b.title = m.flame.name || '';
+    if (m.image && m.w) {
+      const c = el('canvas'); c.width = m.w; c.height = m.h;
+      c.getContext('2d').putImageData(new ImageData(m.image, m.w, m.h), 0, 0);
+      b.append(c);
+    }
+    b.onclick = () => { for (const x of cells) x.classList.remove('on'); b.classList.add('on'); setFlame(JSON.parse(JSON.stringify(m.flame))); showWarnings([], ''); };
+  };
+  batchWorker.postMessage({ id, count, opts: { generator: $('rbGen').value, symmetry: $('rbSym').value, gradient: $('rbGrad').value, quality: $('rbQual').value, w: 96, h: 72 } });
+}
+$('bBatch').onclick = runBatch;
+$('bBatchStop').onclick = () => { stopBatch(); $('rbStatus').textContent += ' — stopped'; };
+
 let scriptMod = null;
 async function randomFlameAction() {
   const g = $('selGen').value || 'Classic';

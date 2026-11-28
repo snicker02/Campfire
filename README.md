@@ -4,7 +4,7 @@ A browser flame fractal editor and renderer that reads and writes JWildfire `.fl
 The renderer pipeline and the variations are ported from [JWildfire](https://github.com/thargor6/JWildfire)
 (Andreas Maschke and contributors). No dependencies, no build step: open `index.html` from any static server.
 
-**Version 0.3.0**
+**Version 0.4.0**
 
 Campfire is an independent project and is not affiliated with or endorsed by the JWildfire project.
 
@@ -15,6 +15,7 @@ Campfire is an independent project and is not affiliated with or endorsed by the
 - **644 variations** from JWildfire. Each one is a mechanical translation of its Java source, and only variations whose output matched the compiled Java code on the same inputs are included (see *Variations* below).
 - **Files**: opens JWildfire (`<flame>` and multi-layer `<jwf-flame>`), Apophysis and flam3 files, including several flames in one file. Saves `.flame` files JWildfire can open. Variations this build does not support yet are kept in the file when you save, but are not rendered.
 - **Edit**: transforms list, weight / colour / symmetry / opacity, numeric affine and post affine, a draggable triangle editor (corners, move / rotate / scale), variations with parameters and pre / normal / post placement, xaos matrix, camera, colouring, filter and post symmetry, palette presets, random palettes, shift / hue / saturation / lightness, `.map` / `.ugr` gradient import.
+- **Random batch**: JWildfire's own random flame generators (48 of them, from Black&White and Brokat to Galaxies, Julians, Tile Ball and Xenomorph) with its Symmetry and Gradient generator choices and batch quality, in the Flame panel. A batch renders as thumbnails; click one to load it (see *Random batch* below).
 - **Explore**: random flame generator (Classic, Symmetric, Spiral, Blur-lit, Exotic), plus JWildfire's script-based random generator with 119 of its built-in scripts (see *JWildfire scripts* below), Nudge / Mutate, the 33 JWildfire example flames, undo / redo, and the last flame is restored on reload.
 - **Output**: PNG render at any size and quality with progress and ETA (transparent background supported).
 
@@ -46,6 +47,12 @@ engine/
   renderer.js       worker pool, histogram merge, progress
   render-worker.js  worker loop
   random.js         random flames, mutations, random gradients, view fitting
+  randgen/
+    generated.js    GENERATED: JWildfire's random flame / symmetry / gradient generators translated to JS (LGPL 2.1)
+    randgen_runtime.js  the sampler (coverage test), generator state, random variation picks, HSL and gradient curves
+    batch.js        pick generators by name and make samples; batch-worker.js runs it off the main thread
+    list.js         GENERATED: the generators that run here
+    vartypes.js     GENERATED: each variation's JWildfire type set and evaluation cost (for random picks)
   scripts/
     list.js         GENERATED: the scripts that run (loaded up front)
     generated.js    GENERATED: JWildfire's random-flame scripts translated to JS (LGPL 2.1), loaded on demand
@@ -100,6 +107,19 @@ Rendering all 33 example flames on both devices gives images that correlate at 0
 node tools/gpu_build.mjs gpu.jsonl     # gpu.jsonl: one {cls, name, gpu, code, codeZ, fn} per variation, dumped from JWildfire
 ```
 
+## Random batch
+
+The **Random batch** area in the Flame panel works like JWildfire's random batch. Pick a **Generator**, a **Symmetry** generator, a **Gradient** generator, the batch **Quality** (how much of the preview a flame must cover before it's accepted, and how many tries) and the batch size. Then press **Random batch**. The flames are made in a background worker and appear as thumbnails; click one to load it. The choices are remembered.
+
+- `tools/randgen2js.mjs` translates JWildfire's generator classes (`randomflame`, `randomsymmetry`, `randomgradient`) with the same Java→JS translator as the variations. `engine/randgen/randgen_runtime.js` holds the parts that aren't generators. These include the sampler, which renders each try small, measures coverage as JWildfire does (with its Sobel filter for the generators that ask for it) and keeps the best. It also picks random variations by type and cost using JWildfire's cost table, ports the HSL helpers and gradient curve splines, and ports the parameter mutation.
+- `tools/build_randgen.mjs` regenerates everything and tries every generator. 48 of JWildfire's 55 run here. `tests/randgen_status.json` lists the 7 that don't: Affine3D, Mandelbrot and three Solid ones need variations Campfire doesn't have yet; Bokeh and Painterly need image resources. They're also left out of what "(All)" and the generators that combine others pick from. SubFlame, Color map and Wikimedia aren't offered.
+- The three Solid generators that do run are marked *(no solid shading)*, because Campfire renders them as plain flames. As with JWildfire's "disable solid generators" preference, "(All)" doesn't pick them.
+- Weighting fields aren't rendered by Campfire, so there is no weighting-field choice.
+
+```
+node tools/build_randgen.mjs /path/to/JWildfire/src/org/jwildfire/create/tina
+```
+
 ## JWildfire scripts
 
 Choose **Scripts: any (random)** or a single script under *JWildfire scripts* in the Random **Style** list. This is JWildfire's *RunRandomScript* generator: it builds the same small base flame JWildfire does, runs one of JWildfire's built-in random-flame scripts on it (the galaxies, planets and nebulae of Michael Bourne's HB series, the SX / YU / UG / LU / TM families, Bwraps, Mobius Dragon and others), and tries again if the result is empty or off-screen. Like JWildfire's random sampler, it then gives every layer a fresh random gradient. The scripts' credits are kept in the flame name and in `engine/scripts/generated.js`.
@@ -129,6 +149,7 @@ node tools/build_scripts.mjs /path/to/JWildfire/resources/org/jwildfire/create/t
 
 ## Changelog
 
+- **0.4.0**: JWildfire's random flame generators in a new Random batch area of the Flame panel (where Examples used to be; Examples moved below Mutate). 48 generators, plus JWildfire's symmetry and gradient generators and batch quality; batches render as clickable thumbnails in a background worker. Translator: overloaded methods callable from outside a class, leading-zero doubles (`00.0`), `instanceof`.
 - **0.3.0**: JWildfire's script-based random generator: 119 of JWildfire's built-in random-flame scripts, chosen at random or one at a time from the Random Style list (the scripts load only when used). 14 more variations (glynnSim1/2/2b/3, circleLinear, circleRand, circleTrans1, nBlur, synth, ringer, voron, truchet_ae, bwrands, extrude), now 644; the GPU renderer runs 510. Fixed in the translator: hex literals ending in `f` or `d` (like `0x7fffffff`) lost their last digit, which had kept several noise-based variations out.
 - **0.2.0**: GPU rendering. New Device switch (CPU / GPU) in the Render panel; it applies to the preview and the final PNG and is remembered. The GPU renderer is a WebGL2 port of the same pipeline (xaos, pre / normal / post variations, final transforms, opacity, layers, post symmetry, 3D camera, antialiasing) with 503 variations translated from JWildfire's GPU code and validated against the CPU versions. Flames the GPU can't render fall back to the CPU, and the status bar says so. Fixed: a point that became NaN after a final transform could be plotted in the corner pixel.
 - **0.1.3**: added a "Created with help from Claude AI" credit to the About panel and README. Faster. Preview now renders at screen (CSS) pixels like JWildfire's preview instead of device pixels (about 4× less work on HiDPI screens; "Device pixels" is still an option). Uses all CPU cores by default, with a Threads setting. The iteration loop is about 25% faster (leaner point setup, no per-sample copy when there's no final transform, folded projection). Tone mapping reuses its buffers.
@@ -141,6 +162,7 @@ node tools/build_scripts.mjs /path/to/JWildfire/resources/org/jwildfire/create/t
 The renderer pipeline, filters, tone mapping and all variation code are derived from JWildfire
 (Copyright © 1995–2021 Andreas Maschke and the JWildfire contributors). JWildfire is licensed under the GNU LGPL 2.1 or later.
 Individual variation authors are credited in the comments of `generated.js`, copied from the Java sources.
+The random batch generators are JWildfire's own (`org.jwildfire.create.tina.randomflame` and friends, by Andreas Maschke and contributors), translated in `engine/randgen/generated.js`.
 The random-flame scripts are JWildfire's built-in scripts by their named authors (Michael Bourne, Brad Stefanov, Geoffrey Barnes, MickHogan and others), translated in `engine/scripts/generated.js` with their header comments.
 The example flames are JWildfire's own. Campfire is © 2026 Brad Stefanov (snicker02) and is distributed under the same licence: GNU LGPL 2.1 or later (see `LICENSE`).
 
