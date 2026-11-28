@@ -1,0 +1,37 @@
+{
+ "ok": 119,
+ "unavailable": [
+  {
+   "name": "Escher Flux",
+   "why": "variation not available: hexes"
+  },
+  {
+   "name": "Keep 'Em Separated and Framed BS",
+   "why": "variation not available: pre_recip"
+  },
+  {
+   "name": "LU-Epipluspoly-Lumiere-",
+   "why": "variation not available: polylogarithm"
+  },
+  {
+   "name": "TM Plane 1xFinal",
+   "why": "variation not available: plane_wf; variation not available: terrain3D; variation not available: dc_perlin; variation not available: rhodonea; variation not available: wallpaper_js; variation not available: acoth; variation not available: arcsinh; variation not available: hyperbolicellipse; variation not available: anamorphcyl; variation not available: htree_js"
+  },
+  {
+   "name": "TM Plane 2xFinals",
+   "why": "variation not available: plane_wf; variation not available: acosech; variation not available: dc_hexes_wf; variation not available: jac_sn"
+  },
+  {
+   "name": "TM Plane",
+   "why": "variation not available: plane_wf; variation not available: quaternion; variation not available: mandelbrot; variation not available: wallpaper_js; variation not available: sunvoroni; variation not available: dc_perlin; variation not available: jac_cn; variation not available: jac_sn"
+  },
+  {
+   "name": "Wrap into SubFlame",
+   "why": "subflame not supported"
+  },
+  {
+   "name": "Yummy Gnarls BS",
+   "why": "variation not available: polarplot3d_wf"
+  }
+ ]
+}
