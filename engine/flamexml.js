@@ -1,0 +1,361 @@
+// flamexml.js — read/write JWildfire, flam3 and Apophysis .flame XML.
+// Attribute names and semantics follow JWildfire's AbstractFlameReader / JWFFlameWriter.
+import { newFlame, newLayer, newXForm, identity6, isIdentity, PALETTE_SIZE } from './flame.js';
+import { hasVariation, resolveName, variationInfo, isKnownUnsupported } from './variations/registry.js';
+
+const unesc = (s) => s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+function parseAttrs(s) {
+  const out = new Map();
+  const re = /([A-Za-z_][\w:#.\-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+  let m;
+  while ((m = re.exec(s))) out.set(m[1], unesc(m[2] !== undefined ? m[2] : m[3]));
+  return out;
+}
+// find the end '>' of a start tag, honoring quotes
+function tagEnd(xml, from) {
+  let q = null;
+  for (let i = from; i < xml.length; i++) {
+    const c = xml[i];
+    if (q) { if (c === q) q = null; }
+    else if (c === '"' || c === "'") q = c;
+    else if (c === '>') return i;
+  }
+  return -1;
+}
+// all elements <tag ...> (self-closing or with body) directly in xml (non-nested search)
+function elements(xml, tag) {
+  const out = [];
+  let p = 0;
+  const open = '<' + tag;
+  for (;;) {
+    let s = xml.indexOf(open, p);
+    if (s < 0) break;
+    const nc = xml[s + open.length];
+    if (nc !== ' ' && nc !== '>' && nc !== '/' && nc !== '\n' && nc !== '\r' && nc !== '\t') { p = s + 1; continue; }
+    const e = tagEnd(xml, s);
+    if (e < 0) break;
+    const head = xml.slice(s + open.length, e);
+    const selfClose = head.trimEnd().endsWith('/');
+    let body = '', end = e + 1;
+    if (!selfClose) {
+      const close = xml.indexOf('</' + tag + '>', e);
+      if (close >= 0) { body = xml.slice(e + 1, close); end = close + tag.length + 3; }
+    }
+    out.push({ attrs: parseAttrs(selfClose ? head.slice(0, head.lastIndexOf('/')) : head), body, start: s, end });
+    p = end;
+  }
+  return out;
+}
+
+const num = (s) => { const v = parseFloat(s); return isFinite(v) ? v : 0; };
+const nums = (s) => s.trim().split(/[\s,]+/).map(num);
+const roundColor = (c) => { const r = Math.trunc(c + 0.5); return r < 0 ? 0 : r > 255 ? 255 : r; };
+
+// flame attribute table: [xml attr, model key, kind]
+const FLAME_ATTRS = [
+  ['name', 'name', 's'], ['scale', 'pixelsPerUnit', 'n'], ['rotate', 'camRoll', 'n'], ['cam_roll', 'camRoll', 'n'],
+  ['filter', 'spatialFilterRadius', 'n'], ['filter_sharpness', 'spatialFilterSharpness', 'n'], ['filter_low_density', 'spatialFilterLowDensity', 'n'],
+  ['filter_kernel', 'spatialFilterKernel', 's'], ['oversample', 'spatialOversampling', 'i'], ['quality', 'sampleDensity', 'n'],
+  ['brightness', 'brightness', 'n'], ['saturation', 'saturation', 'n'], ['fg_opacity', 'foregroundOpacity', 'n'],
+  ['gamma', 'gamma', 'n'], ['gamma_threshold', 'gammaThreshold', 'n'], ['vibrancy', 'vibrancy', 'n'],
+  ['low_density_brightness', 'lowDensityBrightness', 'n'], ['balancing_red', 'balanceRed', 'n'], ['balancing_green', 'balanceGreen', 'n'], ['balancing_blue', 'balanceBlue', 'n'],
+  ['contrast', 'contrast', 'n'], ['white_level', 'whiteLevel', 'n'],
+  ['cam_persp', 'camPerspective', 'n'], ['cam_perspective', 'camPerspective', 'n'], ['cam_zpos', 'camZ', 'n'],
+  ['cam_pos_x', 'camPosX', 'n'], ['cam_pos_y', 'camPosY', 'n'], ['cam_pos_z', 'camPosZ', 'n'],
+  ['cam_pitch', 'camPitch', 'n'], ['cam_yaw', 'camYaw', 'n'], ['cam_bank', 'camBank', 'n'], ['cam_zoom', 'camZoom', 'n'],
+  ['antialias_amount', 'antialiasAmount', 'n'], ['antialias_radius', 'antialiasRadius', 'n'],
+  ['post_symmetry_type', 'postSymmetryType', 's'], ['post_symmetry_order', 'postSymmetryOrder', 'i'],
+  ['post_symmetry_centre_x', 'postSymmetryCentreX', 'n'], ['post_symmetry_centre_y', 'postSymmetryCentreY', 'n'],
+  ['post_symmetry_distance', 'postSymmetryDistance', 'n'], ['post_symmetry_rotation', 'postSymmetryRotation', 'n'],
+];
+const FLAME_ATTR_MAP = new Map(FLAME_ATTRS.map(a => [a[0], a]));
+const XFORM_CORE = new Set(['name', 'weight', 'color', 'symmetry', 'color_speed', 'color_type', 'opacity', 'coefs', 'post', 'chaos', 'yzCoefs', 'yzPost', 'zxCoefs', 'zxPost', 'animate', 'var_color', 'plotmode']);
+
+function parseXForm(attrs, isFinal, warnings) {
+  const xf = newXForm({ variations: [], weight: isFinal ? 0 : 0.5 });
+  const used = new Set();
+  const get = (k) => { if (attrs.has(k)) { used.add(k); return attrs.get(k); } return null; };
+  let v;
+  if ((v = get('name')) !== null) xf.name = v;
+  if ((v = get('weight')) !== null) xf.weight = num(v);
+  if ((v = get('color_type')) !== null) xf.colorType = v;
+  if ((v = get('color')) !== null) xf.color = num(v.split(/\s+/)[0]);
+  if ((v = get('opacity')) !== null) xf.opacity = num(v);
+  if ((v = get('symmetry')) !== null) xf.colorSymmetry = Math.max(-1, Math.min(1, num(v)));
+  else if ((v = get('color_speed')) !== null) xf.colorSymmetry = Math.max(-1, Math.min(1, 1 - 2 * num(v))); // flam3 3.x
+  if ((v = get('coefs')) !== null) xf.coefs = nums(v).slice(0, 6);
+  if ((v = get('post')) !== null) xf.post = nums(v).slice(0, 6);
+  if ((v = get('yzCoefs')) !== null) xf.yz = nums(v).slice(0, 6);
+  if ((v = get('yzPost')) !== null) xf.yzPost = nums(v).slice(0, 6);
+  if ((v = get('zxCoefs')) !== null) xf.zx = nums(v).slice(0, 6);
+  if ((v = get('zxPost')) !== null) xf.zxPost = nums(v).slice(0, 6);
+  if ((v = get('chaos')) !== null) xf.modWeights = nums(v);
+  // flam3 'animate', 'var_color' etc. are ignored by JWildfire too
+  for (const k of ['animate', 'var_color', 'plotmode']) get(k);
+  // variations (attribute order defines application order, as in JWildfire)
+  xf.unsupported = [];
+  for (const [raw, val] of attrs) {
+    if (used.has(raw) || XFORM_CORE.has(raw)) continue;
+    const base = raw.includes('#') ? raw.slice(0, raw.indexOf('#')) : raw;
+    const name = resolveName(base);
+    if (hasVariation(name)) {
+      const info = variationInfo(name);
+      const params = {};
+      used.add(raw);
+      for (const p of info.params) {
+        const pk = raw + '_' + p.name;
+        if (attrs.has(pk)) { params[p.name] = num(attrs.get(pk)); used.add(pk); }
+        else params[p.name] = p.value;
+      }
+      const vr = { name, amount: num(val), params, priority: null };
+      const pr = raw + '_fx_priority';
+      if (attrs.has(pr)) { vr.priority = parseInt(attrs.get(pr), 10); used.add(pr); }
+      xf.variations.push(vr);
+    } else if (isKnownUnsupported(base)) {
+      // keep the raw attributes so saving round-trips them
+      const kept = { raw, attrs: { [raw]: val } };
+      used.add(raw);
+      for (const [k2, v2] of attrs) if (k2.startsWith(raw + '_')) { kept.attrs[k2] = v2; used.add(k2); }
+      xf.unsupported.push(kept);
+      warnings.add(base);
+    }
+  }
+  for (const [k, val] of attrs) if (!used.has(k)) xf.extra[k] = val;
+  if (!xf.unsupported.length) delete xf.unsupported;
+  return xf;
+}
+
+function parsePalette(xml) {
+  const pal = [];
+  for (let i = 0; i < PALETTE_SIZE; i++) pal.push(null);
+  // <color index rgb/>
+  for (const c of elements(xml, 'color')) {
+    const idx = parseInt(c.attrs.get('index') || '0', 10);
+    const rgb = c.attrs.get('rgb');
+    if (rgb && idx >= 0 && idx < PALETTE_SIZE) { const s = nums(rgb); pal[idx] = [Math.trunc(s[0] + 0.5), Math.trunc(s[1] + 0.5), Math.trunc(s[2] + 0.5)].map(x => Math.max(0, Math.min(255, x))); }
+  }
+  const pe = elements(xml, 'palette')[0];
+  if (pe) {
+    const hex = pe.body.replace(/[^0-9A-Fa-f]/g, '').toUpperCase();
+    if (hex.length % 6 === 0) {
+      for (let i = 0, k = 0; i < hex.length && k < PALETTE_SIZE; i += 6, k++) pal[k] = [parseInt(hex.slice(i, i + 2), 16), parseInt(hex.slice(i + 2, i + 4), 16), parseInt(hex.slice(i + 4, i + 6), 16)];
+    }
+  }
+  // fill gaps by interpolation (as RGBPalette.createRenderPalette)
+  const have = pal.map((c, i) => c ? i : -1).filter(i => i >= 0);
+  if (!have.length) return null;
+  for (let i = 0; i < PALETTE_SIZE; i++) {
+    if (pal[i]) continue;
+    let l = i - 1; while (l >= 0 && !pal[l]) l--;
+    let r = i + 1; while (r < PALETTE_SIZE && !pal[r]) r++;
+    if (l >= 0 && r < PALETTE_SIZE) { const t = (i - l) / (r - l); pal[i] = [0, 1, 2].map(j => Math.trunc(pal[l][j] + (pal[r][j] - pal[l][j]) * t)); }
+    else pal[i] = (l >= 0 ? pal[l] : pal[r]).slice();
+  }
+  return pal;
+}
+
+function parseFlameAttrs(f, attrs) {
+  for (const [k, val] of attrs) {
+    const a = FLAME_ATTR_MAP.get(k);
+    if (a) {
+      f[a[1]] = a[2] === 'n' ? num(val) : a[2] === 'i' ? parseInt(val, 10) : val;
+      continue;
+    }
+    if (k === 'size') { const s = nums(val); f.width = Math.max(1, Math.round(s[0])); f.height = Math.max(1, Math.round(s[1])); continue; }
+    if (k === 'center') { const s = nums(val); f.centreX = s[0]; f.centreY = s[1]; continue; }
+    if (k === 'background') { const s = nums(val); f.bgColor = [0, 1, 2].map(j => roundColor(255 * (s[j] || 0))); continue; }
+    if (k === 'bg_transparency') { f.bgTransparency = parseInt(val, 10) === 1; continue; }
+    if (k === 'new_linear' || k === 'preserve_z') { if (k === 'preserve_z') f.preserveZ = val === '1'; f.extra[k] = val; continue; }
+    f.extra[k] = val;
+  }
+  if (!(f.spatialOversampling >= 1)) f.spatialOversampling = 1;
+  if (f.spatialOversampling > 6) f.spatialOversampling = 6;
+}
+
+// parse all flames in an XML string. returns {flames:[...], warnings:[unsupported variation names]}
+export function parseFlames(xml) {
+  const warnings = new Set();
+  const flames = [];
+  const jwf = elements(xml, 'jwf-flame');
+  for (const fe of jwf) {
+    const f = newFlame();
+    f.layers = [];
+    parseFlameAttrs(f, fe.attrs);
+    for (const le of elements(fe.body, 'layer')) {
+      const layer = newLayer();
+      const la = le.attrs;
+      if (la.has('weight')) layer.weight = num(la.get('weight'));
+      if (la.has('density')) layer.density = num(la.get('density'));
+      if (la.has('visible')) layer.visible = parseInt(la.get('visible'), 10) === 1;
+      if (la.has('name')) layer.name = la.get('name');
+      for (const [k, v] of la) if (!['weight', 'density', 'visible', 'name'].includes(k)) layer.extra[k] = v;
+      fillLayer(layer, le.body, warnings);
+      f.layers.push(layer);
+    }
+    if (!f.layers.length) f.layers.push(newLayer());
+    flames.push(f);
+  }
+  if (!jwf.length) {
+    for (const fe of elements(xml, 'flame')) {
+      const f = newFlame();
+      parseFlameAttrs(f, fe.attrs);
+      // flam3 defaults that differ from JWildfire when absent
+      fillLayer(f.layers[0], fe.body, warnings);
+      flames.push(f);
+    }
+  }
+  return { flames, warnings: [...warnings] };
+}
+
+function fillLayer(layer, body, warnings) {
+  // xforms (avoid matching <xform inside <finalxform)
+  layer.xforms = elements(body, 'xform').map(e => parseXForm(e.attrs, false, warnings));
+  layer.finalXForms = elements(body, 'finalxform').map(e => parseXForm(e.attrs, true, warnings));
+  const pal = parsePalette(body);
+  if (pal) layer.palette = pal;
+}
+
+// ------------------------------------------------------------------ writing
+const fmt = (v) => {
+  if (typeof v !== 'number') return String(v);
+  if (!isFinite(v)) return '0';
+  if (Number.isInteger(v)) return String(v);
+  return String(v);
+};
+const attr = (k, v) => ` ${k}="${esc(v)}"`;
+
+function xformXML(xf, tag, isFinal) {
+  let s = '<' + tag;
+  if (xf.name) s += attr('name', xf.name);
+  s += attr('weight', fmt(xf.weight));
+  if (xf.colorType) s += attr('color_type', xf.colorType);
+  s += attr('color', fmt(xf.color));
+  s += attr('symmetry', fmt(xf.colorSymmetry));
+  if (Math.abs(xf.opacity - 1) > 1e-8) s += attr('opacity', fmt(xf.opacity));
+  // variations, duplicates get #index suffixes
+  const seen = new Map();
+  for (const v of xf.variations) {
+    const n = seen.get(v.name) || 0; seen.set(v.name, n + 1);
+    const raw = n ? `${v.name}#${n}` : v.name;
+    s += attr(raw, fmt(v.amount));
+    for (const [pn, pv] of Object.entries(v.params || {})) s += attr(raw + '_' + pn, fmt(pv));
+    if (v.priority !== null && v.priority !== undefined) s += attr(raw + '_fx_priority', String(v.priority));
+  }
+  for (const u of xf.unsupported || []) for (const [k, v] of Object.entries(u.attrs)) s += attr(k, v);
+  s += attr('coefs', xf.coefs.map(fmt).join(' '));
+  if (!isIdentity(xf.post)) s += attr('post', xf.post.map(fmt).join(' '));
+  if (!isIdentity(xf.yz)) s += attr('yzCoefs', xf.yz.map(fmt).join(' '));
+  if (!isIdentity(xf.yzPost)) s += attr('yzPost', xf.yzPost.map(fmt).join(' '));
+  if (!isIdentity(xf.zx)) s += attr('zxCoefs', xf.zx.map(fmt).join(' '));
+  if (!isIdentity(xf.zxPost)) s += attr('zxPost', xf.zxPost.map(fmt).join(' '));
+  if (!isFinal && xf.modWeights && xf.modWeights.some(w => Math.abs(w - 1) > 1e-8)) s += attr('chaos', xf.modWeights.map(fmt).join(' '));
+  for (const [k, v] of Object.entries(xf.extra || {})) s += attr(k, v);
+  return s + '/>';
+}
+
+function paletteXML(pal) {
+  let hex = '';
+  pal.forEach((c, i) => {
+    hex += c.map(x => Math.max(0, Math.min(255, x | 0)).toString(16).toUpperCase().padStart(2, '0')).join('');
+    if ((i + 1) % 12 === 0) hex += '\n';
+  });
+  return `<palette count="${pal.length}" format="RGB">\n${hex}\n</palette>`;
+}
+
+function flameAttrsXML(f, appVersion) {
+  let s = '';
+  if (f.name) s += attr('name', f.name);
+  s += attr('version', 'Campfire ' + appVersion);
+  s += attr('size', `${f.width} ${f.height}`);
+  s += attr('center', `${fmt(f.centreX)} ${fmt(f.centreY)}`);
+  s += attr('background', f.bgColor.map(c => fmt(c / 255)).join(' '));
+  s += attr('bg_transparency', f.bgTransparency ? '1' : '0');
+  const skip = new Set(['name']);
+  for (const [a, k, kind] of FLAME_ATTRS) {
+    if (skip.has(a) || a === 'cam_roll' || a === 'cam_perspective') continue;
+    if (a === 'post_symmetry_type' && f.postSymmetryType === 'NONE') continue;
+    if (a.startsWith('post_symmetry_') && a !== 'post_symmetry_type' && f.postSymmetryType === 'NONE') continue;
+    s += attr(a, kind === 's' ? f[k] : fmt(f[k]));
+  }
+  for (const [k, v] of Object.entries(f.extra || {})) if (!s.includes(` ${k}="`)) s += attr(k, v);
+  if (!('preserve_z' in (f.extra || {}))) s += attr('preserve_z', f.preserveZ ? '1' : '0');
+  return s;
+}
+
+export function flameToXML(f, appVersion = '0.1.2') {
+  if (f.layers.length === 1) {
+    const L = f.layers[0];
+    let s = `<flame${flameAttrsXML(f, appVersion)}>\n`;
+    for (const xf of L.xforms) s += '  ' + xformXML(xf, 'xform', false) + '\n';
+    for (const xf of L.finalXForms) s += '  ' + xformXML(xf, 'finalxform', true) + '\n';
+    s += '  ' + paletteXML(L.palette).replace(/\n/g, '\n  ') + '\n</flame>\n';
+    return s;
+  }
+  let s = `<jwf-flame${flameAttrsXML(f, appVersion)}>\n`;
+  for (const L of f.layers) {
+    s += `  <layer${attr('weight', fmt(L.weight))}${attr('density', fmt(L.density))}${attr('visible', L.visible ? '1' : '0')}${L.name ? attr('name', L.name) : ''}>\n`;
+    for (const xf of L.xforms) s += '    ' + xformXML(xf, 'xform', false) + '\n';
+    for (const xf of L.finalXForms) s += '    ' + xformXML(xf, 'finalxform', true) + '\n';
+    s += '    ' + paletteXML(L.palette).replace(/\n/g, '\n    ') + '\n  </layer>\n';
+  }
+  return s + '</jwf-flame>\n';
+}
+
+export function flamesToXML(flames, appVersion) {
+  if (flames.length === 1) return flameToXML(flames[0], appVersion);
+  return '<flames>\n' + flames.map(f => flameToXML(f, appVersion)).join('') + '</flames>\n';
+}
+
+// .map (Fractint) / .ugr gradient files -> list of {name, palette}
+export function parseGradientFile(text, fileName = '') {
+  const out = [];
+  if (/\.map$/i.test(fileName) || /^\s*\d+\s+\d+\s+\d+/.test(text)) {
+    const cols = [];
+    for (const line of text.split(/\r?\n/)) {
+      const m = line.trim().match(/^(\d+)\s+(\d+)\s+(\d+)/);
+      if (m) cols.push([+m[1], +m[2], +m[3]]);
+    }
+    if (cols.length) out.push({ name: fileName.replace(/\.\w+$/, ''), palette: resamplePalette(cols) });
+    return out;
+  }
+  // .ugr / .gradient: name { ... index=N color=BGRint ... }
+  const re = /([^\s{}]+)\s*\{([\s\S]*?)\}/g;
+  let m;
+  while ((m = re.exec(text))) {
+    const keys = [];
+    const kr = /index=(-?\d+)\s+color=(-?\d+)/g;
+    let k;
+    while ((k = kr.exec(m[2]))) {
+      const c = parseInt(k[2], 10) >>> 0;
+      keys.push([parseInt(k[1], 10), [c & 255, (c >> 8) & 255, (c >> 16) & 255]]);
+    }
+    if (keys.length < 1) continue;
+    keys.sort((a, b) => a[0] - b[0]);
+    const pal = [];
+    for (let i = 0; i < PALETTE_SIZE; i++) {
+      const x = i * 400 / PALETTE_SIZE;
+      let a = keys[keys.length - 1], b = keys[0], ax = a[0] - 400, bx = b[0];
+      for (let q = 0; q < keys.length; q++) {
+        if (keys[q][0] <= x) { a = keys[q]; ax = keys[q][0]; b = keys[(q + 1) % keys.length]; bx = q + 1 < keys.length ? keys[q + 1][0] : keys[0][0] + 400; }
+      }
+      if (x < keys[0][0]) { a = keys[keys.length - 1]; ax = a[0] - 400; b = keys[0]; bx = b[0]; }
+      const t = bx > ax ? (x - ax) / (bx - ax) : 0;
+      pal.push([0, 1, 2].map(j => Math.round(a[1][j] + (b[1][j] - a[1][j]) * t)));
+    }
+    out.push({ name: m[1], palette: pal });
+  }
+  return out;
+}
+
+export function resamplePalette(cols) {
+  if (cols.length === PALETTE_SIZE) return cols.map(c => c.slice());
+  const pal = [];
+  for (let i = 0; i < PALETTE_SIZE; i++) {
+    const x = i * (cols.length - 1) / (PALETTE_SIZE - 1);
+    const a = Math.floor(x), b = Math.min(cols.length - 1, a + 1), t = x - a;
+    pal.push([0, 1, 2].map(j => Math.round(cols[a][j] + (cols[b][j] - cols[a][j]) * t)));
+  }
+  return pal;
+}

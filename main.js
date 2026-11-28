@@ -1,0 +1,772 @@
+// main.js — Campfire app controller.
+import { newFlame, newXForm, newVariation, cloneFlame, identity6, PALETTE_SIZE } from './engine/flame.js';
+import { parseFlames, flameToXML, parseGradientFile } from './engine/flamexml.js';
+import { Renderer } from './engine/renderer.js';
+import { variationNames, variationInfo, defaultParams, variationCount, hasVariation, resolveName } from './engine/variations/registry.js';
+import { GENERATORS, goodRandomFlame, mutateFlame, fitView, randomPalette, PALETTE_PRESETS, presetPalette, NICE, randomVariation } from './engine/random.js';
+import { KERNEL_NAMES } from './engine/filters.js';
+import { el, numRow, selectRow, toast, download, fmtNum } from './ui/widgets.js';
+import { initTabs } from './ui/tabs.js';
+import { Overlay } from './ui/overlay.js';
+
+const VERSION = '0.1.2';
+const LS_LAST = 'campfire.last';
+const $ = (id) => document.getElementById(id);
+
+// ------------------------------------------------------------------ app state
+const app = {
+  flame: null,
+  layerIdx: 0,
+  sel: { kind: 'x', i: 0 },
+  showTriangles: false,
+  editPost: false,
+  triMode: 'move',
+  paused: false,
+  history: [], hpos: -1,
+  palBase: null, palAdj: { shift: 0, hue: 0, sat: 0, bri: 0 },
+  previewQ: 50, previewRes: 1,
+};
+app.layer = () => app.flame.layers[Math.min(app.layerIdx, app.flame.layers.length - 1)];
+app.curXf = () => {
+  const L = app.layer();
+  const list = app.sel.kind === 'f' ? L.finalXForms : L.xforms;
+  return list[app.sel.i] || null;
+};
+
+// ------------------------------------------------------------------ rendering
+const cRender = $('cRender');
+const g2d = cRender.getContext('2d');
+let imgData = null;
+const preview = new Renderer({
+  onImage: (rgba, w, h) => {
+    if (cRender.width !== w || cRender.height !== h) { cRender.width = w; cRender.height = h; imgData = null; }
+    if (!imgData || imgData.width !== w || imgData.height !== h) imgData = new ImageData(w, h);
+    imgData.data.set(rgba);
+    g2d.putImageData(imgData, 0, 0);
+  },
+  onProgress: (p) => {
+    $('stDensity').textContent = `density ${p.density.toFixed(1)} / ${p.target}${p.done ? ' ✓' : ''}`;
+    $('stRate').textContent = p.rate ? `${(p.rate / 1e6).toFixed(1)} M it/s` : '';
+  },
+  onWarnings: (w) => showRenderWarnings(w),
+});
+
+let stageW = 1, stageH = 1;
+let restartPending = null;
+function renderSize(draft) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  let s = app.previewRes * dpr * (draft ? 0.5 : 1);
+  let w = Math.max(16, Math.round(stageW * s)), h = Math.max(16, Math.round(stageH * s));
+  const maxSide = 2048, maxArea = 2.4e6;
+  const k = Math.min(1, maxSide / Math.max(w, h), Math.sqrt(maxArea / (w * h)));
+  return [Math.max(16, Math.round(w * k)), Math.max(16, Math.round(h * k))];
+}
+function restart(draft = false) {
+  if (restartPending) cancelAnimationFrame(restartPending);
+  restartPending = requestAnimationFrame(() => {
+    restartPending = null;
+    if (!app.flame) return;
+    const [w, h] = renderSize(draft);
+    preview.start(app.flame, w, h, draft ? Math.min(10, app.previewQ) : app.previewQ);
+    if (app.paused) setPaused(false);
+  });
+}
+function retone() { preview.retone(app.flame); }
+
+function layout() {
+  const box = $('viewbox');
+  const bw = box.clientWidth, bh = box.clientHeight;
+  if (!app.flame || bw < 4 || bh < 4) return;
+  const aspect = app.flame.width / app.flame.height;
+  let w = bw, h = bw / aspect;
+  if (h > bh) { h = bh; w = bh * aspect; }
+  w = Math.floor(w); h = Math.floor(h);
+  const st = $('stage');
+  st.style.width = w + 'px'; st.style.height = h + 'px';
+  st.style.left = Math.floor((bw - w) / 2) + 'px'; st.style.top = Math.floor((bh - h) / 2) + 'px';
+  const changed = w !== stageW || h !== stageH;
+  stageW = w; stageH = h;
+  overlay.resize(w, h);
+  if (changed) restart();
+}
+
+// ------------------------------------------------------------------ change plumbing
+function pushHistory() {
+  const s = JSON.stringify(app.flame);
+  if (app.history[app.hpos] === s) return;
+  app.history = app.history.slice(0, app.hpos + 1);
+  app.history.push(s);
+  if (app.history.length > 120) app.history.shift();
+  app.hpos = app.history.length - 1;
+  updateUndo();
+  saveSession();
+}
+let saveT = null;
+function saveSession() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => { try { localStorage.setItem(LS_LAST, flameToXML(app.flame, VERSION)); } catch (e) { } }, 500);
+}
+function updateUndo() {
+  $('bUndo').disabled = app.hpos <= 0;
+  $('bRedo').disabled = app.hpos >= app.history.length - 1;
+}
+function undo() {
+  if (app.hpos <= 0) return;
+  app.hpos--; app.flame = JSON.parse(app.history[app.hpos]);
+  afterLoad(false);
+}
+function redo() {
+  if (app.hpos >= app.history.length - 1) return;
+  app.hpos++; app.flame = JSON.parse(app.history[app.hpos]);
+  afterLoad(false);
+}
+
+// kind: 'render' (re-iterate), 'tone' (re-tonemap only)
+function changed(kind, final) {
+  if (kind === 'tone') retone(); else restart(!final);
+  if (final) pushHistory();
+}
+app.cameraChanged = (final) => { changed('render', final); overlay.draw(); refreshCamera(); };
+app.affineChanged = (final) => { changed('render', final); overlay.draw(); refreshAffine(); };
+app.select = (kind, i) => {
+  if (app.sel.kind === kind && app.sel.i === i) return;
+  app.sel = { kind, i };
+  buildXforms(); buildVars(); overlay.draw();
+};
+app.toggleTriangles = () => {
+  app.showTriangles = !app.showTriangles;
+  $('bTri').classList.toggle('on', app.showTriangles);
+  updateHint();
+  overlay.draw();
+};
+
+const overlay = new Overlay($('cOverlay'), app);
+
+// ------------------------------------------------------------------ loading
+function setFlame(f, { fit = false, keepSel = false } = {}) {
+  app.flame = f;
+  if (fit) fitView(f);
+  if (!keepSel) { app.sel = { kind: 'x', i: 0 }; app.layerIdx = 0; }
+  resetPalAdjust();
+  afterLoad(true);
+}
+function afterLoad(push) {
+  const L = app.layer();
+  if (app.sel.kind === 'x' && app.sel.i >= L.xforms.length) app.sel = { kind: 'x', i: Math.max(0, L.xforms.length - 1) };
+  if (app.sel.kind === 'f' && app.sel.i >= L.finalXForms.length) app.sel = { kind: 'x', i: 0 };
+  buildAll();
+  stageW = stageH = 0;
+  layout();
+  overlay.draw();
+  if (push) pushHistory(); else { updateUndo(); saveSession(); }
+}
+
+function showWarnings(list, title) {
+  const w = $('warn');
+  if (!list || !list.length) { w.hidden = true; return; }
+  w.innerHTML = '';
+  const close = el('button', { text: '✕', onclick: () => { w.hidden = true; } });
+  w.append(close, el('b', { text: title }), el('div', { text: list.join(', ') }));
+  w.hidden = false;
+}
+function showRenderWarnings(list) {
+  const shown = list.filter(x => !/^unknown variation/.test(x));
+  if (shown.length) showWarnings(shown, 'Render notes: ');
+}
+
+function loadXML(text, fileName = '') {
+  let res;
+  try { res = parseFlames(text); } catch (e) { toast('Could not read flame: ' + e.message); return; }
+  if (!res.flames.length) { toast('No flames found in ' + (fileName || 'text')); return; }
+  const unsupported = res.warnings;
+  if (res.flames.length === 1) {
+    setFlame(res.flames[0]);
+    showWarnings(unsupported, 'Not supported yet (kept in the file, not rendered): ');
+    toast('Loaded ' + (res.flames[0].name || fileName || 'flame'));
+  } else {
+    const list = $('flameList');
+    list.innerHTML = '';
+    res.flames.forEach((f, i) => list.append(el('div', { text: `${i + 1}. ${f.name || 'unnamed'}`, onclick: () => { setFlame(cloneFlame(f)); showWarnings(unsupported, 'Not supported yet (kept in the file, not rendered): '); } })));
+    list.hidden = false;
+    setFlame(res.flames[0]);
+    toast(`${res.flames.length} flames in file — pick one from the list`);
+  }
+}
+
+// ------------------------------------------------------------------ panels: Flame
+function buildFlamePanel() {
+  $('fName').value = app.flame.name || '';
+}
+$('fName').addEventListener('change', () => { app.flame.name = $('fName').value; pushHistory(); });
+$('fName').addEventListener('input', () => { app.flame.name = $('fName').value; });
+
+function openFile() { $('fileFlame').value = ''; $('fileFlame').click(); }
+$('bOpen').onclick = openFile; $('bOpenTop').onclick = openFile;
+$('fileFlame').addEventListener('change', async () => {
+  const f = $('fileFlame').files[0];
+  if (!f) return;
+  loadXML(await f.text(), f.name);
+});
+function saveFile() {
+  const name = (app.flame.name || 'campfire').replace(/[^\w\-.]+/g, '_');
+  download(name + '.flame', flameToXML(app.flame, VERSION), 'application/xml');
+}
+$('bSave').onclick = saveFile; $('bSaveTop').onclick = saveFile;
+$('bCopyXml').onclick = async () => {
+  try { await navigator.clipboard.writeText(flameToXML(app.flame, VERSION)); toast('Flame XML copied'); }
+  catch (e) { toast('Clipboard not available'); }
+};
+$('bPasteXml').onclick = async () => {
+  let text = '';
+  try { text = await navigator.clipboard.readText(); } catch (e) { }
+  if (!text) text = prompt('Paste flame XML here:') || '';
+  if (text.trim()) loadXML(text, 'clipboard');
+};
+
+async function loadExamplesList() {
+  const sel = $('selExample');
+  sel.append(el('option', { value: '', text: 'Choose an example…' }));
+  try {
+    const list = await (await fetch('examples/index.json')).json();
+    for (const it of list) sel.append(el('option', { value: it.file, text: it.name }));
+  } catch (e) { sel.append(el('option', { value: '', text: '(examples unavailable)' })); }
+}
+$('selExample').addEventListener('change', async () => {
+  const f = $('selExample').value;
+  if (!f) return;
+  try { loadXML(await (await fetch('examples/' + f)).text(), f); } catch (e) { toast('Could not load example'); }
+});
+
+for (const g of GENERATORS) $('selGen').append(el('option', { value: g, text: g }));
+function randomFlameAction() {
+  const f = goodRandomFlame($('selGen').value || 'Classic');
+  if (f) { setFlame(f); showWarnings([], ''); }
+}
+$('bRandom').onclick = randomFlameAction; $('bRandomTop').onclick = randomFlameAction;
+$('bMutSmall').onclick = () => { setFlame(mutateFlame(app.flame, 0.35), { keepSel: true }); };
+$('bMutBig').onclick = () => { setFlame(mutateFlame(app.flame, 1.0), { keepSel: true }); };
+
+// ------------------------------------------------------------------ panels: Transforms
+function xfColorCss(xf) {
+  const c = app.layer().palette[Math.max(0, Math.min(255, Math.round(xf.color * 255)))] || [0, 0, 0];
+  return `rgb(${c[0]},${c[1]},${c[2]})`;
+}
+function paletteGradientCss() {
+  const p = app.layer().palette, stops = [];
+  for (let i = 0; i <= 16; i++) { const c = p[Math.min(255, i * 16)]; stops.push(`rgb(${c[0]},${c[1]},${c[2]}) ${(i / 16 * 100).toFixed(1)}%`); }
+  return `linear-gradient(90deg, ${stops.join(',')})`;
+}
+
+let affineRows = [];
+function buildXforms() {
+  const f = app.flame;
+  // layers
+  const lr = $('layerRow');
+  lr.hidden = f.layers.length < 2;
+  if (f.layers.length > 1) {
+    const s = $('selLayer'); s.innerHTML = '';
+    f.layers.forEach((L, i) => s.append(el('option', { value: i, text: `${i + 1}${L.name ? ' · ' + L.name : ''}${L.visible ? '' : ' (hidden)'}` })));
+    s.value = app.layerIdx;
+  }
+  const L = app.layer();
+  const list = $('xfList'); list.innerHTML = '';
+  L.xforms.forEach((xf, i) => {
+    const on = app.sel.kind === 'x' && app.sel.i === i;
+    list.append(el('button', { class: on ? 'on' : '', title: xf.variations.map(v => v.name).join(' + '), onclick: () => app.select('x', i) },
+      el('span', { class: 'sw', style: `background:${xfColorCss(xf)}` }), String(i + 1)));
+  });
+  L.finalXForms.forEach((xf, i) => {
+    const on = app.sel.kind === 'f' && app.sel.i === i;
+    list.append(el('button', { class: 'final' + (on ? ' on' : ''), title: 'final: ' + xf.variations.map(v => v.name).join(' + '), onclick: () => app.select('f', i) }, 'F' + (i + 1)));
+  });
+  $('bDelXf').disabled = !(app.sel.kind === 'f' || L.xforms.length > 1);
+  // props
+  const props = $('xfProps'); props.innerHTML = '';
+  const xf = app.curXf();
+  if (!xf) return;
+  const isF = app.sel.kind === 'f';
+  if (!isF) props.append(numRow('Weight', { get: () => xf.weight, set: (v, fin) => { xf.weight = v; changed('render', fin); }, min: 0, max: 1e6, step: 0.05, slider: true, smin: 0, smax: 5 }));
+  const colorRow = numRow('Color', { get: () => xf.color, set: (v, fin) => { xf.color = v; changed('render', fin); if (fin) buildXforms(); }, min: 0, max: 1, step: 0.01, slider: true, smin: 0, smax: 1 });
+  const rng = colorRow.querySelector('input[type=range]');
+  if (rng) { rng.style.background = paletteGradientCss(); rng.style.borderRadius = '4px'; rng.style.height = '14px'; }
+  props.append(colorRow);
+  props.append(numRow('Symmetry', { get: () => xf.colorSymmetry, set: (v, fin) => { xf.colorSymmetry = v; changed('render', fin); }, min: -1, max: 1, step: 0.01, slider: true }));
+  props.append(numRow('Opacity', { get: () => xf.opacity, set: (v, fin) => { xf.opacity = v; changed('render', fin); }, min: 0, max: 1, step: 0.01, slider: true }));
+  props.append(selectRow('Color mode', [['', isF ? 'default (none)' : 'default (diffusion)'], ['DIFFUSION', 'diffusion'], ['NONE', 'none'], ['CYCLIC', 'cyclic']], () => xf.colorType || '', (v) => { xf.colorType = v || null; changed('render', true); }));
+  buildAffine();
+}
+$('selLayer').addEventListener('change', () => { app.layerIdx = +$('selLayer').value; app.sel = { kind: 'x', i: 0 }; resetPalAdjust(); buildAll(); overlay.draw(); });
+
+function buildAffine() {
+  const box = $('affine'); box.innerHTML = '';
+  affineRows = [];
+  const xf = app.curXf();
+  if (!xf) return;
+  const c = () => app.editPost ? xf.post : xf.coefs;
+  const labels = [['X', 0, 1], ['Y', 2, 3], ['O', 4, 5]];
+  box.append(el('span'), el('span', { text: 'x' }), el('span', { text: 'y' }));
+  for (const [lab, a, b] of labels) {
+    box.append(el('span', { text: lab }));
+    for (const idx of [a, b]) {
+      const inp = el('input', { type: 'number', step: 0.01 });
+      inp.value = fmtNum(c()[idx], 7);
+      inp.addEventListener('input', () => { const v = parseFloat(inp.value); if (isFinite(v)) { c()[idx] = v; changed('render', false); overlay.draw(); } });
+      inp.addEventListener('change', () => { const v = parseFloat(inp.value); if (isFinite(v)) { c()[idx] = v; changed('render', true); overlay.draw(); } });
+      box.append(inp);
+      affineRows.push([inp, idx]);
+    }
+  }
+}
+function refreshAffine() {
+  const xf = app.curXf(); if (!xf) return;
+  const c = app.editPost ? xf.post : xf.coefs;
+  for (const [inp, idx] of affineRows) if (document.activeElement !== inp) inp.value = fmtNum(c[idx], 7);
+}
+$('cbPost').addEventListener('change', () => { app.editPost = $('cbPost').checked; buildAffine(); overlay.draw(); });
+document.querySelectorAll('[data-aff]').forEach(b => b.addEventListener('click', () => {
+  const xf = app.curXf(); if (!xf) return;
+  const c = app.editPost ? xf.post : xf.coefs;
+  const op = b.dataset.aff;
+  const rot = (deg) => { const a = deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a); const n = [c[0] * ca - c[1] * sa, c[0] * sa + c[1] * ca, c[2] * ca - c[3] * sa, c[2] * sa + c[3] * ca]; c[0] = n[0]; c[1] = n[1]; c[2] = n[2]; c[3] = n[3]; };
+  if (op === 'rotL') rot(-15); else if (op === 'rotR') rot(15);
+  else if (op === 'up' || op === 'down') { const s = op === 'up' ? 1.1 : 1 / 1.1; for (let i = 0; i < 4; i++) c[i] *= s; }
+  else if (op === 'flipX') { c[0] = -c[0]; c[1] = -c[1]; }
+  else if (op === 'flipY') { c[2] = -c[2]; c[3] = -c[3]; }
+  else if (op === 'reset') { const id = identity6(); for (let i = 0; i < 6; i++) c[i] = id[i]; }
+  for (let i = 0; i < 6; i++) c[i] = +c[i].toPrecision(12);
+  refreshAffine(); overlay.draw(); changed('render', true);
+}));
+document.querySelectorAll('#triMode button').forEach(b => b.addEventListener('click', () => {
+  app.triMode = b.dataset.m;
+  document.querySelectorAll('#triMode button').forEach(x => x.classList.toggle('on', x === b));
+  if (!app.showTriangles) app.toggleTriangles();
+}));
+
+$('bAddXf').onclick = () => {
+  const L = app.layer();
+  const xf = newXForm({ weight: 0.5, color: Math.random(), variations: [newVariation('linear', 1)] });
+  xf.coefs = [0.5, 0, 0, 0.5, +(Math.random() - 0.5).toFixed(3), +(Math.random() - 0.5).toFixed(3)];
+  L.xforms.push(xf);
+  app.sel = { kind: 'x', i: L.xforms.length - 1 };
+  buildAll(); overlay.draw(); changed('render', true);
+};
+$('bDupXf').onclick = () => {
+  const L = app.layer(), xf = app.curXf(); if (!xf) return;
+  const copy = JSON.parse(JSON.stringify(xf));
+  if (app.sel.kind === 'f') { L.finalXForms.push(copy); app.sel = { kind: 'f', i: L.finalXForms.length - 1 }; }
+  else { copy.coefs[4] += 0.1; copy.coefs[5] += 0.1; L.xforms.push(copy); app.sel = { kind: 'x', i: L.xforms.length - 1 }; }
+  buildAll(); overlay.draw(); changed('render', true);
+};
+$('bDelXf').onclick = () => {
+  const L = app.layer();
+  if (app.sel.kind === 'f') { L.finalXForms.splice(app.sel.i, 1); app.sel = { kind: 'x', i: 0 }; }
+  else {
+    if (L.xforms.length <= 1) return;
+    const k = app.sel.i;
+    L.xforms.splice(k, 1);
+    for (const x of L.xforms) if (x.modWeights && x.modWeights.length > k) x.modWeights.splice(k, 1);
+    app.sel = { kind: 'x', i: Math.max(0, k - 1) };
+  }
+  buildAll(); overlay.draw(); changed('render', true);
+};
+$('bAddFinal').onclick = () => {
+  const L = app.layer();
+  L.finalXForms.push(newXForm({ weight: 0, colorSymmetry: 1, variations: [newVariation('linear', 1)] }));
+  app.sel = { kind: 'f', i: L.finalXForms.length - 1 };
+  buildAll(); overlay.draw(); changed('render', true);
+};
+
+// ------------------------------------------------------------------ panels: Variations
+const allNames = variationNames();
+{
+  const dl = $('varNames');
+  for (const n of allNames) dl.append(el('option', { value: n }));
+  $('varCount').textContent = `${variationCount()} variations available (validated against JWildfire's Java code).`;
+  $('aboutVars').textContent = `This build includes ${variationCount()} of JWildfire's variations, each checked against the original Java code on the same inputs.`;
+}
+function buildVars() {
+  const box = $('varList'); box.innerHTML = '';
+  const xf = app.curXf();
+  $('varTarget').textContent = xf ? `Transform ${app.sel.kind === 'f' ? 'F' : ''}${app.sel.i + 1}` : '';
+  if (!xf) return;
+  xf.variations.forEach((v, k) => {
+    const info = variationInfo(v.name);
+    const card = el('div', { class: 'var' });
+    const prSel = el('select', { title: 'Where this variation runs' },
+      el('option', { value: '', text: info && info.priority < 0 ? 'pre*' : info && info.priority > 0 ? 'post*' : 'normal' }),
+      el('option', { value: '-1', text: 'pre' }), el('option', { value: '0', text: 'normal' }), el('option', { value: '1', text: 'post' }));
+    prSel.value = v.priority === null || v.priority === undefined ? '' : String(v.priority);
+    prSel.addEventListener('change', () => { v.priority = prSel.value === '' ? null : parseInt(prSel.value, 10); changed('render', true); });
+    const up = el('button', { text: '↑', title: 'Move up', disabled: k === 0 ? true : null, onclick: () => { [xf.variations[k - 1], xf.variations[k]] = [xf.variations[k], xf.variations[k - 1]]; buildVars(); changed('render', true); } });
+    const del = el('button', { text: '✕', title: 'Remove', onclick: () => { xf.variations.splice(k, 1); buildVars(); buildXforms(); changed('render', true); } });
+    card.append(el('div', { class: 'vh' }, el('b', { text: v.name }), prSel, up, del));
+    card.append(numRow('amount', { get: () => v.amount, set: (val, fin) => { v.amount = val; changed('render', fin); }, step: 0.01, slider: true, smin: -2, smax: 2 }));
+    if (info) {
+      for (const p of info.params) {
+        if (!(p.name in v.params)) v.params[p.name] = p.value;
+        const isInt = p.kind === 'i';
+        const cur = v.params[p.name];
+        const span = Math.max(1, Math.abs(cur) * 2);
+        card.append(numRow(p.name, { get: () => v.params[p.name], set: (val, fin) => { v.params[p.name] = val; changed('render', fin); }, int: isInt, step: isInt ? 1 : 0.01, slider: true, smin: isInt ? Math.min(-10, Math.floor(cur) - 5) : -span, smax: isInt ? Math.max(10, Math.ceil(cur) + 5) : span }));
+      }
+    }
+    box.append(card);
+  });
+  if (xf.unsupported && xf.unsupported.length) box.append(el('div', { class: 'muted', text: 'Not supported (kept on save): ' + xf.unsupported.map(u => u.raw).join(', ') }));
+}
+function addVariation(name) {
+  const xf = app.curXf(); if (!xf) return;
+  name = resolveName(name.trim());
+  if (!hasVariation(name)) { toast(`Unknown variation “${name}”`); return; }
+  xf.variations.push(newVariation(name, xf.variations.length ? 0.5 : 1, defaultParams(name)));
+  $('varSearch').value = '';
+  buildVars(); buildXforms(); changed('render', true);
+}
+$('bAddVar').onclick = () => addVariation($('varSearch').value);
+$('varSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') addVariation($('varSearch').value); });
+$('varSearch').addEventListener('change', () => { if (hasVariation($('varSearch').value.trim())) addVariation($('varSearch').value); });
+$('bRandVar').onclick = () => {
+  const xf = app.curXf(); if (!xf) return;
+  xf.variations.push(randomVariation(NICE, xf.variations.length ? 0.4 : 1));
+  buildVars(); buildXforms(); changed('render', true);
+};
+
+// ------------------------------------------------------------------ panels: Xaos
+function buildXaos() {
+  const L = app.layer(), n = L.xforms.length;
+  const g = $('xaosGrid'); g.innerHTML = '';
+  g.style.gridTemplateColumns = `32px repeat(${n}, 56px)`;
+  g.append(el('span', { text: '' }));
+  for (let j = 0; j < n; j++) g.append(el('span', { text: '→' + (j + 1) }));
+  for (let i = 0; i < n; i++) {
+    g.append(el('span', { text: String(i + 1) }));
+    const xf = L.xforms[i];
+    for (let j = 0; j < n; j++) {
+      const inp = el('input', { type: 'number', step: 0.1, min: 0 });
+      inp.value = fmtNum(xf.modWeights && xf.modWeights[j] !== undefined ? xf.modWeights[j] : 1, 5);
+      inp.addEventListener('change', () => {
+        const v = Math.max(0, parseFloat(inp.value) || 0);
+        if (!xf.modWeights) xf.modWeights = [];
+        while (xf.modWeights.length < n) xf.modWeights.push(1);
+        xf.modWeights[j] = v;
+        changed('render', true);
+      });
+      g.append(inp);
+    }
+  }
+}
+$('bXaosReset').onclick = () => { for (const xf of app.layer().xforms) xf.modWeights = []; buildXaos(); changed('render', true); };
+
+// ------------------------------------------------------------------ panels: Camera
+let camRows = [];
+function buildCamera() {
+  const box = $('camProps'); box.innerHTML = '';
+  const f = app.flame;
+  const row = (label, key, o) => { const r = numRow(label, { get: () => f[key], set: (v, fin) => { f[key] = v; changed('render', fin); overlay.draw(); updateCamHint(); }, ...o }); camRows.push(r); box.append(r); };
+  camRows = [];
+  row('Centre X', 'centreX', { step: 0.01 });
+  row('Centre Y', 'centreY', { step: 0.01 });
+  row('Scale', 'pixelsPerUnit', { min: 0.0001, step: 1, slider: true, smin: 5, smax: 600 });
+  row('Zoom', 'camZoom', { min: 0.0001, step: 0.01, slider: true, smin: 0.1, smax: 5 });
+  row('Rotate', 'camRoll', { step: 1, slider: true, smin: -180, smax: 180 });
+  row('Pitch', 'camPitch', { step: 1, slider: true, smin: -90, smax: 90 });
+  row('Yaw', 'camYaw', { step: 1, slider: true, smin: -180, smax: 180 });
+  row('Bank', 'camBank', { step: 1, slider: true, smin: -180, smax: 180 });
+  row('Perspective', 'camPerspective', { step: 0.01, slider: true, smin: 0, smax: 1 });
+  const sz = el('div', { class: 'row' }, el('label', { text: 'Aspect size' }));
+  const wI = el('input', { type: 'number', min: 16, step: 1, value: f.width }), hI = el('input', { type: 'number', min: 16, step: 1, value: f.height });
+  const setSize = () => {
+    const w = Math.max(16, parseInt(wI.value, 10) || f.width), h = Math.max(16, parseInt(hI.value, 10) || f.height);
+    // keep the visible scale when the width changes
+    f.pixelsPerUnit *= w / f.width;
+    f.width = w; f.height = h;
+    stageW = stageH = 0; layout(); changed('render', true); refreshCamera(); syncRenderSize();
+  };
+  wI.addEventListener('change', setSize); hI.addEventListener('change', setSize);
+  sz.append(wI, el('span', { text: '×' }), hI);
+  box.append(sz);
+  updateCamHint();
+}
+function refreshCamera() { for (const r of camRows) r.refresh(); }
+function updateCamHint() {
+  const f = app.flame;
+  const is3d = Math.abs(f.camPitch) > 1e-8 || Math.abs(f.camYaw) > 1e-8 || Math.abs(f.camBank) > 1e-8 || Math.abs(f.camPerspective) > 1e-8;
+  $('camHint').textContent = is3d ? '3D camera active: triangles are drawn in flat 2D and will not line up with the image.' : '';
+}
+$('bFit').onclick = () => { if (fitView(app.flame)) { refreshCamera(); overlay.draw(); changed('render', true); } };
+$('bFit2').onclick = $('bFit').onclick;
+$('bCamReset').onclick = () => { const f = app.flame; f.camPitch = f.camYaw = f.camBank = f.camPerspective = 0; f.camPosX = f.camPosY = f.camPosZ = 0; refreshCamera(); overlay.draw(); updateCamHint(); changed('render', true); };
+
+// ------------------------------------------------------------------ panels: Coloring
+let toneRows = [];
+function buildColoring() {
+  const f = app.flame;
+  const box = $('toneProps'); box.innerHTML = '';
+  toneRows = [];
+  const t = (label, key, o, kind = 'tone') => { const r = numRow(label, { get: () => f[key], set: (v, fin) => { f[key] = v; changed(kind, fin); }, ...o }); toneRows.push(r); return r; };
+  box.append(
+    t('Brightness', 'brightness', { min: 0, step: 0.1, slider: true, smin: 0, smax: 20 }),
+    t('Contrast', 'contrast', { min: 0.01, step: 0.05, slider: true, smin: 0.1, smax: 5 }),
+    t('Gamma', 'gamma', { min: 0.01, step: 0.05, slider: true, smin: 0.5, smax: 10 }),
+    t('Gamma thresh.', 'gammaThreshold', { min: 0, step: 0.001, slider: true, smin: 0, smax: 0.2 }),
+    t('Vibrancy', 'vibrancy', { min: 0, max: 1, step: 0.01, slider: true }),
+    t('White level', 'whiteLevel', { min: 1, step: 1, slider: true, smin: 20, smax: 500 }),
+    t('Saturation', 'saturation', { min: 0, step: 0.01, slider: true, smin: 0, smax: 2 }),
+    t('Low density', 'lowDensityBrightness', { min: 0, step: 0.01, slider: true, smin: 0, smax: 1 }),
+    t('Balance R', 'balanceRed', { min: 0, step: 0.01, slider: true, smin: 0, smax: 2 }),
+    t('Balance G', 'balanceGreen', { min: 0, step: 0.01, slider: true, smin: 0, smax: 2 }),
+    t('Balance B', 'balanceBlue', { min: 0, step: 0.01, slider: true, smin: 0, smax: 2 }),
+    t('FG opacity', 'foregroundOpacity', { min: 0, step: 0.01, slider: true, smin: 0, smax: 2 }),
+  );
+  const c = f.bgColor;
+  $('bgColor').value = '#' + c.map(x => x.toString(16).padStart(2, '0')).join('');
+  $('bgTrans').checked = !!f.bgTransparency;
+  const fb = $('filterProps'); fb.innerHTML = '';
+  fb.append(selectRow('Kernel', KERNEL_NAMES, () => f.spatialFilterKernel, (v) => { f.spatialFilterKernel = v; changed('render', true); }));
+  fb.append(t('Filter radius', 'spatialFilterRadius', { min: 0, step: 0.05, slider: true, smin: 0, smax: 3 }, 'render'));
+  fb.append(t('Oversample', 'spatialOversampling', { min: 1, max: 4, int: true, slider: true, smin: 1, smax: 4 }, 'render'));
+  fb.append(t('Antialias amt', 'antialiasAmount', { min: 0, max: 1, step: 0.01, slider: true }, 'render'));
+  fb.append(t('Antialias rad', 'antialiasRadius', { min: 0, step: 0.01, slider: true, smin: 0, smax: 2 }, 'render'));
+  const symBox = el('div');
+  const buildSym = () => {
+    symBox.innerHTML = '';
+    if (f.postSymmetryType === 'POINT') symBox.append(t('Order', 'postSymmetryOrder', { min: 1, max: 64, int: true, slider: true, smin: 1, smax: 24 }, 'render'));
+    if (f.postSymmetryType !== 'NONE') {
+      symBox.append(t('Sym centre X', 'postSymmetryCentreX', { step: 0.01 }, 'render'), t('Sym centre Y', 'postSymmetryCentreY', { step: 0.01 }, 'render'));
+      if (f.postSymmetryType !== 'POINT') symBox.append(t('Distance', 'postSymmetryDistance', { step: 0.01, slider: true, smin: -2, smax: 2 }, 'render'), t('Rotation', 'postSymmetryRotation', { step: 1, slider: true, smin: -180, smax: 180 }, 'render'));
+    }
+  };
+  fb.append(selectRow('Post symmetry', [['NONE', 'none'], ['POINT', 'rotational'], ['X_AXIS', 'mirror X'], ['Y_AXIS', 'mirror Y']], () => f.postSymmetryType, (v) => { f.postSymmetryType = v; buildSym(); changed('render', true); }));
+  buildSym();
+  fb.append(symBox);
+}
+$('bgColor').addEventListener('input', () => { const h = $('bgColor').value; app.flame.bgColor = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); changed('tone', false); });
+$('bgColor').addEventListener('change', () => changed('tone', true));
+$('bgTrans').addEventListener('change', () => { app.flame.bgTransparency = $('bgTrans').checked; changed('tone', true); });
+
+// ------------------------------------------------------------------ panels: Palette
+function drawPalStrip() {
+  const cv = $('palStrip'), g = cv.getContext('2d');
+  const id = g.createImageData(256, 1), p = app.layer().palette;
+  for (let i = 0; i < 256; i++) { id.data[i * 4] = p[i][0]; id.data[i * 4 + 1] = p[i][1]; id.data[i * 4 + 2] = p[i][2]; id.data[i * 4 + 3] = 255; }
+  g.putImageData(id, 0, 0);
+}
+function setPalette(pal, final = true) {
+  app.layer().palette = pal;
+  drawPalStrip(); buildXforms();
+  changed('render', final);
+}
+function resetPalAdjust() {
+  app.palBase = null; app.palAdj = { shift: 0, hue: 0, sat: 0, bri: 0 };
+  for (const r of palRows) r.refresh();
+}
+for (const n of Object.keys(PALETTE_PRESETS)) $('selPalPreset').append(el('option', { value: n, text: n }));
+$('selPalPreset').prepend(el('option', { value: '', text: 'Choose…' }));
+$('selPalPreset').value = '';
+$('selPalPreset').addEventListener('change', () => { const n = $('selPalPreset').value; if (n) { resetPalAdjust(); setPalette(presetPalette(n)); } $('selPalPreset').value = ''; });
+$('bPalRandom').onclick = () => { resetPalAdjust(); setPalette(randomPalette($('selPalStyle').value || undefined)); };
+$('bPalReverse').onclick = () => { resetPalAdjust(); setPalette(app.layer().palette.slice().reverse()); };
+$('bPalImport').onclick = () => { $('filePal').value = ''; $('filePal').click(); };
+$('filePal').addEventListener('change', async () => {
+  const file = $('filePal').files[0]; if (!file) return;
+  const grads = parseGradientFile(await file.text(), file.name);
+  if (!grads.length) { toast('No gradients found'); return; }
+  if (grads.length === 1) { resetPalAdjust(); setPalette(grads[0].palette); return; }
+  const list = $('gradList'); list.innerHTML = '';
+  for (const gr of grads) {
+    const sw = el('canvas', { width: 128, height: 1, style: 'width:100%;height:14px;display:block;image-rendering:pixelated' });
+    const gg = sw.getContext('2d'), id = gg.createImageData(128, 1);
+    for (let i = 0; i < 128; i++) { const c = gr.palette[i * 2]; id.data.set([c[0], c[1], c[2], 255], i * 4); }
+    gg.putImageData(id, 0, 0);
+    list.append(el('div', { onclick: () => { resetPalAdjust(); setPalette(gr.palette); } }, el('span', { text: gr.name }), sw));
+  }
+  list.hidden = false;
+});
+
+const palRows = [];
+function applyPalAdjust(final) {
+  const L = app.layer();
+  if (!app.palBase) app.palBase = L.palette.map(c => c.slice());
+  const { shift, hue, sat, bri } = app.palAdj;
+  const out = [];
+  for (let i = 0; i < PALETTE_SIZE; i++) {
+    const c = app.palBase[((i - Math.round(shift)) % 256 + 256) % 256];
+    let [h, s, l] = rgb2hsl(c);
+    h = (h + hue / 360 + 1) % 1; s = Math.max(0, Math.min(1, s + sat)); l = Math.max(0, Math.min(1, l + bri * (bri > 0 ? 1 - l : l)));
+    out.push(hsl2rgb(h, s, l));
+  }
+  L.palette = out;
+  drawPalStrip();
+  changed('render', final);
+  if (final) buildXforms();
+}
+{
+  const box = $('palAdjust');
+  const mk = (label, key, o) => { const r = numRow(label, { get: () => app.palAdj[key], set: (v, fin) => { app.palAdj[key] = v; applyPalAdjust(fin); }, ...o }); palRows.push(r); box.append(r); };
+  mk('Shift', 'shift', { min: -255, max: 255, int: true, slider: true, smin: -128, smax: 128 });
+  mk('Hue', 'hue', { min: -180, max: 180, step: 1, slider: true });
+  mk('Saturation', 'sat', { min: -1, max: 1, step: 0.01, slider: true });
+  mk('Lightness', 'bri', { min: -1, max: 1, step: 0.01, slider: true });
+}
+function rgb2hsl([r, g, b]) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
+  if (mx === mn) return [0, 0, l];
+  const d = mx - mn, s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+  let h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h / 6, s, l];
+}
+function hsl2rgb(h, s, l) {
+  if (s === 0) { const v = Math.round(l * 255); return [v, v, v]; }
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+  const f = (t) => { t = (t + 1) % 1; if (t < 1 / 6) return p + (q - p) * 6 * t; if (t < 1 / 2) return q; if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6; return p; };
+  return [Math.round(f(h + 1 / 3) * 255), Math.round(f(h) * 255), Math.round(f(h - 1 / 3) * 255)];
+}
+
+// ------------------------------------------------------------------ panels: Render
+$('selPrevQ').addEventListener('change', () => { app.previewQ = +$('selPrevQ').value; try { localStorage.setItem('campfire.prevQ', app.previewQ); } catch (e) { } restart(); });
+$('selPrevRes').addEventListener('change', () => { app.previewRes = +$('selPrevRes').value; try { localStorage.setItem('campfire.prevRes', app.previewRes); } catch (e) { } restart(); });
+function syncRenderSize() {
+  $('rW').value = app.flame.width; $('rH').value = app.flame.height;
+  $('rQ').value = app.flame.sampleDensity;
+}
+$('rW').addEventListener('change', () => { if ($('cbKeepAspect').checked) $('rH').value = Math.round(+$('rW').value * app.flame.height / app.flame.width); });
+$('rH').addEventListener('change', () => { if ($('cbKeepAspect').checked) $('rW').value = Math.round(+$('rH').value * app.flame.width / app.flame.height); });
+$('rQ').addEventListener('change', () => { const q = parseFloat($('rQ').value); if (q > 0) { app.flame.sampleDensity = q; pushHistory(); } });
+$('selSize').addEventListener('change', () => {
+  const v = $('selSize').value;
+  if (v === 'flame') { $('rW').value = app.flame.width; $('rH').value = app.flame.height; }
+  else if (v) {
+    const [w, h] = v.split('x').map(Number);
+    if ($('cbKeepAspect').checked) {
+      // fit inside the preset box at the flame aspect
+      const a = app.flame.width / app.flame.height;
+      if (w / h > a) { $('rH').value = h; $('rW').value = Math.round(h * a); } else { $('rW').value = w; $('rH').value = Math.round(w / a); }
+    } else { $('rW').value = w; $('rH').value = h; }
+  }
+  $('selSize').value = '';
+});
+
+let finalR = null, finalSize = null;
+$('bRender').onclick = () => {
+  const w = Math.round(+$('rW').value), h = Math.round(+$('rH').value), q = Math.max(1, +$('rQ').value || app.flame.sampleDensity);
+  if (!(w >= 16 && h >= 16 && w <= 16000 && h <= 16000)) { toast('Size must be 16…16000 px'); return; }
+  const os = Math.max(1, app.flame.spatialOversampling | 0);
+  const rasterBytes = w * h * os * os * 4 * 4;
+  const hc = navigator.hardwareConcurrency || 4;
+  const mem = (navigator.deviceMemory || 8) * 1024 * 1024 * 1024;
+  const budget = Math.min(1.5e9, mem * 0.3);
+  let workers = Math.max(1, Math.min(hc - 1, Math.floor(budget / (rasterBytes * 2.2)) - 1));
+  if (rasterBytes * 4 > budget) { if (!confirm(`This render needs about ${(rasterBytes * 4 / 1e9).toFixed(1)} GB of memory and may fail. Continue?`)) return; workers = 1; }
+  preview.stop();
+  if (finalR) finalR.destroy();
+  finalSize = [w, h];
+  $('bRender').disabled = true; $('bRenderCancel').hidden = false; $('rProg').hidden = false; $('rResult').hidden = true;
+  const t0 = performance.now();
+  finalR = new Renderer({
+    workers, toneLive: false, postEvery: 1500, float32: rasterBytes > 64e6,
+    onProgress: (p) => {
+      const frac = Math.min(1, p.density / p.target);
+      $('rProg').firstElementChild.style.width = (frac * 100).toFixed(1) + '%';
+      const el2 = (performance.now() - t0) / 1000;
+      const eta = frac > 0.02 ? el2 * (1 - frac) / frac : 0;
+      $('rProg').lastElementChild.textContent = `${(frac * 100).toFixed(1)}%  ·  ${(p.rate / 1e6).toFixed(1)} M it/s${eta ? '  ·  ~' + Math.ceil(eta) + ' s left' : ''}`;
+    },
+    onImage: (rgba, iw, ih) => finishRender(rgba, iw, ih),
+  });
+  finalR.start(cloneFlame(app.flame), w, h, q);
+};
+$('bRenderCancel').onclick = () => { if (finalR) { finalR.destroy(); finalR = null; } endRender(); toast('Render cancelled'); };
+function endRender() {
+  $('bRender').disabled = false; $('bRenderCancel').hidden = true; $('rProg').hidden = true;
+  if (!app.paused) preview.resume();
+}
+function finishRender(rgba, w, h) {
+  const cv = el('canvas', { width: w, height: h });
+  cv.getContext('2d').putImageData(new ImageData(rgba, w, h), 0, 0);
+  cv.toBlob((blob) => {
+    const url = URL.createObjectURL(blob);
+    const name = (app.flame.name || 'campfire').replace(/[^\w\-.]+/g, '_') + `_${w}x${h}.png`;
+    $('rImg').src = url; $('rDl').href = url; $('rDl').download = name;
+    $('rResult').hidden = false;
+    download(name, blob);
+    toast('Render finished');
+  }, 'image/png');
+  if (finalR) { finalR.destroy(); finalR = null; }
+  endRender();
+}
+
+// ------------------------------------------------------------------ misc UI
+function setPaused(p) {
+  app.paused = p;
+  $('bPause').textContent = p ? '▶' : '⏸';
+  if (p) preview.stop(); else preview.resume();
+}
+$('bPause').onclick = () => setPaused(!app.paused);
+$('bTri').onclick = () => app.toggleTriangles();
+$('bUndo').onclick = undo; $('bRedo').onclick = redo;
+function updateHint() {
+  const coarse = window.matchMedia('(pointer: coarse)').matches;
+  $('hint').textContent = coarse
+    ? (app.showTriangles ? 'drag corners / inside · two fingers pan · pinch zoom' : 'drag / pinch / two fingers · double-tap: triangles')
+    : (app.showTriangles ? 'drag triangle corners or inside · drag empty space to pan · wheel zooms' : 'drag to pan · wheel to zoom · T triangles');
+}
+document.addEventListener('keydown', (e) => {
+  const tag = (e.target && e.target.tagName) || '';
+  const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+    if (e.key === 'z' || e.key === 'Z') { if (typing) return; e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+    if (e.key === 'y') { if (typing) return; e.preventDefault(); redo(); return; }
+    if (e.key === 's') { e.preventDefault(); saveFile(); return; }
+    if (e.key === 'o') { e.preventDefault(); openFile(); return; }
+  }
+  if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 't' || e.key === 'T') app.toggleTriangles();
+  else if (e.key === 'r' || e.key === 'R') randomFlameAction();
+  else if (e.key === 'f' || e.key === 'F') $('bFit').click();
+});
+// drop .flame files onto the page
+window.addEventListener('dragover', (e) => { e.preventDefault(); });
+window.addEventListener('drop', async (e) => {
+  e.preventDefault();
+  const f = e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f) {
+    const text = await f.text();
+    if (/\.(map|ugr|gradient)$/i.test(f.name)) { const g = parseGradientFile(text, f.name); if (g.length) { resetPalAdjust(); setPalette(g[0].palette); } }
+    else loadXML(text, f.name);
+  }
+});
+
+function buildAll() {
+  buildFlamePanel(); buildXforms(); buildVars(); buildXaos(); buildCamera(); buildColoring(); drawPalStrip(); syncRenderSize();
+  for (const r of palRows) r.refresh();
+}
+
+// ------------------------------------------------------------------ boot
+function boot() {
+  // carry over storage from the app's earlier names (Ekpyrosis, Spark)
+  try {
+    for (const k of ['last', 'prevQ', 'prevRes', 'tab']) {
+      if (localStorage.getItem('campfire.' + k) !== null) continue;
+      const old = localStorage.getItem('spark.' + k) ?? localStorage.getItem('ekpyrosis.' + k);
+      if (old !== null) localStorage.setItem('campfire.' + k, old);
+    }
+  } catch (e) { }
+  try {
+    const q = +localStorage.getItem('campfire.prevQ'); if (q) { app.previewQ = q; $('selPrevQ').value = String(q); }
+    const r = +localStorage.getItem('campfire.prevRes'); if (r) { app.previewRes = r; $('selPrevRes').value = String(r); }
+  } catch (e) { }
+  initTabs(() => { layout(); updateHint(); });
+  new ResizeObserver(() => layout()).observe($('viewbox'));
+  loadExamplesList();
+  updateHint();
+  let f = null;
+  try {
+    const last = localStorage.getItem(LS_LAST);
+    if (last) f = parseFlames(last).flames[0] || null;
+  } catch (e) { f = null; }
+  if (!f) f = goodRandomFlame('Classic') || newFlame();
+  setFlame(f);
+}
+boot();
+window.campfire = app; // for debugging

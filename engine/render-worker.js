@@ -1,0 +1,68 @@
+// render-worker.js — runs FlameIterator in a loop and ships histogram deltas to the main thread.
+import { FlameIterator } from './iterator.js';
+
+let gen = -1, it = null, acc = null, running = false, spare = [];
+let lastPost = 0, postEvery = 120, maxPost = 600, chunk = 20000, samplesSincePost = 0;
+const yieldChan = new MessageChannel();
+yieldChan.port1.onmessage = () => loop();
+
+function freshBuffer(n) {
+  while (spare.length) { const b = spare.pop(); if (b.length === n) return b; }
+  return new Float32Array(n);
+}
+
+function post(force) {
+  if (!it || !acc || (!force && samplesSincePost === 0)) return;
+  const buf = acc;
+  self.postMessage({ type: 'delta', gen, samples: samplesSincePost, buf }, [buf.buffer]);
+  acc = freshBuffer(it.view.rasterW * it.view.rasterH * 4);
+  samplesSincePost = 0;
+  lastPost = performance.now();
+}
+
+function loop() {
+  if (!running || !it) return;
+  const t0 = performance.now();
+  // ~25ms of work per slice keeps the worker responsive to messages
+  while (performance.now() - t0 < 25) {
+    it.iterate(chunk, acc);
+    samplesSincePost += chunk * it.layers.length;
+  }
+  const now = performance.now();
+  if (now - lastPost > postEvery) {
+    post(false);
+    postEvery = Math.min(postEvery * 1.25, maxPost);
+  }
+  yieldChan.port2.postMessage(0);
+}
+
+self.onmessage = (e) => {
+  const m = e.data;
+  if (m.type === 'start') {
+    gen = m.gen;
+    try {
+      it = new FlameIterator(m.flame, m.width, m.height, m.seed);
+    } catch (err) {
+      it = null; running = false;
+      self.postMessage({ type: 'error', gen, message: String(err && err.message || err) });
+      return;
+    }
+    const n = it.view.rasterW * it.view.rasterH * 4;
+    spare = spare.filter(b => b.length === n);
+    acc = freshBuffer(n); acc.fill(0);
+    samplesSincePost = 0; lastPost = performance.now(); postEvery = m.postEvery || 120; maxPost = Math.max(600, postEvery);
+    if (!it.layers.length) { running = false; self.postMessage({ type: 'empty', gen }); return; }
+    self.postMessage({ type: 'started', gen, warnings: [...it.warnings] });
+    if (!running) { running = true; loop(); }
+  } else if (m.type === 'stop') {
+    if (m.flush && it) post(true);
+    running = false;
+  } else if (m.type === 'resume') {
+    if (it && !running) { running = true; loop(); }
+  } else if (m.type === 'flush') {
+    post(true);
+  } else if (m.type === 'return') {
+    // main thread hands back a zeroed buffer for reuse
+    if (spare.length < 3) spare.push(m.buf);
+  }
+};

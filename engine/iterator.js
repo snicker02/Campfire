@@ -1,0 +1,396 @@
+// iterator.js — chaos-game core. Port of JWildfire's XForm.transformPoint pipeline,
+// Layer.refreshModWeightTables, DefaultRenderIterationState and FlameRendererView.
+// Runs inside workers (and in Node for tests).
+import { XYZPoint } from './variations/varbase.js';
+import { createVariation } from './variations/registry.js';
+import { is3dProjectionRequired } from './flame.js';
+import { filterSize } from './filters.js';
+
+const EPS = 1e-8;
+const TABLE = 1024;
+const INITIAL_ITERATIONS = 42;
+
+// ------------------------------------------------------------------ RNG (xoshiro128**)
+// fast inline version used everywhere
+function makeRandom(seed) {
+  let s = (seed >>> 0) || 0x9e3779b9;
+  const sm = () => { s = (s + 0x9e3779b9) | 0; let z = s; z = Math.imul(z ^ (z >>> 16), 0x85ebca6b); z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35); return (z ^ (z >>> 16)) >>> 0; };
+  let a = sm(), b = sm(), c = sm(), d = sm();
+  const INV = 1 / 4294967296;
+  return function rnd() {
+    const t = b << 9;
+    let r = Math.imul(b, 5); r = Math.imul((r << 7) | (r >>> 25), 9);
+    c ^= a; d ^= b; b ^= c; a ^= d; c ^= t; d = (d << 11) | (d >>> 21);
+    return (r >>> 0) * INV;
+  };
+}
+
+// ------------------------------------------------------------------ xform proxy (what variations see as pXForm)
+function xformProxy(m, owner) {
+  const c = m.coefs, p = m.post;
+  return {
+    getXYCoeff00: () => c[0], getXYCoeff01: () => c[1], getXYCoeff10: () => c[2], getXYCoeff11: () => c[3], getXYCoeff20: () => c[4], getXYCoeff21: () => c[5],
+    getXYPostCoeff00: () => p[0], getXYPostCoeff01: () => p[1], getXYPostCoeff10: () => p[2], getXYPostCoeff11: () => p[3], getXYPostCoeff20: () => p[4], getXYPostCoeff21: () => p[5],
+    getColor: () => m.color, getColorSymmetry: () => m.colorSymmetry, getWeight: () => m.weight, getOpacity: () => m.opacity,
+    getOwner: () => owner,
+  };
+}
+
+function hasCoeffs(c) {
+  return Math.abs(c[0] - 1) > EPS || Math.abs(c[1]) > EPS || Math.abs(c[2]) > EPS || Math.abs(c[3] - 1) > EPS || Math.abs(c[4]) > EPS || Math.abs(c[5]) > EPS;
+}
+
+// compile one model xform into the runtime structure
+function compileXForm(m, isFinal, ctx, layerProxy, warnings) {
+  let colorType = m.colorType || (isFinal ? 'NONE' : 'DIFFUSION');
+  if (!['DIFFUSION', 'NONE', 'CYCLIC'].includes(colorType)) { warnings.add('color_type ' + colorType + ' rendered as DIFFUSION'); colorType = 'DIFFUSION'; }
+  const sym = Math.max(-1, Math.min(1, m.colorSymmetry));
+  let c1 = (1 + sym) * 0.5, c2 = m.color * (1 - sym) * 0.5;
+  if (colorType !== 'DIFFUSION') { c1 = 1; c2 = 0; }
+  const rt = {
+    colorType, c1, c2, colorSymmetry: sym,
+    c: Float64Array.from(m.coefs), pc: Float64Array.from(m.post),
+    yz: Float64Array.from(m.yz || [1, 0, 0, 1, 0, 0]), yzp: Float64Array.from(m.yzPost || [1, 0, 0, 1, 0, 0]),
+    zx: Float64Array.from(m.zx || [1, 0, 0, 1, 0, 0]), zxp: Float64Array.from(m.zxPost || [1, 0, 0, 1, 0, 0]),
+    hasXY: hasCoeffs(m.coefs), hasYZ: hasCoeffs(m.yz || [1, 0, 0, 1, 0, 0]), hasZX: hasCoeffs(m.zx || [1, 0, 0, 1, 0, 0]),
+    hasXYP: hasCoeffs(m.post), hasYZP: hasCoeffs(m.yzPost || [1, 0, 0, 1, 0, 0]), hasZXP: hasCoeffs(m.zxPost || [1, 0, 0, 1, 0, 0]),
+    drawMode: Math.abs(m.opacity) <= EPS ? 1 : (Math.abs(m.opacity - 1) > EPS ? 2 : 0), // 0 normal 1 hidden 2 opaque
+    opacity: m.opacity,
+    pre: [], norm: [], postv: [],
+    next: null,
+  };
+  const proxy = xformProxy(m, layerProxy);
+  for (const v of m.variations) {
+    if (!v.amount && v.amount !== 0) continue;
+    const f = createVariation(v.name);
+    if (!f) { warnings.add('unknown variation ' + v.name); continue; }
+    try {
+      for (const [pn, pv] of Object.entries(v.params || {})) { try { f.setParameter(pn, pv); } catch (e) { /* unknown param */ } }
+      // second pass for variations whose parameter list depends on other params
+      for (const [pn, pv] of Object.entries(v.params || {})) { try { f.setParameter(pn, pv); } catch (e) { } }
+      f.initOnce(ctx, layerProxy, proxy, v.amount);
+      f.init(ctx, layerProxy, proxy, v.amount);
+    } catch (e) { warnings.add('variation ' + v.name + ' failed to init'); continue; }
+    const fp = f.getPriority();
+    const up = (v.priority === null || v.priority === undefined) ? fp : v.priority;
+    const step = { f, amount: v.amount, enforced: false, proxy };
+    if (up < 0) { step.enforced = fp >= 0; rt.pre.push(step); }
+    else if (up > 0) { step.enforced = fp <= 0; rt.postv.push(step); }
+    else { step.enforced = fp !== 0; rt.norm.push(step); }
+  }
+  rt.proxy = proxy;
+  return rt;
+}
+
+// ------------------------------------------------------------------ transform (XForm.transformPoint)
+const affineT = new XYZPoint(), varT = new XYZPoint(), tmpP = new XYZPoint();
+
+function transformPoint(xf, ctx, src, dst, pal) {
+  const aT = affineT, vT = varT;
+  // TransformationInitStep
+  aT.clear();
+  aT.doHide = src.doHide;
+  aT.receiveOnlyShadows = false;
+  if (xf.colorType !== 'CYCLIC') aT.color = src.color * xf.c1 + xf.c2;
+  else { let c = (src.color + xf.colorSymmetry) % 1.0; if (c < 0) c += 1.0; aT.color = c; }
+  aT.rgbColor = false;
+  aT.redColor = src.redColor; aT.greenColor = src.greenColor; aT.blueColor = src.blueColor;
+  aT.material = src.material;
+  // affine
+  let x = src.x, y = src.y, z = src.z;
+  if (xf.hasXY || xf.hasYZ || xf.hasZX) {
+    const c = xf.c;
+    if (xf.hasXY) { const nx = c[0] * x + c[2] * y, ny = c[1] * x + c[3] * y; x = nx; y = ny; }
+    if (xf.hasYZ) { const q = xf.yz; const ny = q[0] * y + q[2] * z, nz = q[1] * y + q[3] * z; y = ny; z = nz; }
+    if (xf.hasZX) { const q = xf.zx; const nx = q[0] * x + q[2] * z, nz = q[1] * x + q[3] * z; x = nx; z = nz; }
+    aT.x = x + c[4] + xf.zx[4]; aT.y = y + c[5] + xf.yz[4]; aT.z = z + xf.yz[5] + xf.zx[5];
+  } else { aT.x = x; aT.y = y; aT.z = z; }
+  // TransformationPreparePreVariationsStep
+  vT.invalidate();
+  vT.x = vT.y = vT.z = 0.0;
+  vT.color = aT.color; vT.material = aT.material; vT.receiveOnlyShadows = aT.receiveOnlyShadows;
+  vT.modGamma = vT.modContrast = vT.modSaturation = vT.modHue = 0;
+  vT.rgbColor = aT.rgbColor; vT.redColor = aT.redColor; vT.greenColor = aT.greenColor; vT.blueColor = aT.blueColor; vT.doHide = aT.doHide;
+  // pre variations
+  const pre = xf.pre;
+  for (let i = 0; i < pre.length; i++) {
+    const s = pre[i];
+    if (s.enforced) { tmpP.assign(aT); s.f.transform(ctx, s.proxy, tmpP, aT, s.amount); }
+    else s.f.transform(ctx, s.proxy, aT, vT, s.amount);
+    aT.invalidate();
+  }
+  // TransformationPrepareVariationsStep
+  vT.color = aT.color; vT.material = aT.material; vT.receiveOnlyShadows = aT.receiveOnlyShadows;
+  vT.rgbColor = aT.rgbColor; vT.redColor = aT.redColor; vT.greenColor = aT.greenColor; vT.blueColor = aT.blueColor; vT.doHide = aT.doHide;
+  const norm = xf.norm;
+  for (let i = 0; i < norm.length; i++) {
+    const s = norm[i];
+    if (s.enforced) { tmpP.assign(vT); s.f.transform(ctx, s.proxy, tmpP, vT, s.amount); } // EnforcedVariationTransformationStep
+    else s.f.transform(ctx, s.proxy, aT, vT, s.amount);
+  }
+  const post = xf.postv;
+  for (let i = 0; i < post.length; i++) {
+    const s = post[i];
+    if (s.enforced) { tmpP.assign(vT); s.f.transform(ctx, s.proxy, tmpP, vT, s.amount); }
+    else s.f.transform(ctx, s.proxy, aT, vT, s.amount);
+  }
+  // TransformationPreparePostAffineStep
+  dst.color = vT.color; dst.material = vT.material; dst.receiveOnlyShadows = vT.receiveOnlyShadows;
+  dst.rgbColor = vT.rgbColor; dst.redColor = vT.redColor; dst.greenColor = vT.greenColor; dst.blueColor = vT.blueColor; dst.doHide = vT.doHide;
+  // post affine
+  if (xf.hasXYP || xf.hasYZP || xf.hasZXP) {
+    let px = vT.x, py = vT.y, pz = vT.z;
+    const c = xf.pc;
+    if (xf.hasXYP) { const nx = c[0] * px + c[2] * py, ny = c[1] * px + c[3] * py; px = nx; py = ny; }
+    if (xf.hasYZP) { const q = xf.yzp; const ny = q[0] * py + q[2] * pz, nz = q[1] * py + q[3] * pz; py = ny; pz = nz; }
+    if (xf.hasZXP) { const q = xf.zxp; const nx = q[0] * px + q[2] * pz, nz = q[1] * px + q[3] * pz; px = nx; pz = nz; }
+    dst.x = px + c[4] + xf.zxp[4]; dst.y = py + c[5] + xf.yzp[4]; dst.z = pz + xf.yzp[5] + xf.zxp[5];
+  } else { dst.x = vT.x; dst.y = vT.y; dst.z = vT.z; }
+  dst.invalidate();
+  // gradient colour step
+  if (xf.colorType !== 'NONE' && !dst.rgbColor) {
+    let idx = Math.trunc(dst.color * 254 + 0.5);
+    if (idx < 0) idx = 0; else if (idx > 255) idx = 255;
+    if (idx !== idx) idx = 0;
+    const k = idx * 3;
+    dst.redColor = pal[k]; dst.greenColor = pal[k + 1]; dst.blueColor = pal[k + 2];
+  }
+}
+
+// ------------------------------------------------------------------ view (FlameRendererView)
+export function computeView(flame, imageW, imageH) {
+  const os = Math.max(1, flame.spatialOversampling | 0);
+  const fsz = filterSize(flame);
+  const borderWidth = Math.max(fsz - os, 0) >> 1;
+  const rasterW = os * imageW + 2 * borderWidth, rasterH = os * imageH + 2 * borderWidth;
+  // pixels-per-unit scales with the render width relative to the flame's own size
+  const ppu = flame.pixelsPerUnit * flame.camZoom * (imageW / flame.width);
+  const cornerX = flame.centreX - imageW / ppu / 2.0;
+  const cornerY = flame.centreY - imageH / ppu / 2.0;
+  const border = borderWidth / ppu;
+  const camX0 = cornerX - border, camY0 = cornerY - border;
+  const camX1 = cornerX + imageW / ppu + border, camY1 = cornerY + imageH / ppu + border;
+  const camW = camX1 - camX0, camH = camY1 - camY0;
+  const v = {
+    os, borderWidth, rasterW, rasterH, imageW, imageH, ppu, camX0, camY0, camW, camH,
+    bws: rasterW / camW, bhs: rasterH / camH,
+    project3D: is3dProjectionRequired(flame),
+    m: new Float64Array(9),
+  };
+  if (!v.project3D) {
+    v.cosa = Math.cos(-Math.PI * flame.camRoll / 180.0);
+    v.sina = Math.sin(-Math.PI * flame.camRoll / 180.0);
+    v.rcX = flame.centreX * (1 - v.cosa) - flame.centreY * v.sina - camX0;
+    v.rcY = flame.centreY * (1 - v.cosa) + flame.centreX * v.sina - camY0;
+  } else {
+    v.cosa = 1; v.sina = 0; v.rcX = -camX0; v.rcY = -camY0;
+    const yaw = -flame.camYaw * Math.PI / 180, pitch = flame.camPitch * Math.PI / 180, roll = flame.camRoll * Math.PI / 180, bank = flame.camBank * Math.PI / 180;
+    const { cos, sin } = Math;
+    const m = v.m; // m[i*3+j] = cameraMatrix[i][j]
+    m[0] = -cos(pitch) * sin(roll) * sin(yaw) - (sin(pitch) * sin(bank) * sin(roll) - cos(bank) * cos(roll)) * cos(yaw);
+    m[3] = -cos(pitch) * cos(yaw) * sin(roll) + (sin(pitch) * sin(bank) * sin(roll) - cos(bank) * cos(roll)) * sin(yaw);
+    m[6] = cos(bank) * sin(pitch) * sin(roll) + cos(roll) * sin(bank);
+    m[1] = cos(pitch) * cos(roll) * sin(yaw) + (cos(roll) * sin(pitch) * sin(bank) + cos(bank) * sin(roll)) * cos(yaw);
+    m[4] = cos(pitch) * cos(roll) * cos(yaw) - (cos(roll) * sin(pitch) * sin(bank) + cos(bank) * sin(roll)) * sin(yaw);
+    m[7] = -cos(bank) * cos(roll) * sin(pitch) + sin(bank) * sin(roll);
+    m[2] = -cos(pitch) * cos(yaw) * sin(bank) + sin(pitch) * sin(yaw);
+    m[5] = cos(pitch) * sin(bank) * sin(yaw) + cos(yaw) * sin(pitch);
+    m[8] = cos(pitch) * cos(bank);
+    v.persp = flame.camPerspective; v.camPosX = flame.camPosX; v.camPosY = flame.camPosY; v.camPosZ = flame.camPosZ;
+  }
+  return v;
+}
+
+// world -> raster float coordinates (2D path), used by the triangle editor overlay
+export function worldToRaster(v, x, y) {
+  return [(x * v.cosa + y * v.sina + v.rcX) * v.bws, (y * v.cosa - x * v.sina + v.rcY) * v.bhs];
+}
+export function rasterToWorld(v, rx, ry) {
+  const px = rx / v.bws - v.rcX, py = ry / v.bhs - v.rcY;
+  // inverse rotation
+  return [px * v.cosa - py * v.sina, px * v.sina + py * v.cosa];
+}
+
+// ------------------------------------------------------------------ the iterator
+export class FlameIterator {
+  // flame: model; acc: Float32Array(rasterW*rasterH*4)
+  constructor(flame, imageW, imageH, seed = 1) {
+    this.flame = flame;
+    this.view = computeView(flame, imageW, imageH);
+    this.rnd = makeRandom(seed);
+    const rnd = this.rnd;
+    this.warnings = new Set();
+    this.ctx = {
+      random: (n) => n === undefined ? rnd() : Math.trunc(rnd() * n),
+      isPreserveZCoordinate: () => !!flame.preserveZ,
+      isPreview: () => false, getFrame: () => 1, getThreadId: () => 0,
+      getRandGen: () => ({ random: (n) => n === undefined ? rnd() : Math.trunc(rnd() * n) }),
+    };
+    this.layers = [];
+    for (const L of flame.layers) {
+      if (!L.visible || !L.xforms.length) continue;
+      const pal = new Float64Array(256 * 3);
+      for (let i = 0; i < 256; i++) {
+        const c = L.palette[i] || [0, 0, 0];
+        pal[i * 3] = c[0] * 200.0 / 256.0; pal[i * 3 + 1] = c[1] * 200.0 / 256.0; pal[i * 3 + 2] = c[2] * 200.0 / 256.0;
+      }
+      const layerProxy = { getXForms: () => L.xforms, getFinalXForms: () => L.finalXForms, getPalette: () => L.palette, getWeight: () => L.weight };
+      const xfs = L.xforms.map(m => compileXForm(m, false, this.ctx, layerProxy, this.warnings));
+      const fin = L.finalXForms.map(m => compileXForm(m, true, this.ctx, layerProxy, this.warnings));
+      // next-xform tables (Layer.refreshModWeightTables)
+      const n = xfs.length;
+      for (let k = 0; k < n; k++) {
+        const tp = new Float64Array(n);
+        let tot = 0;
+        for (let i = 0; i < n; i++) {
+          const mw = L.xforms[k].modWeights && L.xforms[k].modWeights[i] !== undefined ? L.xforms[k].modWeights[i] : 1.0;
+          tp[i] = L.xforms[i].weight * mw; tot += tp[i];
+        }
+        const table = new Int32Array(TABLE).fill(-1);
+        if (tot > 0) {
+          let loop = 0;
+          for (let i = 0; i < TABLE; i++) {
+            let total = 0, j = -1;
+            do { j++; total += tp[j]; } while (!((total > loop) || (j === n - 1)));
+            table[i] = j;
+            loop += tot / TABLE;
+          }
+        }
+        xfs[k].next = table;
+      }
+      this.layers.push({ xfs, fin, pal, weight: L.weight, density: L.density, p: new XYZPoint(), q: new XYZPoint(), xf: 0, fused: false });
+    }
+    this.sym = flame.postSymmetryType || 'NONE';
+    if (this.sym === 'POINT') {
+      const order = Math.min(64, Math.max(1, flame.postSymmetryOrder | 0));
+      if (order <= 1) this.sym = 'NONE';
+      else {
+        this.symSin = new Float64Array(order); this.symCos = new Float64Array(order);
+        const da = 2 * Math.PI / order;
+        for (let i = 0; i < order; i++) { this.symSin[i] = Math.sin(i * da); this.symCos[i] = Math.cos(i * da); }
+      }
+    } else if (this.sym === 'X_AXIS' || this.sym === 'Y_AXIS') {
+      const a = flame.postSymmetryRotation * 2 * Math.PI / 180.0 / 2.0;
+      this.symRot = Math.abs(a) > EPS; this.symSinA = Math.sin(a); this.symCosA = Math.cos(a);
+      this.symHalf = flame.postSymmetryDistance / 2;
+    }
+    this.symPt = new XYZPoint(); this.symPt2 = new XYZPoint();
+    this.aaAmount = flame.antialiasAmount; this.aaRadius = flame.antialiasRadius;
+    this.samples = 0;
+  }
+
+  preFuse(L) {
+    const p = L.p, rnd = this.rnd;
+    p.clear();
+    p.x = 2.0 * rnd() - 1.0; p.y = 2.0 * rnd() - 1.0; p.z = 0.0;
+    p.color = rnd(); p.material = rnd();
+    L.xf = 0;
+    transformPoint(L.xfs[0], this.ctx, p, p, L.pal);
+    for (let i = 0; i <= INITIAL_ITERATIONS; i++) {
+      const nx = L.xfs[L.xf].next[Math.trunc(rnd() * TABLE)];
+      if (nx < 0) { L.xf = 0; break; }
+      L.xf = nx;
+      transformPoint(L.xfs[nx], this.ctx, p, p, L.pal);
+    }
+    L.fused = true;
+  }
+
+  // run n iterations per visible layer; plot into acc
+  iterate(n, acc) {
+    const rnd = this.rnd, ctx = this.ctx;
+    for (let li = 0; li < this.layers.length; li++) {
+      const L = this.layers[li];
+      if (!L.fused) this.preFuse(L);
+      const p = L.p, q = L.q, pal = L.pal, xfs = L.xfs, fin = L.fin;
+      const lw = L.weight, dens = L.density, d2 = dens * dens;
+      for (let it = 0; it < n; it++) {
+        if (dens < 1 && rnd() > d2) continue;
+        const nx = xfs[L.xf].next[Math.trunc(rnd() * TABLE)];
+        if (nx < 0) { this.preFuse(L); continue; }
+        L.xf = nx;
+        const xf = xfs[nx];
+        transformPoint(xf, ctx, p, p, pal);
+        if (p.x !== p.x || p.y !== p.y || p.z !== p.z || p.x === Infinity || p.x === -Infinity || p.y === Infinity || p.y === -Infinity || p.z === Infinity || p.z === -Infinity) { this.preFuse(L); continue; }
+        if (xf.drawMode === 1) continue;
+        if (xf.drawMode === 2 && rnd() > xf.opacity) continue;
+        if (fin.length) {
+          transformPoint(fin[0], ctx, p, q, pal);
+          for (let f = 1; f < fin.length; f++) transformPoint(fin[f], ctx, q, q, pal);
+        } else q.assign(p);
+        this.projectSym(q, acc, lw);
+      }
+    }
+    this.samples += n * this.layers.length;
+  }
+
+  projectSym(q, acc, lw) {
+    if (q.doHide) return;
+    const s = this.sym;
+    if (s === 'NONE') { this.project(q, acc, lw); return; }
+    const f = this.flame;
+    if (s === 'POINT') {
+      const cx = f.postSymmetryCentreX, cy = f.postSymmetryCentreY;
+      const dx = q.x - cx, dy = q.y - cy;
+      this.project(q, acc, lw);
+      const ps = this.symPt;
+      for (let i = 0; i < this.symSin.length; i++) {
+        ps.assign(q);
+        ps.x = cx + dx * this.symCos[i] + dy * this.symSin[i];
+        ps.y = cy + dy * this.symCos[i] - dx * this.symSin[i];
+        this.project(ps, acc, lw);
+      }
+      return;
+    }
+    const cx = f.postSymmetryCentreX, cy = f.postSymmetryCentreY, a = this.symPt, b = this.symPt2;
+    a.assign(q); b.assign(q);
+    if (s === 'X_AXIS') { const dx = q.x - cx; a.x = cx + dx + this.symHalf; b.x = cx - dx - this.symHalf; }
+    else { const dy = q.y - cy; a.y = cy + dy + this.symHalf; b.y = cy - dy - this.symHalf; }
+    if (this.symRot) {
+      const ca = this.symCosA, sa = this.symSinA;
+      let dx = a.x - cx, dy = a.y - cy;
+      a.x = cx + dx * ca + dy * sa; a.y = cy + dy * ca - dx * sa;
+      dx = b.x - cx; dy = b.y - cy;
+      b.x = cx + dx * ca - dy * sa; b.y = cy + dy * ca + dx * sa;
+    }
+    this.project(a, acc, lw);
+    this.project(b, acc, lw);
+  }
+
+  project(q, acc, lw) {
+    const v = this.view;
+    let px = q.x, py = q.y;
+    if (v.project3D) {
+      const m = v.m;
+      let cx = m[0] * q.x + m[3] * q.y + m[6] * q.z;
+      let cy = m[1] * q.x + m[4] * q.y + m[7] * q.z;
+      let cz = m[2] * q.x + m[5] * q.y + m[8] * q.z;
+      cx += v.camPosX; cy += v.camPosY; cz += v.camPosZ;
+      const zr = 1.0 - v.persp * cz + v.camPosZ;
+      if (zr < EPS) return;
+      px = cx / zr; py = cy / zr;
+    }
+    const prx = px * v.cosa + py * v.sina + v.rcX;
+    if (prx < 0 || prx > v.camW) return;
+    const pry = py * v.cosa - px * v.sina + v.rcY;
+    if (pry < 0 || pry > v.camH) return;
+    let sx, sy;
+    if (this.aaAmount > EPS && this.aaRadius > EPS && this.rnd() > 1.0 - this.aaAmount) {
+      const dr = Math.exp(this.aaRadius * Math.sqrt(-Math.log(this.rnd()))) - 1.0;
+      const da = this.rnd() * 2.0 * Math.PI;
+      sx = Math.trunc(v.bws * prx + dr * Math.cos(da) + 0.5);
+      if (sx < 0 || sx >= v.rasterW) return;
+      sy = Math.trunc(v.bhs * pry + dr * Math.sin(da) + 0.5);
+      if (sy < 0 || sy >= v.rasterH) return;
+    } else {
+      sx = Math.trunc(v.bws * prx + 0.5);
+      if (sx >= v.rasterW) return;
+      sy = Math.trunc(v.bhs * pry + 0.5);
+      if (sy >= v.rasterH) return;
+    }
+    const k = (sy * v.rasterW + sx) << 2;
+    acc[k] += q.redColor * lw;
+    acc[k + 1] += q.greenColor * lw;
+    acc[k + 2] += q.blueColor * lw;
+    acc[k + 3] += 1;
+  }
+}
