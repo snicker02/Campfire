@@ -96,7 +96,7 @@ JWF=/path/to/JWildfire/src/org/jwildfire/create/tina/variation tools/build_varia
 The renderer pipeline, filters, tone mapping and all variation code are derived from JWildfire
 (Copyright © 1995–2021 Andreas Maschke and the JWildfire contributors). JWildfire is licensed under the GNU LGPL 2.1 or later.
 Individual variation authors are credited in the comments of `generated.js`, copied from the Java sources.
-The example flames are JWildfire's own. Campfire is distributed under the same licence: GNU LGPL 2.1 or later (see `LICENSE`).
+The example flames are JWildfire's own. Campfire is © 2026 Brad Stefanov (snicker02) and is distributed under the same licence: GNU LGPL 2.1 or later (see `LICENSE`).
 
 ---
 
