@@ -1,5 +1,5 @@
 {
- "ok": 119,
+ "ok": 120,
  "unavailable": [
   {
    "name": "Escher Flux",
@@ -10,20 +10,16 @@
    "why": "variation not available: prepost_circlize"
   },
   {
-   "name": "LU-Epipluspoly-Lumiere-",
-   "why": "variation not available: polylogarithm"
-  },
-  {
    "name": "TM Plane 1xFinal",
-   "why": "variation not available: plane_wf; variation not available: jac_dn; variation not available: sunflower; variation not available: taprats; variation not available: wallpaper_js; variation not available: crackle"
+   "why": "variation not available: yplot2d_wf; variation not available: plane_wf; variation not available: dc_crackle_wf; variation not available: arctruchet; variation not available: sunvoroni"
   },
   {
    "name": "TM Plane 2xFinals",
-   "why": "variation not available: hexes; variation not available: plane_wf; variation not available: inversion; variation not available: mandelbrot; variation not available: rhodonea; variation not available: maurer_lines; variation not available: yplot2d_wf"
+   "why": "variation not available: plane_wf; variation not available: sunflower; variation not available: jac_sn; variation not available: wangtiles; variation not available: sunvoroni"
   },
   {
    "name": "TM Plane",
-   "why": "variation not available: plane_wf; variation not available: taprats; variation not available: dc_perlin; variation not available: terrain3D; variation not available: sunvoroni; variation not available: klein_group"
+   "why": "variation not available: plane_wf; variation not available: arctruchet; variation not available: isosfplot3d_wf"
   },
   {
    "name": "Wrap into SubFlame",

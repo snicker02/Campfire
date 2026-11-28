@@ -69,6 +69,82 @@ export class Complex {
   CPow(ex) { if (ex.im === 0.0) { this.Pow(ex.re); return ; } this.Log(); this.Mul(ex); this.Exp(); }
 }
 
+// ---- hehl.gl.Complex (shipped with JWildfire; author hehl@tfh-berlin.de), the parts variations use
+export class HehlMsg extends Error { constructor(routine, txt) { super(txt); this.routine = routine; } }
+export class HehlComplex {
+  constructor(a, b) { if (a instanceof HehlComplex) { this.u = a.u; this.v = a.v; } else { this.u = a === undefined ? 0 : a; this.v = b === undefined ? 0 : b; } }
+  re() { return this.u; }
+  im() { return this.v; }
+  conj() { return new HehlComplex(this.u, -this.v); }
+  isReal() { return 1.E-12 > Math.abs(this.v); }
+  mag() { return Math.sqrt(this.u * this.u + this.v * this.v); }
+  doubleValue() { return this.isReal() ? this.u : 0.0; }
+  argRad() { return Math.atan2(this.v, this.u) % (2 * Math.PI); }
+  plus(z) { return z instanceof HehlComplex ? new HehlComplex(this.u + z.u, this.v + z.v) : new HehlComplex(this.u + z, this.v); }
+  minus(z) { return z instanceof HehlComplex ? new HehlComplex(this.u - z.u, this.v - z.v) : new HehlComplex(this.u - z, this.v); }
+  times(z) { return z instanceof HehlComplex ? new HehlComplex(this.u * z.u - this.v * z.v, this.u * z.v + this.v * z.u) : new HehlComplex(z * this.u, z * this.v); }
+  divideBy(z) {
+    const rz = z.mag();
+    if (Math.abs(rz) < 1.E-12) throw new HehlMsg('Complex.divideBy', 'denominator is zero');
+    return new HehlComplex((this.u * z.u + this.v * z.v) / (rz * rz), (this.v * z.u - this.u * z.v) / (rz * rz));
+  }
+  axpb(a, b) { return new HehlComplex(this.times(a).plus(b)); }
+  static sin(z) { return new HehlComplex(Math.sin(z.u) * HehlComplex.cosh(z.v), Math.cos(z.u) * HehlComplex.sinh(z.v)); }
+  static cos(z) { return new HehlComplex(Math.cos(z.u) * HehlComplex.cosh(z.v), -Math.sin(z.u) * HehlComplex.sinh(z.v)); }
+  static tan(z) { const n = Math.cos(2. * z.u) + HehlComplex.cosh(2 * z.v); return new HehlComplex(Math.sin(2. * z.u) / n, HehlComplex.sinh(2. * z.v) / n); }
+  static pow(z) { const ex = Math.pow(Math.E, z.u); return new HehlComplex(ex * Math.cos(z.v), ex * Math.sin(z.v)); }
+  static sinh(z) { if (!(z instanceof HehlComplex)) return 0.5 * (Math.exp(z) - Math.exp(-z)); return new HehlComplex((HehlComplex.pow(z).minus(HehlComplex.pow(z.times(-1.)))).times(0.5)); }
+  static cosh(z) { if (!(z instanceof HehlComplex)) return 0.5 * (Math.exp(z) + Math.exp(-z)); return new HehlComplex(HehlComplex.cosh(z.u) * Math.cos(z.v), HehlComplex.sinh(z.u) * Math.sin(z.v)); }
+  static tanh(z) { if (!(z instanceof HehlComplex)) return z; return new HehlComplex(HehlComplex.sinh(z).divideBy(HehlComplex.cosh(z))); }
+  static atan(z) { const j = HehlComplex.j; const frac = z.times(j).plus(1.).divideBy(z.times(j).times(-1.).plus(1.)); return new HehlComplex(j.times(-0.5).times(HehlComplex.ln(frac))); }
+  static exp(z) { return new HehlComplex(Math.exp(z.u) * Math.cos(z.v), Math.exp(z.u) * Math.sin(z.v)); }
+  static ln(z) { return new HehlComplex(Math.log(z.mag()) / Math.log(Math.E), z.argRad()); }
+  static sqrt(z) { const r = Math.sqrt(z.mag()), phi = z.argRad() / 2.; return new HehlComplex(r * Math.cos(phi), r * Math.sin(phi)); }
+  static acos(z) { let zz = z.times(z).minus(new HehlComplex(1., 0.0)); zz = HehlComplex.sqrt(zz); zz = z.plus(zz); return HehlComplex.j.times(HehlComplex.ln(zz)).times(-1.); }
+  static atanh(zz) { if (!(zz instanceof HehlComplex)) return HehlComplex.atanh(new HehlComplex(zz, 0.0)).re(); let z = zz.plus(1.).divideBy(zz.minus(1.)).times(-1.); return HehlComplex.ln(z).times(0.5); }
+}
+HehlComplex.i = new HehlComplex(0.0, 1.0);
+HehlComplex.j = new HehlComplex(0.0, 1.0);
+
+// ---- org.nfunk.jep.type.Complex (JEP library): the operations variations use, written for Campfire
+// and checked against the JEP 2.4.1 jar by the variation harness
+export class JepComplex {
+  constructor(a, b) { if (a instanceof JepComplex) { this.r = a.r; this.i = a.i; } else { this.r = a === undefined ? 0 : +a; this.i = b === undefined ? 0 : b; } }
+  re() { return this.r; }
+  im() { return this.i; }
+  set(a, b) { if (a instanceof JepComplex) { this.r = a.r; this.i = a.i; } else { this.r = a; this.i = b; } }
+  setRe(x) { this.r = x; }
+  setIm(x) { this.i = x; }
+  abs() { return Math.hypot(this.r, this.i); }
+  abs2() { return this.r * this.r + this.i * this.i; }
+  arg() { return Math.atan2(this.i, this.r); }
+  neg() { return new JepComplex(-this.r, -this.i); }
+  conj() { return new JepComplex(this.r, -this.i); }
+  add(b) { return new JepComplex(this.r + b.r, this.i + b.i); }
+  sub(b) { return new JepComplex(this.r - b.r, this.i - b.i); }
+  mul(b) { return b instanceof JepComplex ? new JepComplex(this.r * b.r - this.i * b.i, this.r * b.i + this.i * b.r) : new JepComplex(this.r * b, this.i * b); }
+  div(b) { const d = b.r * b.r + b.i * b.i; return new JepComplex((this.r * b.r + this.i * b.i) / d, (this.i * b.r - this.r * b.i) / d); }
+  power(n) {
+    if (n instanceof JepComplex) { if (this.r === 0 && this.i === 0) return new JepComplex(0, 0); const l = this.log(); return new JepComplex(Math.exp(l.r * n.r - l.i * n.i), 0).mul(new JepComplex(Math.cos(l.r * n.i + l.i * n.r), Math.sin(l.r * n.i + l.i * n.r))); }
+    const m = Math.pow(Math.sqrt(this.r * this.r + this.i * this.i), n), t = Math.atan2(this.i, this.r) * n;
+    return new JepComplex(m * Math.cos(t), m * Math.sin(t));
+  }
+  log() { return new JepComplex(Math.log(this.abs()), this.arg()); }
+  sqrt() {
+    if (this.r === 0 && this.i === 0) return new JepComplex(0, 0);
+    const t = Math.sqrt((Math.abs(this.r) + this.abs()) / 2);
+    return this.r >= 0 ? new JepComplex(t, this.i / (2 * t)) : new JepComplex(Math.abs(this.i) / (2 * t), this.i < 0 ? -t : t);
+  }
+  doubleValue() { return this.r; }
+  static polarValueOf(m, a) { return new JepComplex(m * Math.cos(a), m * Math.sin(a)); }
+}
+
+// ---- cern.jet.math.Arithmetic (Colt): factorials as Java longs, converted to double the way Java does
+const LONG_FACT = (() => { const r = [1n]; for (let k = 1n; k <= 20n; k++) r.push(r[r.length - 1] * k); return r; })();
+export const Arithmetic = {
+  longFactorial(k) { if (k < 0) throw new Error('Negative k'); if (k >= LONG_FACT.length) throw new Error('Overflow'); return Number(LONG_FACT[k]); },
+};
+
 // ---- java.util.Random: identical sequence to Java for the same seed
 const MULT = 0x5DEECE66Dn, ADD = 0xBn, MASK = (1n << 48n) - 1n;
 export class Random {

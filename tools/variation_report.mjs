@@ -11,7 +11,7 @@ const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const [dir, gpuJsonl] = process.argv.slice(2);
 if (!dir) { console.error('usage: node tools/variation_report.mjs <variation dir> [gpu.jsonl]'); process.exit(1); }
 
-const ALLOWED = /tina\.base\.XForm;|tina\.base\.XYZPoint;|tina\.base\.Layer;|jwildfire\.base\.Tools;|mathlib\.MathLib|java\.io\.Serializable|DoubleWrapperWF|mathlib\.Complex;|odk\.lang\.FastMath;|java\.util\.(Random|List|ArrayList|LinkedList|Arrays|Map|HashMap|LinkedHashMap|TreeMap|Set|HashSet|Collections|Vector|concurrent\.ConcurrentHashMap);|import static java\.lang\.(Strict)?Math\.|import static org\.jwildfire\.base\.Tools\.|java\.lang\.Math;/;
+const ALLOWED = /tina\.base\.XForm;|tina\.base\.XYZPoint;|tina\.base\.Layer;|jwildfire\.base\.Tools;|mathlib\.MathLib|java\.io\.Serializable|DoubleWrapperWF|mathlib\.Complex;|odk\.lang\.FastMath;|java\.util\.(Random|List|ArrayList|LinkedList|Arrays|Map|HashMap|LinkedHashMap|TreeMap|Set|HashSet|Collections|Vector|concurrent\.ConcurrentHashMap);|import static java\.lang\.(Strict)?Math\.|import static org\.jwildfire\.base\.Tools\.|java\.lang\.Math;|hehl\.gl\.(Complex|Msg);|org\.nfunk\.jep\.type\.Complex;/;
 const campfire = new Set(variationNames());
 const valFail = new Map(JSON.parse(fs.readFileSync(path.join(root, 'tests/variation_fail.json'), 'utf8')));
 const gpuFail = new Map(JSON.parse(fs.readFileSync(path.join(root, 'tests/gpu_fail.json'), 'utf8')).validate.map(r => [r.name, r.why || '']));
@@ -22,6 +22,7 @@ if (gpuJsonl && fs.existsSync(gpuJsonl)) for (const l of fs.readFileSync(gpuJson
 function importReason(imps) {
   const s = imps.join(' ');
   const r = [];
+  if (/janino/.test(s)) r.push('Java compiler (user code)');
   if (/awt|BufferedImage|ImageIO|SimpleImage|RasterTools|ImageReader|Pixel\b/.test(s)) r.push('image');
   if (/font|Font|Text/.test(s)) r.push('text / font');
   if (/mesh|Mesh|obj\b|OBJ|Face|Vertex/i.test(s)) r.push('3D mesh');
@@ -54,7 +55,8 @@ for (const f of files) {
   const imps = (src.match(/^import\s+[^;]+;/gm) || []).filter(i => !ALLOWED.test(i));
   let why = '';
   if (!campfire.has(name)) {
-    if (imps.length) why = importReason(imps);
+    if (/\w+Runner\.compile\(/.test(src) && !/janino/.test(imps.join(' '))) why = 'needs Java compiler (user code)' + (imps.length ? ', ' + importReason(imps).slice(6) : '');
+    else if (imps.length) why = importReason(imps);
     else if (valFail.has(cls)) why = 'translation differs from the Java output';
     else if (/getPriority\(\)\s*\{\s*return\s+-?2\s*;/.test(src)) why = 'pre/post inverse (needs inverse-transform support)';
     else {

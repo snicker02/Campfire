@@ -3,7 +3,7 @@
 // Each class below is a mechanical translation of the named Java file; see the credits comment above it.
 /* eslint-disable */
 import { VariationFunc, SimpleVariationFunc, XYZPoint, DoubleWrapperWF, MathLib, JMath, Tools, Double, Integer, Float, Long, System, __toInt, __toLong, __newArr, __strEq } from './varbase.js';
-import { Complex, Random, ArrayList, List, LinkedList, Vector, HashMap, LinkedHashMap, ConcurrentHashMap, TreeMap, HashSet, Arrays, Collections, FastMath } from './javalib.js';
+import { Complex, HehlComplex, HehlMsg, JepComplex, Arithmetic, Random, ArrayList, List, LinkedList, Vector, HashMap, LinkedHashMap, ConcurrentHashMap, TreeMap, HashSet, Arrays, Collections, FastMath } from './javalib.js';
 const { sinAndCos, sin, cos, tan, sqrt, sqr, atan2, atan, acos, asin, exp, log, log10, pow, floor, round, rint, trunc, frac, fmod, fabs, iabs, sign, min, max, iMin, iMax, sinh, cosh, tanh, acosh, erf, lgamma, M_PI, M_PI_2, M_PI_4, M_1_PI, M_2_PI, M_2PI, M_1_2PI, M_SQRT2, M_E, M_LOG2E, C_255, EPSILON, SMALL_EPSILON, TRUE, FALSE } = MathLib;
 export const CLASSES = {};
 
@@ -6275,6 +6275,31 @@ IsobarFunc.PARAM_SPIN = "spin";
 IsobarFunc.paramNames = [IsobarFunc.PARAM_FREQ, IsobarFunc.PARAM_AMP, IsobarFunc.PARAM_SPIN];
 CLASSES.IsobarFunc = IsobarFunc;
 
+// ---- JacAsnFunc.java
+// JS added HehlComplex Inverse hyperbolic sin (ref. http://www.suitcaseofdreams.net/Inverse__Hyperbolic_Functions.htm)
+// JS  added function complex inverse sin (ref http://www.suitcaseofdreams.net/Inverse_Functions.htm)
+// JS added norm complex (ref  http://www.cplusplus.com/reference/complex/norm/)
+// Jacobi-elliptic-CN by dark-beam, http://dark-beam.deviantart.com/art/Jacobi-elliptic-sn-cn-and-dn-Apoplugins-460783612
+// by Landen transformation. (2011)
+class JacAsnFunc extends VariationFunc {
+  constructor() { super(); this.jac_asn_kr = 0.5; this.jac_asn_ki = 0.0; this.jac_asn_type = 1; }
+  static asinh(zz) { let z = new HehlComplex(1.0, 0.0).plus(zz.times(zz)); z = HehlComplex.sqrt(z); z = zz.plus(z); z = HehlComplex.ln(z); return z; }
+  static asin(z) { let zz = new HehlComplex(1., 0.0).minus(z.times(z)); zz = HehlComplex.sqrt(zz); zz = zz.plus(HehlComplex.j.times(z)); zz = HehlComplex.j.times(HehlComplex.ln(zz)).times( -1.); return zz; }
+  static norm(z) { let u = z.re(); let v = z.im(); return (u * u + v * v); }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let geo1 = new HehlComplex(0.0, 0.0); let phi = new HehlComplex(pAffineTP.x, pAffineTP.y); let modul = new HehlComplex(this.jac_asn_kr, this.jac_asn_ki); let t1 = new HehlComplex(1.0, 0); switch (this.jac_asn_type) { case 0: case 4: { phi = (phi.plus(JacAsnFunc.asin(modul.times(HehlComplex.sin(phi))))).times(0.5); break; } case 1: case 5: { phi = (JacAsnFunc.asin(phi).plus(JacAsnFunc.asin(modul.times(phi)))).times(0.5); break; } case 2: case 6: { phi = (HehlComplex.acos(phi).plus(JacAsnFunc.asin(modul.times(HehlComplex.sqrt(t1.minus(phi.times(phi))))))).times(0.5); break; } case 3: case 7: { try  { phi = HehlComplex.j.times(JacAsnFunc.asinh(phi)); } catch (e) { e.printStackTrace(); } phi = phi.plus(JacAsnFunc.asin(modul.times(HehlComplex.sin(phi)))).times(0.5); break; } } if (this.jac_asn_type > 3) { geo1 = phi; phi = modul; modul = geo1; } let geo = new HehlComplex(pAmount, 0.0); for (let jj = 0; jj < 10; jj++) { if (JacAsnFunc.norm(t1.minus(modul)) < MathLib.SMALL_EPSILON) { break; } if (jj > 0) phi = ((phi.plus(JacAsnFunc.asin(modul.times(HehlComplex.sin(phi)))))).times(0.5); try  { geo1 = new HehlComplex(2.0, 0).divideBy((t1.plus(modul))); } catch (e) { e.printStackTrace(); } geo = geo.times(geo1); modul = geo1.times(HehlComplex.sqrt(modul)); } phi = geo.times(HehlComplex.ln(HehlComplex.tan((phi.times(0.5)).plus(MathLib.M_PI_4)))); pVarTP.x += phi.re(); pVarTP.y += phi.im(); if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getParameterNames() { return JacAsnFunc.paramNames; }
+  getParameterValues() { return [this.jac_asn_kr, this.jac_asn_ki, this.jac_asn_type]; }
+  setParameter(pName, pValue) { if (__strEq(JacAsnFunc.PARAM_KR, pName, true)) this.jac_asn_kr = pValue; else  if (__strEq(JacAsnFunc.PARAM_KI, pName, true)) this.jac_asn_ki = pValue; else  if (__strEq(JacAsnFunc.PARAM_TYPE, pName, true)) this.jac_asn_type = __toInt(this.limitVal(pValue, 0, 7)); else  throw new Error("JacAsnFunc"); }
+  getName() { return "jac_asn"; }
+  static get __paramKinds() { return "ddi"; }
+}
+JacAsnFunc.serialVersionUID = 1;
+JacAsnFunc.PARAM_KR = "kr";
+JacAsnFunc.PARAM_KI = "ki";
+JacAsnFunc.PARAM_TYPE = "type";
+JacAsnFunc.paramNames = [JacAsnFunc.PARAM_KR, JacAsnFunc.PARAM_KI, JacAsnFunc.PARAM_TYPE];
+CLASSES.JacAsnFunc = JacAsnFunc;
+
 // ---- JacCnFunc.java
 // Jacobi-elliptic-CN by dark-beam, http://dark-beam.deviantart.com/art/Jacobi-elliptic-sn-cn-and-dn-Apoplugins-460783612
 // for(i=0; i<13; i++){ original
@@ -6796,6 +6821,51 @@ KleinFunc.PARAM_INNER_RADIUS = "inner_radius";
 KleinFunc.PARAM_TWIST = "twist";
 KleinFunc.paramNames = [KleinFunc.PARAM_INNER_RADIUS, KleinFunc.PARAM_TWIST];
 CLASSES.KleinFunc = KleinFunc;
+
+// ---- KleinGroupFunc.java
+// KleinGroup variation by CozyG
+// (https://en.wikipedia.org/wiki/Indra%27s_Pearls_(book)),
+class KleinGroupFunc extends VariationFunc {
+  constructor() { super(); this.a_re = 2; this.a_im = 0; this.b_re = 2; this.b_im = 0; this.recipe = KleinGroupFunc.GRANDMA_STANDARD; this.avoid_reversal = false; this.mat_a = __newArr(null, [4]); this.mat_inv_a = __newArr(null, [4]); this.mat_b = __newArr(null, [4]); this.mat_inv_b = __newArr(null, [4]); this.prev_matrix = null; this.all_matrices = null; this.not_a = null; this.not_A = null; this.not_b = null; this.not_B = null; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let mtransforms = null; if (this.avoid_reversal) { if (this.prev_matrix === this.mat_a) { mtransforms = this.not_A; } else  if (this.prev_matrix === this.mat_inv_a) { mtransforms = this.not_a; } else  if (this.prev_matrix === this.mat_b) { mtransforms = this.not_B; } else  if (this.prev_matrix === this.mat_inv_b) { mtransforms = this.not_b; } else  { mtransforms = this.all_matrices; } } else  { mtransforms = this.all_matrices; } let mindex = pContext.random(mtransforms.length); let mat = mtransforms[mindex]; let xin = pAffineTP.x; let yin = pAffineTP.y; xin /= pAmount; yin /= pAmount; let win = new JepComplex(xin, yin); let a = mat[0]; let b = mat[1]; let c = mat[2]; let d = mat[3]; let wout = win.mul(a).add(b).div(win.mul(c).add(d)); pVarTP.x += pAmount * wout.re(); pVarTP.y += pAmount * wout.im(); if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } this.prev_matrix = mat; }
+  init(pContext, pLayer, pXForm, pAmount) { let generators = null; if (this.recipe === KleinGroupFunc.GRANDMA_STANDARD) { generators = this.calcGrandmaGenerators(); } else  if (this.recipe === KleinGroupFunc.MASKIT_MU) { generators = this.calcMaskitGenerators(); } else  if (this.recipe === KleinGroupFunc.MASKIT_MU_MODIFIED) { generators = this.calcModifiedMaskitGenerators(); } else  if (this.recipe === KleinGroupFunc.JORGENSEN) { generators = this.calcJorgensenGenerators(); } else  if (this.recipe === KleinGroupFunc.RILEY) { generators = this.calcRileyGenerators(); } else  if (this.recipe === KleinGroupFunc.RILEY_MODIFIED) { generators = this.calcModifiedRileyGenerators(); } else  if (this.recipe === KleinGroupFunc.MASKIT_LEYS_MODIFIED) { generators = this.calcMaskitLeysModifiedGenerators(); } else  { generators = this.calcGrandmaGenerators(); } this.mat_a = generators[0]; this.mat_b = generators[1]; this.mat_inv_a = this.matrixInverse(this.mat_a); this.mat_inv_b = this.matrixInverse(this.mat_b); this.all_matrices = [this.mat_a, this.mat_inv_a, this.mat_b, this.mat_inv_b]; this.not_a = [this.mat_inv_a, this.mat_b, this.mat_inv_b]; this.not_A = [this.mat_a, this.mat_b, this.mat_inv_b]; this.not_b = [this.mat_a, this.mat_inv_a, this.mat_inv_b]; this.not_B = [this.mat_a, this.mat_inv_a, this.mat_b]; this.prev_matrix = this.mat_a; }
+  calcJorgensenGenerators() { let traceA = new JepComplex(this.a_re, this.a_im); let traceB = new JepComplex(this.b_re, this.b_im); let b = traceA.mul(traceB).mul( -1); let c = traceA.power(2).add(traceB.power(2)); let bsq = b.power(2); let ac4 = c.mul(4); let trABplus = b.mul( -1).add(bsq.sub(ac4).sqrt()).div(KleinGroupFunc.re2); let trABminus = b.mul( -1).sub(bsq.sub(ac4).sqrt()).div(KleinGroupFunc.re2); let traceAB = trABminus; let a0 = traceA.sub(traceB.div(traceAB)); let a1 = traceA.div(traceAB.power(2)); let a2 = traceA; let a3 = traceB.div(traceAB); let b0 = traceB.sub(traceA.div(traceAB)); let b1 = traceB.mul( -1).div(traceAB.power(2)); let b2 = traceB.mul( -1); let b3 = traceA.div(traceAB); this.mat_a = [a0, a1, a2, a3]; this.mat_b = [b0, b1, b2, b3]; let generators = __newArr(null, [2, 4]); generators[0] = this.mat_a; generators[1] = this.mat_b; return generators; }
+  calcRileyGenerators() { let c = new JepComplex(this.a_re, this.a_im); let mat_a = [KleinGroupFunc.re1, KleinGroupFunc.zero, c, KleinGroupFunc.re1]; let mat_b = [KleinGroupFunc.re1, KleinGroupFunc.re2, KleinGroupFunc.zero, KleinGroupFunc.re1]; let generators = __newArr(null, [2, 4]); generators[0] = mat_a; generators[1] = mat_b; return generators; }
+  calcModifiedRileyGenerators() { let c = new JepComplex(this.a_re, this.a_im); let b1 = new JepComplex(this.b_re, this.b_im); let mat_a = [KleinGroupFunc.re1, KleinGroupFunc.zero, c, KleinGroupFunc.re1]; let mat_b = [KleinGroupFunc.re1, b1, KleinGroupFunc.zero, KleinGroupFunc.re1]; let generators = __newArr(null, [2, 4]); generators[0] = mat_a; generators[1] = mat_b; return generators; }
+  calcMaskitGenerators() { let mu = new JepComplex(this.a_re, this.a_im); let mat_a = [mu.mul( -1).mul(KleinGroupFunc.im1), KleinGroupFunc.im1.mul( -1), KleinGroupFunc.im1.mul( -1), KleinGroupFunc.zero]; let mat_b = [KleinGroupFunc.re1, KleinGroupFunc.re2, KleinGroupFunc.zero, KleinGroupFunc.re1]; let generators = __newArr(null, [2, 4]); generators[0] = mat_a; generators[1] = mat_b; return generators; }
+  calcModifiedMaskitGenerators() { let mu = new JepComplex(this.a_re, this.a_im); let b1 = new JepComplex(this.b_re, this.b_im); let mat_a = [mu.mul( -1).mul(KleinGroupFunc.im1), KleinGroupFunc.im1.mul( -1), KleinGroupFunc.im1.mul( -1), KleinGroupFunc.zero]; let mat_b = [KleinGroupFunc.re1, b1, KleinGroupFunc.zero, KleinGroupFunc.re1]; let generators = __newArr(null, [2, 4]); generators[0] = mat_a; generators[1] = mat_b; return generators; }
+  calcMaskitLeysModifiedGenerators() { let mu = new JepComplex(this.a_re, this.a_im); let mat_a = [mu.mul( -1).mul(KleinGroupFunc.im1), KleinGroupFunc.im1.mul( -1), KleinGroupFunc.im1.mul( -1), KleinGroupFunc.zero]; let b1 = new JepComplex(2 * cos(M_PI / this.b_re), this.b_im); let mat_b = [KleinGroupFunc.re1, b1, KleinGroupFunc.zero, KleinGroupFunc.re1]; let generators = __newArr(null, [2, 4]); generators[0] = mat_a; generators[1] = mat_b; return generators; }
+  calcGrandmaGenerators() { let traceA = new JepComplex(this.a_re, this.a_im); let traceB = new JepComplex(this.b_re, this.b_im); let b = traceA.mul(traceB).mul( -1); let c = traceA.power(2).add(traceB.power(2)); let bsq = b.power(2); let ac4 = c.mul(4); let trABplus = b.mul( -1).add(bsq.sub(ac4).sqrt()).div(KleinGroupFunc.re2); let trABminus = b.mul( -1).sub(bsq.sub(ac4).sqrt()).div(KleinGroupFunc.re2); let traceAB = trABminus; let znum = traceAB.sub(KleinGroupFunc.re2).mul(traceB); let zdenom = traceB.mul(traceAB).sub(traceA.mul(KleinGroupFunc.re2)).add(traceAB.mul(KleinGroupFunc.im2)); let z0 = znum.div(zdenom); let a0 = traceA.div(KleinGroupFunc.re2); let a1num = traceA.mul(traceAB).sub(traceB.mul(KleinGroupFunc.re2)).add(KleinGroupFunc.im4); let a1denom = traceAB.mul(KleinGroupFunc.re2).add(KleinGroupFunc.re4).mul(z0); let a1 = a1num.div(a1denom); let a2num = traceA.mul(traceAB).sub(traceB.mul(KleinGroupFunc.re2)).sub(KleinGroupFunc.im4).mul(z0); let a2denom = traceAB.mul(KleinGroupFunc.re2).sub(KleinGroupFunc.re4); let a2 = a2num.div(a2denom); let a3 = traceA.div(KleinGroupFunc.re2); let b0 = traceB.sub(KleinGroupFunc.im2).div(KleinGroupFunc.re2); let b1 = traceB.div(KleinGroupFunc.re2); let b2 = traceB.div(KleinGroupFunc.re2); let b3 = traceB.add(KleinGroupFunc.im2).div(KleinGroupFunc.re2); this.mat_a = [a0, a1, a2, a3]; this.mat_b = [b0, b1, b2, b3]; let generators = __newArr(null, [2, 4]); generators[0] = this.mat_a; generators[1] = this.mat_b; return generators; }
+  matrixInverse(mat) { let matinv = __newArr(null, [4]); matinv[0] = mat[3]; matinv[1] = mat[1].mul( -1); matinv[2] = mat[2].mul( -1); matinv[3] = mat[0]; return matinv; }
+  getParameterNames() { return KleinGroupFunc.paramNames; }
+  getParameterValues() { return [this.a_re, this.a_im, this.b_re, this.b_im, this.recipe, this.avoid_reversal ? 1 : 0]; }
+  setParameter(pName, pValue) { if (__strEq(KleinGroupFunc.PARAM_A_RE, pName, true)) { this.a_re = pValue; } else  if (__strEq(KleinGroupFunc.PARAM_A_IM, pName, true)) { this.a_im = pValue; } else  if (__strEq(KleinGroupFunc.PARAM_B_RE, pName, true)) { this.b_re = pValue; } else  if (__strEq(KleinGroupFunc.PARAM_B_IM, pName, true)) { this.b_im = pValue; } else  if (__strEq(KleinGroupFunc.PARAM_RECIPE, pName, true)) { this.recipe = __toInt(JMath.floor(pValue)); } else  if (__strEq(KleinGroupFunc.PARAM_AVOID_REVERSAL, pName, true)) { this.avoid_reversal = (pValue === 1); } else  { throw new Error("KleinGroupFunc"); } }
+  getName() { return "klein_group"; }
+  static get __paramKinds() { return "ddddii"; }
+}
+KleinGroupFunc.serialVersionUID = 1;
+KleinGroupFunc.PARAM_A_RE = "a_re";
+KleinGroupFunc.PARAM_A_IM = "a_im";
+KleinGroupFunc.PARAM_B_RE = "b_re";
+KleinGroupFunc.PARAM_B_IM = "b_im";
+KleinGroupFunc.PARAM_RECIPE = "recipe";
+KleinGroupFunc.PARAM_AVOID_REVERSAL = "avoid_reversal";
+KleinGroupFunc.zero = new JepComplex(0, 0);
+KleinGroupFunc.re1 = new JepComplex(1, 0);
+KleinGroupFunc.re2 = new JepComplex(2, 0);
+KleinGroupFunc.re4 = new JepComplex(4, 0);
+KleinGroupFunc.im1 = new JepComplex(0, 1);
+KleinGroupFunc.im2 = new JepComplex(0, 2);
+KleinGroupFunc.im4 = new JepComplex(0, 4);
+KleinGroupFunc.GRANDMA_STANDARD = 0;
+KleinGroupFunc.MASKIT_MU = 1;
+KleinGroupFunc.JORGENSEN = 2;
+KleinGroupFunc.RILEY = 3;
+KleinGroupFunc.RILEY_MODIFIED = 4;
+KleinGroupFunc.MASKIT_MU_MODIFIED = 5;
+KleinGroupFunc.MASKIT_LEYS_MODIFIED = 6;
+KleinGroupFunc.paramNames = [KleinGroupFunc.PARAM_A_RE, KleinGroupFunc.PARAM_A_IM, KleinGroupFunc.PARAM_B_RE, KleinGroupFunc.PARAM_B_IM, KleinGroupFunc.PARAM_RECIPE, KleinGroupFunc.PARAM_AVOID_REVERSAL];
+CLASSES.KleinGroupFunc = KleinGroupFunc;
 
 // ---- KochFunc.java
 // @author Jesus Sosa
@@ -7729,6 +7799,49 @@ MobiqNFunc.PARAM_ITERATIONS = "iterations";
 MobiqNFunc.PARAM_SPACE_TYPE = "spaceType";
 MobiqNFunc.paramNames = [MobiqNFunc.PARAM_AT, MobiqNFunc.PARAM_AX, MobiqNFunc.PARAM_AY, MobiqNFunc.PARAM_AZ, MobiqNFunc.PARAM_BT, MobiqNFunc.PARAM_BX, MobiqNFunc.PARAM_BY, MobiqNFunc.PARAM_BZ, MobiqNFunc.PARAM_CT, MobiqNFunc.PARAM_CX, MobiqNFunc.PARAM_CY, MobiqNFunc.PARAM_CZ, MobiqNFunc.PARAM_DT, MobiqNFunc.PARAM_DX, MobiqNFunc.PARAM_DY, MobiqNFunc.PARAM_DZ, MobiqNFunc.PARAM_POWER, MobiqNFunc.PARAM_DIST, MobiqNFunc.PARAM_COLOR_MODE, MobiqNFunc.PARAM_ITERATIONS, MobiqNFunc.PARAM_SPACE_TYPE];
 CLASSES.MobiqNFunc = MobiqNFunc;
+
+// ---- Mobius3DWithInverseFunc.java
+class Mobius3DWithInverseFunc extends VariationFunc {
+  constructor() { super(); this.ar = 2; this.ai = 0; this.aj = 0; this.ak = 0; this.br = 0; this.bi =  -1; this.bj = 0; this.bk = 0; this.cr = 0; this.ci =  -1; this.cj = 0; this.ck = 0; this.dr = 0; this.di = 0; this.dj = 0; this.dk = 0; this.f$normalize = true; this.real_minus1 = new Mobius3DWithInverseFunc$Quaternion(this,  -1, 0, 0, 0); this.mobius = null; this.mobius_inverse = null; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let mat = null; let rand = pContext.random(); if (rand < 0.5) { mat = this.mobius; } else  { mat = this.mobius_inverse; } let zin = new Mobius3DWithInverseFunc$Quaternion(this, pAffineTP.x, pAffineTP.y, pAffineTP.z, 0); let a = mat[0]; let b = mat[1]; let c = mat[2]; let d = mat[3]; let zout = zin.mul(a).add(b).div1(zin.mul(c).add(d)); pVarTP.x += pAmount * zout.n0; pVarTP.y += pAmount * zout.n1; pVarTP.z += pAmount * zout.n2; }
+  init(pContext, pLayer, pXForm, pAmount) { let mobius_prenorm = __newArr(null, [4]); mobius_prenorm[0] = new Mobius3DWithInverseFunc$Quaternion(this, this.ar, this.ai, this.aj, this.ak); mobius_prenorm[1] = new Mobius3DWithInverseFunc$Quaternion(this, this.br, this.bi, this.bj, this.bk); mobius_prenorm[2] = new Mobius3DWithInverseFunc$Quaternion(this, this.cr, this.ci, this.cj, this.ck); mobius_prenorm[3] = new Mobius3DWithInverseFunc$Quaternion(this, this.dr, this.di, this.dj, this.dk); if (this.f$normalize) { this.mobius = this.normalize(mobius_prenorm); } else  { this.mobius = mobius_prenorm; } this.mobius_inverse = this.matrixInverse(this.mobius); }
+  normalize(mat) { let normalized = __newArr(null, [4]); let a = mat[0]; let b = mat[1]; let c = mat[2]; let d = mat[3]; let det = a.mul(d).subtract(b.mul(c)); let denom = det.mul(det); normalized[0] = a.div1(denom); normalized[1] = b.div1(denom); normalized[2] = c.div1(denom); normalized[3] = d.div1(denom); return normalized; }
+  matrixInverse(mat) { let matinv = __newArr(null, [4]); matinv[0] = mat[3]; matinv[1] = mat[1].mul(this.real_minus1); matinv[2] = mat[2].mul(this.real_minus1); matinv[3] = mat[0]; return matinv; }
+  getParameterNames() { return Mobius3DWithInverseFunc.paramNames; }
+  getParameterValues() { return [this.ar, this.ai, this.aj, this.ak, this.br, this.bi, this.bj, this.bk, this.cr, this.ci, this.cj, this.ck, this.dr, this.di, this.dj, this.dk, this.f$normalize ? 1 : 0]; }
+  setParameter(pName, pValue) { if (__strEq(Mobius3DWithInverseFunc.PARAM_A_RE, pName, true)) { this.ar = pValue; } else  if (__strEq(Mobius3DWithInverseFunc.PARAM_A_IM, pName, true)) { this.ai = pValue; } else  if (__strEq(Mobius3DWithInverseFunc.PARAM_A_J, pName, true)) { this.aj = pValue; } else  if (__strEq(Mobius3DWithInverseFunc.PARAM_A_K, pName, true)) { this.ak = pValue; } else  if (__strEq(Mobius3DWithInverseFunc.PARAM_B_RE, pName, true)) { this.br = pValue; } else  if (__strEq(Mobius3DWithInverseFunc.PARAM_B_IM, pName, true)) { this.bi = pValue; } else  if (__strEq(Mobius3DWithInverseFunc.PARAM_B_J, pName, true)) { this.bj = pValue; } else  if (__strEq(Mobius3DWithInverseFunc.PARAM_B_K, pName, true)) { this.bk = pValue; } else  if (__strEq(Mobius3DWithInverseFunc.PARAM_C_RE, pName, true)) { this.cr = pValue; } else  if (__strEq(Mobius3DWithInverseFunc.PARAM_C_IM, pName, true)) { this.ci = pValue; } else  if (__strEq(Mobius3DWithInverseFunc.PARAM_C_J, pName, true)) { this.cj = pValue; } else  if (__strEq(Mobius3DWithInverseFunc.PARAM_C_K, pName, true)) { this.ck = pValue; } else  if (__strEq(Mobius3DWithInverseFunc.PARAM_D_RE, pName, true)) { this.dr = pValue; } else  if (__strEq(Mobius3DWithInverseFunc.PARAM_D_IM, pName, true)) { this.di = pValue; } else  if (__strEq(Mobius3DWithInverseFunc.PARAM_D_J, pName, true)) { this.dj = pValue; } else  if (__strEq(Mobius3DWithInverseFunc.PARAM_D_K, pName, true)) { this.dk = pValue; } else  if (__strEq(Mobius3DWithInverseFunc.PARAM_NORMALIZE, pName, true)) { this.f$normalize = (pValue === 1); } else  { throw new Error("Mobius3DWithInverseFunc"); } }
+  getName() { return "mobius3D_with_inverse"; }
+  static get __paramKinds() { return "ddddddddddddddddi"; }
+}
+Mobius3DWithInverseFunc.serialVersionUID = 1;
+Mobius3DWithInverseFunc.PARAM_A_RE = "a_re";
+Mobius3DWithInverseFunc.PARAM_A_IM = "a_im";
+Mobius3DWithInverseFunc.PARAM_A_J = "aj";
+Mobius3DWithInverseFunc.PARAM_A_K = "ak";
+Mobius3DWithInverseFunc.PARAM_B_RE = "b_re";
+Mobius3DWithInverseFunc.PARAM_B_IM = "b_im";
+Mobius3DWithInverseFunc.PARAM_B_J = "bj";
+Mobius3DWithInverseFunc.PARAM_B_K = "bk";
+Mobius3DWithInverseFunc.PARAM_C_RE = "c_re";
+Mobius3DWithInverseFunc.PARAM_C_IM = "c_im";
+Mobius3DWithInverseFunc.PARAM_C_J = "cj";
+Mobius3DWithInverseFunc.PARAM_C_K = "ck";
+Mobius3DWithInverseFunc.PARAM_D_RE = "d_re";
+Mobius3DWithInverseFunc.PARAM_D_IM = "d_im";
+Mobius3DWithInverseFunc.PARAM_D_J = "dj";
+Mobius3DWithInverseFunc.PARAM_D_K = "dk";
+Mobius3DWithInverseFunc.PARAM_NORMALIZE = "normalize";
+Mobius3DWithInverseFunc.paramNames = [Mobius3DWithInverseFunc.PARAM_A_RE, Mobius3DWithInverseFunc.PARAM_A_IM, Mobius3DWithInverseFunc.PARAM_A_J, Mobius3DWithInverseFunc.PARAM_A_K, Mobius3DWithInverseFunc.PARAM_B_RE, Mobius3DWithInverseFunc.PARAM_B_IM, Mobius3DWithInverseFunc.PARAM_B_J, Mobius3DWithInverseFunc.PARAM_B_K, Mobius3DWithInverseFunc.PARAM_C_RE, Mobius3DWithInverseFunc.PARAM_C_IM, Mobius3DWithInverseFunc.PARAM_C_J, Mobius3DWithInverseFunc.PARAM_C_K, Mobius3DWithInverseFunc.PARAM_D_RE, Mobius3DWithInverseFunc.PARAM_D_IM, Mobius3DWithInverseFunc.PARAM_D_J, Mobius3DWithInverseFunc.PARAM_D_K, Mobius3DWithInverseFunc.PARAM_NORMALIZE];
+class Mobius3DWithInverseFunc$Quaternion {
+  constructor(__o, n0, n1, n2, n3) { this.__o = __o; this.n0 = 0; this.n1 = 0; this.n2 = 0; this.n3 = 0; this.n0 = n0; this.n1 = n1; this.n2 = n2; this.n3 = n3; }
+  add(b) { return new Mobius3DWithInverseFunc$Quaternion(this.__o, this.n0 + b.n0, this.n1 + b.n1, this.n2 + b.n2, this.n3 + b.n3); }
+  subtract(b) { return new Mobius3DWithInverseFunc$Quaternion(this.__o, this.n0 - b.n0, this.n1 - b.n1, this.n2 - b.n2, this.n3 - b.n3); }
+  mul(b) { let new0 = this.n0 * b.n0 - this.n1 * b.n1 - this.n2 * b.n2 - this.n3 * b.n3; let new1 = this.n0 * b.n1 + this.n1 * b.n0 + this.n2 * b.n3 - this.n3 * b.n2; let new2 = this.n0 * b.n2 - this.n1 * b.n3 + this.n2 * b.n0 + this.n3 * b.n1; let new3 = this.n0 * b.n3 + this.n1 * b.n2 - this.n2 * b.n1 + this.n3 * b.n0; return new Mobius3DWithInverseFunc$Quaternion(this.__o, new0, new1, new2, new3); }
+  reciprocal() { let norm = sqrt(this.n0 * this.n0 + this.n1 * this.n1 + this.n2 * this.n2 + this.n3 * this.n3); let normsq = norm * norm; return new Mobius3DWithInverseFunc$Quaternion(this.__o, this.n0 / normsq,  -this.n1 / normsq,  -this.n2 / normsq,  -this.n3 / normsq); }
+  div1(b) { return b.reciprocal().mul(this); }
+  div2(b) { return this.mul(b.reciprocal()); }
+}
+CLASSES.Mobius3DWithInverseFunc = Mobius3DWithInverseFunc;
 
 // ---- MobiusDragon3DFunc.java
 // mobius_dragon_3D by Whittaker Courtney with built-in offsets and variables etc.
@@ -8843,6 +8956,30 @@ PolySurfFunc.RESSOURCE_DESCRIPTION = "description";
 PolySurfFunc.paramNames = [PolySurfFunc.PARAM_C, PolySurfFunc.PARAM_MIRROR_X, PolySurfFunc.PARAM_MIRROR_Y, PolySurfFunc.PARAM_MIRROR_Z, PolySurfFunc.PARAM_JULIA, PolySurfFunc.PARAM_JULIA_X, PolySurfFunc.PARAM_JULIA_Y, PolySurfFunc.PARAM_JULIA_Z, PolySurfFunc.PARAM_ENABLE_FOLD, PolySurfFunc.PARAM_FOLD_X, PolySurfFunc.PARAM_FOLD_Y, PolySurfFunc.PARAM_ROT_X, PolySurfFunc.PARAM_ROT_Y, PolySurfFunc.PARAM_ROT_Z, PolySurfFunc.PARAM_ENABLE_OFFSET, PolySurfFunc.PARAM_OFFSET_X, PolySurfFunc.PARAM_OFFSET_Y, PolySurfFunc.PARAM_OFFSET_Z, PolySurfFunc.PARAM_ENABLE_INVERT, PolySurfFunc.PARAM_INVERT_RADIUS, PolySurfFunc.PARAM_COLOR_MODE, PolySurfFunc.PARAM_COLOR_SPEED];
 PolySurfFunc.ressourceNames = [PolySurfFunc.RESSOURCE_DESCRIPTION];
 CLASSES.PolySurfFunc = PolySurfFunc;
+
+// ---- PolylogarithmFunc.java
+// polylogarithm by dark-beam */
+class PolylogarithmFunc extends VariationFunc {
+  constructor() { super(); this.n = 2; this.zpow = 1.0; this.Riem = null; this.HSTerm = 0; this.N = 0; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let vv = pAmount; let z = new Complex(pAffineTP.x, pAffineTP.y); z.Pow(this.zpow); z.Save(); if (z.Mag2() > 250000.0 || this.N >= 20) { pVarTP.x += vv * z.re; pVarTP.y += vv * z.im; } else  { let LiN = new Complex(); let i = 0; let T = new Complex(); let zPl1 = new Complex(z); if (z.Mag2() < 0.07) { for (i = 1; i < 20; i++) { T.Copy(new Complex(pow(i, this.N))); T.DivR(z); LiN.Add(T); z.NextPow(); } pVarTP.x += vv * LiN.re; pVarTP.y += vv * LiN.im; } else  { z.Log(); z.Save(); z.One(); for (i = 0; i < 20; i++) { let zee = this.Riem.Z(__toInt(this.N) - i); if (zee !== 0.0) { T.Copy(z); T.Scale(zee / (Arithmetic.longFactorial(i))); LiN.Add(T); } if (i === this.N - 1) { zPl1.Copy(z); } z.NextPow(); } z.Restore(); z.Neg(); z.Log(); z.Neg(); z.re += this.HSTerm; T.Copy(z); z.Copy(zPl1); z.Scale(1.0 / Arithmetic.longFactorial(__toInt(this.N) - 1)); z.Mul(T); LiN.Add(z); pVarTP.x += vv * LiN.re; pVarTP.y += vv * LiN.im; } } if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getParameterNames() { return PolylogarithmFunc.paramNames; }
+  getParameterValues() { return [this.n, this.zpow]; }
+  setParameter(pName, pValue) { if (__strEq(PolylogarithmFunc.PARAM_N, pName, true)) this.n = Tools.FTOI(pValue); else  if (__strEq(PolylogarithmFunc.PARAM_ZPOW, pName, true)) this.zpow = pValue; else  throw new Error("PolylogarithmFunc"); }
+  getName() { return "polylogarithm"; }
+  randomize() { this.n = __toInt((JMath.random() * 5 + 1)); this.zpow = JMath.random() * 5.0 - 2.5; }
+  HarmonicS(N) { if (N < 1) return 0.; let Hs = 0.0; let i = 1; for (; i <= N; i++) { Hs += 1.0 / (i); } return Hs; }
+  init(pContext, pLayer, pXForm, pAmount) { this.N = this.n; this.Riem = new PolylogarithmFunc$RiemannInt(); this.HSTerm = this.HarmonicS(__toInt(this.N) - 1); }
+  static get __paramKinds() { return "id"; }
+}
+PolylogarithmFunc.serialVersionUID = 1;
+PolylogarithmFunc.PARAM_N = "n";
+PolylogarithmFunc.PARAM_ZPOW = "zpow";
+PolylogarithmFunc.paramNames = [PolylogarithmFunc.PARAM_N, PolylogarithmFunc.PARAM_ZPOW];
+class PolylogarithmFunc$RiemannInt {
+  constructor() { this.RzNegOdd = [ -0.08333333333333333, 0.008333333333333333,  -0.003968253968253968, 0.004166666666666667,  -0.007575757575757576, 0.021092796092796094,  -0.08333333333333333, 0.4432598039215686,  -3.0539543302701198, 26.456212121212122,  -281.46014492753625, 3607.5105463980462,  -54827.583333333336, 974936.8238505747,  -2.005269579668808e+7, 4.723848677216299e+8,  -1.2635724795916667e+10, 3.8087931125245367e+11,  -1.2850850499305083e+13, 4.824144835485017e+14,  -2.0040310656516253e+16, 9.167743603195331e+17,  -4.5979888343656505e+19, 2.518047192145109e+21,  -1.500173349215393e+23, 9.689957887463594e+24,  -6.764588237929281e+26, 5.089065946866229e+28,  -4.114728879255798e+30, 3.5666582095375554e+32,  -3.306608987657758e+34, 3.2715634236478713e+36,  -3.4473782558278054e+38, 3.861427983270526e+40,  -4.589297443245433e+42, 5.777538634277042e+44,  -7.691985875950713e+46, 1.0813635449971654e+49,  -1.6029364522008965e+51, 2.501947904156046e+53,  -4.106705233581021e+55, 7.079877440849458e+57,  -1.280454688793951e+60, 2.4267340392333522e+62,  -4.8143218874045757e+64, 9.987557417572751e+66,  -2.1645634868435182e+69, 4.8962327039620546e+71,  -1.1549023923963518e+74, 2.83822495706937e+76,  -7.26120088036067e+78, 1.932351423341981e+81,  -5.345016042528861e+83, 1.535602884642242e+86,  -4.5789872682265786e+88, 1.4162025212194806e+91,  -4.540065229609264e+93, 1.5076656758807855e+96,  -5.183094914826456e+98, 1.843564742725653e+101,  -6.780555475309095e+103, 2.57733267027546e+106,  -1.01191128757046e+109, 4.101634616154228e+111,  -1.715524453403202e+114, 7.400342570526908e+116,  -3.290922535705444e+119, 1.507983153416477e+122,  -7.116987918825454e+124, 3.458042914157776e+127,  -1.729090760667674e+130, 8.893699169503295e+132,  -4.7038470619636e+135, 2.55719382310602e+138,  -1.428406750044352e+141, 8.195215221831376e+143,  -4.827648542272736e+146, 2.918961237477031e+149,  -1.81089321625689e+152, 1.152357722002117e+155,  -7.519231195198174e+157, 5.029401657641103e+160,  -3.447342044447767e+163, 2.420745864586851e+166,  -1.740946592037767e+169, 1.281948986348224e+172,  -9.662412110856088e+174, 7.452691030430086e+177,  -5.880839331167436e+180, 4.74627186549076e+183,  -3.916913259477282e+186, 3.304507144322603e+189,  -2.849289055099457e+192, 2.510332934507758e+195,  -2.259390199547524e+198, 2.07691380042876e+201,  -1.949473217492725e+204, 1.868073147126591e+207,  -1.827075266281457e+210, 1.823538632259567e+213]; this.RzPosInt = [ -0.50000000000000000000000000000, 0.0, 1.64493406684822643647241516665, 1.20205690315959428539973816151, 1.08232323371113819151600369654, 1.03692775514336992633136548646, 1.01734306198444913971451792979, 1.00834927738192282683979754985, 1.00407735619794433937868523851, 1.00200839282608221441785276923, 1.00099457512781808533714595890, 1.00049418860411946455870228253, 1.00024608655330804829863799805, 1.00012271334757848914675183653, 1.00006124813505870482925854511, 1.00003058823630702049355172851, 1.00001528225940865187173257149, 1.00000763719763789976227360029, 1.00000381729326499983985646164, 1.00000190821271655393892565696, 1.00000095396203387279611315204, 1.00000047693298678780646311672, 1.00000023845050272773299000365, 1.00000011921992596531107306779, 1.00000005960818905125947961244, 1.00000002980350351465228018606, 1.00000001490155482836504123466, 1.00000000745071178983542949198, 1.00000000372533402478845705482, 1.00000000186265972351304900640, 1.00000000093132743241966818287, 1.00000000046566290650337840730, 1.00000000023283118336765054920, 1.00000000011641550172700519776]; }
+  Z(N) { if (N > 33) return 1.0; if (N <  -200) return 1e250; let M = N; if (M < 0) { if ((( -M) % 2) === 0) return 0.0; M = Math.trunc(( -M - 1) / 2); return this.RzNegOdd[M]; } return this.RzPosInt[M]; }
+}
+CLASSES.PolylogarithmFunc = PolylogarithmFunc;
 
 // ---- Popcorn2Func.java
 // based on code from the cudaLibrary.xml compilation, created by Steven Brodhead Sr.

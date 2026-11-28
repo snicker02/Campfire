@@ -4,6 +4,9 @@
 #
 #   JWF=/path/to/JWildfire/src/org/jwildfire/create/tina/variation tools/build_variations.sh
 #
+# Optional: JWF_LIB=/path/to/JWildfire/lib checks the variations that use JEP's Complex (klein_group,
+# jep-2.4.1.jar) and Colt's Arithmetic (polylogarithm, colt-1.2.0.jar) against the real libraries.
+#
 # Needs: node, a JDK (javac/java).
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -13,11 +16,14 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 # 1) stubs for the JWildfire classes variations depend on
 javac -nowarn -d "$TMP/stub" $(find "$HERE/jstub" -name "*.java")
+JEPOK=''
+if [ -n "$JWF_LIB" ] && [ -f "$JWF_LIB/jep-2.4.1.jar" ]; then (cd "$TMP/stub" && unzip -q -o "$JWF_LIB/jep-2.4.1.jar" 'org/nfunk/jep/type/*'); JEPOK='\|org.nfunk.jep.type.Complex;'; fi
+if [ -n "$JWF_LIB" ] && [ -f "$JWF_LIB/colt-1.2.0.jar" ]; then (cd "$TMP/stub" && unzip -q -o "$JWF_LIB/colt-1.2.0.jar" 'cern/jet/math/*' 'cern/colt/*'); fi
 # 2) candidate files: only imports we can support
 : > "$TMP/cand.txt"
 for f in "$JWF"/*Func.java; do
   case "$(basename "$f")" in VariationFunc.java|SimpleVariationFunc.java) continue ;; esac
-  bad=$(grep "^import" "$f" | grep -v "tina.base.XForm;\|tina.base.XYZPoint;\|tina.base.Layer;\|jwildfire.base.Tools;\|mathlib.MathLib\|java.io.Serializable\|DoubleWrapperWF\|mathlib.Complex;\|odk.lang.FastMath;\|java.util.\(Random\|List\|ArrayList\|LinkedList\|Arrays\|Map\|HashMap\|LinkedHashMap\|TreeMap\|Set\|HashSet\|Collections\|Vector\|concurrent.ConcurrentHashMap\);\|import static java.lang.\(Strict\)\?Math\.\|import static org.jwildfire.base.Tools\.\|java.lang.Math;" | wc -l)
+  bad=$(grep "^import" "$f" | grep -v "tina.base.XForm;\|tina.base.XYZPoint;\|tina.base.Layer;\|jwildfire.base.Tools;\|mathlib.MathLib\|java.io.Serializable\|DoubleWrapperWF\|mathlib.Complex;\|odk.lang.FastMath;\|java.util.\(Random\|List\|ArrayList\|LinkedList\|Arrays\|Map\|HashMap\|LinkedHashMap\|TreeMap\|Set\|HashSet\|Collections\|Vector\|concurrent.ConcurrentHashMap\);\|import static java.lang.\(Strict\)\?Math\.\|import static org.jwildfire.base.Tools\.\|java.lang.Math;\|hehl.gl.Complex;\|hehl.gl.Msg;$JEPOK" | wc -l)
   [ "$bad" -eq 0 ] && echo "$f" >> "$TMP/cand.txt"
 done
 echo "candidates: $(wc -l < "$TMP/cand.txt")"

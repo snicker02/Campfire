@@ -11,7 +11,6 @@
   "expected ) got": 1,
   "unknown param freqx": 1,
   "unknown function RANDINT": 1,
-  "unknown identifier Complex": 20,
   "unknown identifier Jacobi_elliptic_result": 1,
   "helper param type": 6,
   "float %": 3,
@@ -49,7 +48,7 @@
    "zAdd": false,
    "stat": true,
    "match": 0.8,
-   "why": "stat p0c1 q50 cpu=2.807 gpu=2.788 spread=0.400"
+   "why": "stat p0c1 q50 cpu=2.802 gpu=2.773 spread=0.400"
   },
   {
    "name": "chrysanthemum",
@@ -58,7 +57,7 @@
    "zAdd": false,
    "stat": true,
    "match": 0.6,
-   "why": "stat p0c0 q50 cpu=0.1000 gpu=0.09998 spread=0.964"
+   "why": "stat p0c0 q50 cpu=0.09987 gpu=0.09998 spread=0.928"
   },
   {
    "name": "chunk",
@@ -74,8 +73,8 @@
    "ok": false,
    "zAdd": false,
    "stat": true,
-   "match": 0.875,
-   "why": "stat p0c1 q50 cpu=0.5053 gpu=0.3603 spread=1.66"
+   "match": 0.85,
+   "why": "stat p0c1 q50 cpu=0.5175 gpu=0.3603 spread=1.68"
   },
   {
    "name": "circular",
@@ -83,8 +82,8 @@
    "ok": false,
    "zAdd": false,
    "stat": true,
-   "match": 0.875,
-   "why": "stat p1c0 q50 cpu=0.6859 gpu=0.8192 spread=2.37"
+   "match": 0.825,
+   "why": "stat p0c1 q50 cpu=0.5325 gpu=0.3603 spread=1.68"
   },
   {
    "name": "circus",
@@ -98,7 +97,7 @@
    "name": "complex",
    "key": "ComplexFunc",
    "ok": false,
-   "why": "ERROR: 0:168: '[]' : array index out of range\n"
+   "why": "ERROR: 0:508: '[]' : array index out of range\n"
   },
   {
    "name": "cos2_bs",
@@ -120,10 +119,10 @@
    "name": "dc_gnarly",
    "key": "DCGnarlyFunc",
    "ok": false,
-   "zAdd": true,
+   "zAdd": false,
    "stat": true,
-   "match": 0.6,
-   "why": "stat p0c0 q50 cpu=0.5364 gpu=0.5459 spread=1.55"
+   "match": 0.575,
+   "why": "stat p0c0 q50 cpu=0.5364 gpu=0.5459 spread=3.49"
   },
   {
    "name": "hypertile1",
@@ -131,7 +130,7 @@
    "ok": false,
    "zAdd": false,
    "stat": true,
-   "match": 0.7,
+   "match": 0.725,
    "why": "stat p0c0 q50 cpu=0.9638 gpu=0.9638 spread=0.450"
   },
   {
@@ -176,17 +175,8 @@
    "ok": false,
    "zAdd": false,
    "stat": true,
-   "match": 0.425,
-   "why": "stat p0c0 q50 cpu=0.2439 gpu=0.2447 spread=1.60"
-  },
-  {
-   "name": "juliac",
-   "key": "JuliaCFunc",
-   "ok": false,
-   "zAdd": false,
-   "stat": true,
-   "match": 0.6,
-   "why": "stat p0c0 q50 cpu=0.5435 gpu=0.1341 spread=0.00"
+   "match": 0.4,
+   "why": "stat p0c0 q50 cpu=0.2251 gpu=0.2258 spread=1.39"
   },
   {
    "name": "julian2",
@@ -195,7 +185,7 @@
    "zAdd": false,
    "stat": true,
    "match": 0.6,
-   "why": "stat p0c0 q50 cpu=0.03072 gpu=0.03072 spread=0.00"
+   "why": "stat p0c0 q50 cpu=-0.6231 gpu=0.8231 spread=0.00"
   },
   {
    "name": "linearT3D",
@@ -212,7 +202,7 @@
    "zAdd": false,
    "stat": true,
    "match": 0.775,
-   "why": "stat p0c1 q50 cpu=-0.08948 gpu=-0.08948 spread=15.1"
+   "why": "stat p0c1 q50 cpu=-0.08948 gpu=-0.08948 spread=17.6"
   },
   {
    "name": "onion",
@@ -270,7 +260,7 @@
    "zAdd": false,
    "stat": true,
    "match": 0.5,
-   "why": "stat p0c0 q50 cpu=1.109 gpu=1.110 spread=0.547"
+   "why": "stat p0c0 q50 cpu=1.108 gpu=1.110 spread=0.663"
   },
   {
    "name": "pre_circlecrop",
@@ -296,7 +286,7 @@
    "zAdd": false,
    "stat": true,
    "match": 0.85,
-   "why": "stat p1c0 q50 cpu=-0.3865 gpu=-0.3860 spread=0.0356"
+   "why": "stat p1c0 q50 cpu=-0.3867 gpu=-0.3860 spread=0.0358"
   },
   {
    "name": "rays3",
@@ -313,7 +303,7 @@
    "zAdd": false,
    "stat": true,
    "match": 0.6,
-   "why": "stat p0c0 q50 cpu=0.06686 gpu=0.000 spread=0.643"
+   "why": "stat p0c0 q50 cpu=0.08743 gpu=0.000 spread=0.643"
   },
   {
    "name": "ripple",
@@ -338,7 +328,7 @@
    "zAdd": true,
    "stat": true,
    "match": 0.8,
-   "why": "stat p0c1 q50 cpu=0.1897 gpu=0.4392 spread=0.0155"
+   "why": "stat p0c1 q50 cpu=0.1899 gpu=0.4392 spread=0.0151"
   },
   {
    "name": "shredlin",
@@ -418,7 +408,7 @@
    "name": "quaternion",
    "key": "QuaternionFunc",
    "ok": false,
-   "why": "ERROR: 0:179: '[]' : array index out of range\nERROR: 0:184: '[]' : array index out of range\nERROR: 0:185: '[]' : array index out of range\nERROR: 0:186: '[]' : array index out of range\nERROR: 0:187: '[]' : array index out of range\nERROR: 0:188: '[]' : array index out of range\nERROR: 0:189: '[]' : arr"
+   "why": "ERROR: 0:519: '[]' : array index out of range\nERROR: 0:524: '[]' : array index out of range\nERROR: 0:525: '[]' : array index out of range\nERROR: 0:526: '[]' : array index out of range\nERROR: 0:527: '[]' : array index out of range\nERROR: 0:528: '[]' : array index out of range\nERROR: 0:529: '[]' : arr"
   },
   {
    "name": "superShape3d",
@@ -427,7 +417,7 @@
    "zAdd": false,
    "stat": true,
    "match": 0.8,
-   "why": "stat p0c2 q50 cpu=-0.3612 gpu=0.07927 spread=0.465"
+   "why": "stat p0c2 q50 cpu=-0.3429 gpu=0.07927 spread=0.474"
   },
   {
    "name": "xtrb",
@@ -444,8 +434,8 @@
    "ok": false,
    "zAdd": false,
    "stat": true,
-   "match": 0.825,
-   "why": "stat p0c1 q50 cpu=0.5676 gpu=0.3603 spread=1.67"
+   "match": 0.85,
+   "why": "stat p0c1 q50 cpu=0.5175 gpu=0.3603 spread=1.68"
   },
   {
    "name": "circular",
@@ -453,14 +443,14 @@
    "ok": false,
    "zAdd": false,
    "stat": true,
-   "match": 0.875,
-   "why": "stat p0c1 q50 cpu=0.4781 gpu=0.3603 spread=1.67"
+   "match": 0.825,
+   "why": "stat p0c1 q50 cpu=0.5325 gpu=0.3603 spread=1.68"
   },
   {
    "name": "complex",
    "key": "auto:ComplexFunc|auto",
    "ok": false,
-   "why": "ERROR: 0:174: '[]' : array index out of range\n"
+   "why": "ERROR: 0:514: '[]' : array index out of range\n"
   },
   {
    "name": "post_crosscrop",
@@ -491,7 +481,7 @@
    "name": "quaternion",
    "key": "auto:QuaternionFunc|auto",
    "ok": false,
-   "why": "ERROR: 0:183: '[]' : array index out of range\nERROR: 0:188: '[]' : array index out of range\nERROR: 0:189: '[]' : array index out of range\nERROR: 0:190: '[]' : array index out of range\nERROR: 0:191: '[]' : array index out of range\nERROR: 0:192: '[]' : array index out of range\nERROR: 0:193: '[]' : arr"
+   "why": "ERROR: 0:523: '[]' : array index out of range\nERROR: 0:528: '[]' : array index out of range\nERROR: 0:529: '[]' : array index out of range\nERROR: 0:530: '[]' : array index out of range\nERROR: 0:531: '[]' : array index out of range\nERROR: 0:532: '[]' : array index out of range\nERROR: 0:533: '[]' : arr"
   },
   {
    "name": "r_circleblur",
@@ -500,7 +490,7 @@
    "zAdd": false,
    "stat": true,
    "match": 0.85,
-   "why": "stat p1c0 q50 cpu=-0.3862 gpu=-0.3860 spread=0.0350"
+   "why": "stat p1c0 q50 cpu=-0.3867 gpu=-0.3860 spread=0.0358"
   },
   {
    "name": "voronoi_fold",
@@ -532,7 +522,7 @@
    "ok": false,
    "zAdd": false,
    "match": 0,
-   "why": "pt0 z=false gpu=1.4109,-0.29620,0.050000,0.45530 cpu=1.0467,-0.15835,0.050000,0.45530"
+   "why": "pt0 z=false gpu=1.4309,-0.30378,0.050000,0.45530 cpu=1.0612,-0.16382,0.050000,0.45530"
   },
   {
    "name": "y",
@@ -540,7 +530,7 @@
    "ok": false,
    "zAdd": false,
    "match": 0,
-   "why": "pt0 z=false gpu=-0.45323,0.40941,0.050000,0.45530 cpu=1.1555,-0.19954,0.050000,0.45530"
+   "why": "pt0 z=true gpu=0.098177,0.20069,-0.080632,0.45530 cpu=0.10348,0.19868,0.29923,0.45530"
   },
   {
    "name": "z",
@@ -548,7 +538,7 @@
    "ok": false,
    "zAdd": false,
    "match": 0,
-   "why": "pt0 z=false gpu=0.68172,-0.020193,0.050000,0.45530 cpu=1.5938,-0.36543,0.050000,0.45530"
+   "why": "pt0 z=false gpu=0.91403,-0.10813,0.050000,0.45530 cpu=2.1903,-0.59124,0.050000,0.45530"
   }
  ]
 }
