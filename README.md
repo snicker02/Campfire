@@ -4,7 +4,7 @@ A browser flame fractal editor and renderer that reads and writes JWildfire `.fl
 The renderer pipeline and the variations are ported from [JWildfire](https://github.com/thargor6/JWildfire)
 (Andreas Maschke and contributors). No dependencies, no build step: open `index.html` from any static server.
 
-**Version 0.4.0**
+**Version 0.4.1**
 
 Campfire is an independent project and is not affiliated with or endorsed by the JWildfire project.
 
@@ -149,6 +149,7 @@ node tools/build_scripts.mjs /path/to/JWildfire/resources/org/jwildfire/create/t
 
 ## Changelog
 
+- **0.4.1**: the Add variation box lists all 644 variations. It used a browser `<datalist>`, which Chrome cuts off at 512 entries, so everything after `sinusgrid` was missing. It's now Campfire's own searchable list: type to filter (names starting with the text come first), arrow keys and Enter to pick, or ▾ to browse.
 - **0.4.0**: JWildfire's random flame generators in a new Random batch area of the Flame panel (where Examples used to be; Examples moved below Mutate). 48 generators, plus JWildfire's symmetry and gradient generators and batch quality; batches render as clickable thumbnails in a background worker. Translator: overloaded methods callable from outside a class, leading-zero doubles (`00.0`), `instanceof`.
 - **0.3.0**: JWildfire's script-based random generator: 119 of JWildfire's built-in random-flame scripts, chosen at random or one at a time from the Random Style list (the scripts load only when used). 14 more variations (glynnSim1/2/2b/3, circleLinear, circleRand, circleTrans1, nBlur, synth, ringer, voron, truchet_ae, bwrands, extrude), now 644; the GPU renderer runs 510. Fixed in the translator: hex literals ending in `f` or `d` (like `0x7fffffff`) lost their last digit, which had kept several noise-based variations out.
 - **0.2.0**: GPU rendering. New Device switch (CPU / GPU) in the Render panel; it applies to the preview and the final PNG and is remembered. The GPU renderer is a WebGL2 port of the same pipeline (xaos, pre / normal / post variations, final transforms, opacity, layers, post symmetry, 3D camera, antialiasing) with 503 variations translated from JWildfire's GPU code and validated against the CPU versions. Flames the GPU can't render fall back to the CPU, and the status bar says so. Fixed: a point that became NaN after a final transform could be plotted in the corner pixel.

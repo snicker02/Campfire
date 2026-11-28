@@ -12,7 +12,7 @@ import { el, numRow, selectRow, toast, download, fmtNum } from './ui/widgets.js'
 import { initTabs } from './ui/tabs.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.4.0';
+const VERSION = '0.4.1';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -503,8 +503,6 @@ $('bAddFinal').onclick = () => {
 // ------------------------------------------------------------------ panels: Variations
 const allNames = variationNames();
 {
-  const dl = $('varNames');
-  for (const n of allNames) dl.append(el('option', { value: n }));
   $('varCount').textContent = `${variationCount()} variations available (validated against JWildfire's Java code).`;
   $('aboutVars').textContent = `This build includes ${variationCount()} of JWildfire's variations, each checked against the original Java code on the same inputs.`;
 }
@@ -547,8 +545,44 @@ function addVariation(name) {
   buildVars(); buildXforms(); changed('render', true);
 }
 $('bAddVar').onclick = () => addVariation($('varSearch').value);
-$('varSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') addVariation($('varSearch').value); });
-$('varSearch').addEventListener('change', () => { if (hasVariation($('varSearch').value.trim())) addVariation($('varSearch').value); });
+// searchable list of every variation (a <datalist> shows at most 512 entries in Chrome, and there are more)
+{
+  const inp = $('varSearch'), list = $('varPick');
+  let shown = [], active = -1;
+  const sorted = allNames.slice().sort((a, b) => a.localeCompare(b));
+  const render = () => {
+    const q = inp.value.trim().toLowerCase();
+    // names starting with the query first, then names containing it
+    shown = q ? [...sorted.filter(n => n.toLowerCase().startsWith(q)), ...sorted.filter(n => !n.toLowerCase().startsWith(q) && n.toLowerCase().includes(q))] : sorted;
+    list.textContent = '';
+    const frag = document.createDocumentFragment();
+    shown.forEach((n, i) => frag.append(el('div', { class: 'opt' + (i === active ? ' on' : ''), role: 'option', text: n, 'data-i': String(i) })));
+    if (!shown.length) frag.append(el('div', { class: 'none', text: 'no match' }));
+    list.append(frag);
+  };
+  const open = () => { active = -1; render(); list.hidden = false; inp.setAttribute('aria-expanded', 'true'); };
+  const close = () => { list.hidden = true; inp.setAttribute('aria-expanded', 'false'); };
+  const pick = (n) => { close(); addVariation(n); };
+  const move = (d) => {
+    if (list.hidden) open();
+    active = Math.max(0, Math.min(shown.length - 1, active + d));
+    for (const o of list.querySelectorAll('.opt.on')) o.classList.remove('on');
+    const o = list.children[active]; if (o) { o.classList.add('on'); o.scrollIntoView({ block: 'nearest' }); }
+  };
+  inp.addEventListener('input', () => { active = -1; if (list.hidden) open(); else render(); });
+  inp.addEventListener('focus', open);
+  inp.addEventListener('pointerdown', () => { if (list.hidden) setTimeout(open, 0); }); // already focused (e.g. right after adding one)
+  inp.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
+    else if (e.key === 'Escape') close();
+    else if (e.key === 'Enter') { e.preventDefault(); const n = active >= 0 ? shown[active] : (hasVariation(inp.value.trim()) ? inp.value : shown.length === 1 ? shown[0] : inp.value); pick(n); }
+  });
+  // pointerdown keeps the input focused while choosing
+  list.addEventListener('pointerdown', (e) => { const o = e.target.closest('.opt'); if (o) { e.preventDefault(); pick(shown[+o.dataset.i]); } });
+  $('bVarDrop').addEventListener('pointerdown', (e) => { e.preventDefault(); if (list.hidden) { inp.focus(); open(); } else close(); });
+  inp.addEventListener('blur', () => setTimeout(close, 120));
+}
 $('bRandVar').onclick = () => {
   const xf = app.curXf(); if (!xf) return;
   xf.variations.push(randomVariation(NICE, xf.variations.length ? 0.4 : 1));
