@@ -1,0 +1,6 @@
+<!doctype html><meta charset=utf-8><title>gpu validate</title>
+<script type=module>
+import { validate } from './gpu_validate.js';
+window.runValidate = async (url) => { const c = await (await fetch(url)).json(); return validate(c); };
+window.ready = true;
+</script>

@@ -1,0 +1,34 @@
+<!doctype html><meta charset=utf-8><title>gpu shader compile check</title>
+<script type=module>
+// compiles the iterate shader of every example flame, one flame that uses every GPU variation,
+// and the plot shaders for every post-symmetry mode
+import { parseFlames } from '../engine/flamexml.js';
+import { packLayer, iterateShader, plotShaders } from '../engine/gpu/glslgen.js';
+import { computeView } from '../engine/iterator.js';
+import { GPU_VARS } from '../engine/gpu/gpuvars.js';
+import { newFlame, newLayer, newXForm } from '../engine/flame.js';
+window.check = async () => {
+  const gl = document.createElement('canvas').getContext('webgl2');
+  const out = { ok: 0, fail: [] };
+  const comp = (type, src, label) => {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (gl.getShaderParameter(s, gl.COMPILE_STATUS)) out.ok++; else out.fail.push(label + ': ' + gl.getShaderInfoLog(s).slice(0, 200));
+  };
+  for (let i = 1; i <= 33; i++) {
+    const f = `TINA${String(i).padStart(4, '0')}.flame`;
+    const fl = parseFlames(await (await fetch('../examples/' + f)).text()).flames[0];
+    for (const pz of [false, true]) { fl.preserveZ = pz; comp(gl.FRAGMENT_SHADER, iterateShader(fl, packLayer(fl, fl.layers[0])), f + (pz ? ' z' : '')); }
+  }
+  const f = newFlame(); const L = newLayer(); f.layers = [L];
+  const names = Object.keys(GPU_VARS);
+  for (let k = 0; k < names.length; k += 25) L.xforms.push(newXForm({ variations: names.slice(k, k + 25).map(nm => ({ name: nm, amount: 0.1, params: {}, priority: null })) }));
+  for (const pz of [false, true]) { f.preserveZ = pz; comp(gl.FRAGMENT_SHADER, iterateShader(f, packLayer(f, L)), 'all variations' + (pz ? ' z' : '')); }
+  for (const sym of ['NONE', 'POINT', 'X_AXIS', 'Y_AXIS']) {
+    f.postSymmetryType = sym;
+    const p = plotShaders(f, computeView(f, 100, 100));
+    comp(gl.VERTEX_SHADER, p.vs, 'plot vs ' + sym); comp(gl.FRAGMENT_SHADER, p.fs, 'plot fs ' + sym);
+  }
+  return out;
+};
+window.ready = true;
+</script>

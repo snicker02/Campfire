@@ -1,0 +1,204 @@
+// gpu_validate.js — runs in a browser page (tools/gpu_validate.html).
+// For every translated GPU variation: run the GLSL on 64 test points and the validated CPU (JS)
+// version on the same float32 inputs with the same random-number sequence, then compare.
+import { CLASSES } from '../engine/variations/generated.js';
+import { XYZPoint } from '../engine/variations/varbase.js';
+import { GLSL_PRELUDE } from './cuda2glsl.mjs';
+
+const N = 64, NR = 64;
+const f32 = Math.fround;
+
+function mkRand(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return (s >>> 8) / 16777216; }; }
+
+export async function validate(cands) {
+  const cv = document.createElement('canvas');
+  const gl = cv.getContext('webgl2');
+  if (!gl || !gl.getExtension('EXT_color_buffer_float')) throw new Error('no WebGL2 float targets');
+  const R = mkRand(12345);
+  // test inputs (float32) and random sequences
+  const inp = new Float32Array(N * 4), rnd = new Float32Array(N * NR);
+  for (let i = 0; i < N; i++) { inp[i * 4] = f32(R() * 4 - 2); inp[i * 4 + 1] = f32(R() * 4 - 2); inp[i * 4 + 2] = f32(R() * 2 - 1); inp[i * 4 + 3] = f32(R()); }
+  for (let i = 0; i < rnd.length; i++) rnd[i] = f32(R());
+  const tex = (w, h, fmt, ifmt, data) => {
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texImage2D(gl.TEXTURE_2D, 0, ifmt, w, h, 0, fmt, gl.FLOAT, data); return t;
+  };
+  const tIn = tex(N, 1, gl.RGBA, gl.RGBA32F, inp), tRnd = tex(NR, N, gl.RED, gl.R32F, rnd);
+  const tO0 = tex(N, 1, gl.RGBA, gl.RGBA32F, null), tO1 = tex(N, 1, gl.RGBA, gl.RGBA32F, null);
+  const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tO0, 0);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, tO1, 0);
+  gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+  const vs = `#version 300 es\nvoid main(){ vec2 p = vec2(float((gl_VertexID & 1) * 4 - 1), float((gl_VertexID >> 1) * 4 - 1)); gl_Position = vec4(p, 0.0, 1.0); }`;
+  const compile = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { const e = gl.getShaderInfoLog(s); gl.deleteShader(s); throw new Error(e); } return s; };
+  const vso = compile(gl.VERTEX_SHADER, vs);
+  // statistical test target: SH input points x SW random draws
+  const SW = 2048, SH = 8;
+  const sT0 = tex(SW, SH, gl.RGBA, gl.RGBA32F, null), sT1 = tex(SW, SH, gl.RGBA, gl.RGBA32F, null);
+  const sfb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, sfb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sT0, 0);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, sT1, 0);
+  gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+  const R2 = mkRand(777);
+  const out0 = new Float32Array(N * 4), out1 = new Float32Array(N * 4);
+
+  const results = [];
+  for (const c of cands) {
+    const C = CLASSES[c.cls];
+    const res = { name: c.name, ok: false };
+    try {
+      const inst0 = new C();
+      const pn = inst0.getParameterNames() || [];
+      const pv = (inst0.getParameterValues() || []).map(Number);
+      const amount = 0.8;
+      const fragFor = (body, stat) => `#version 300 es
+precision highp float; precision highp int;
+uniform sampler2D uIn; uniform sampler2D uRnd; uniform float uP[64]; uniform float uX[12];
+layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
+int g_ri; int g_pi;
+uint g_s;
+float rnd() {
+${stat ? `g_s = g_s * 747796405u + 2891336453u; uint w = ((g_s >> ((g_s >> 28u) + 4u)) ^ g_s) * 277803737u; w = (w >> 22u) ^ w; g_s = w; return float(w >> 8) * (1.0 / 16777216.0);` : `float v = texelFetch(uRnd, ivec2(g_ri, g_pi), 0).r; g_ri++; return v;`}
+}
+${GLSL_PRELUDE}
+${c.fn || ''}
+void main() {
+  g_pi = int(gl_FragCoord.x); g_ri = 0; g_s = uint(g_pi + int(gl_FragCoord.y) * 4096); g_s = g_s * 747796405u + 2891336453u; g_s = (((g_s >> ((g_s >> 28u) + 4u)) ^ g_s) * 277803737u); g_s = (g_s >> 22u) ^ g_s;
+  vec4 a = texelFetch(uIn, ivec2(${stat ? 'int(gl_FragCoord.y)' : 'g_pi'}, 0), 0);
+  float S_x = a.x, S_y = a.y, S_z = a.z, S_pal = a.w;
+  ${c.prio > 0 ? 'float S_px = a.x, S_py = a.y, S_pz = a.z;' : 'float S_px = 0.1, S_py = 0.2, S_pz = 0.05;'} bool S_doHide = false;
+  float S_x0 = S_x, S_y0 = S_y, S_z0 = S_z;
+  float S_r2 = S_x * S_x + S_y * S_y; float S_r = sqrt(S_r2); float S_rinv = 1.0 / S_r;
+  float S_phi = atan(S_x, S_y); float S_theta = 0.5 * PI - S_phi; if (S_theta > PI) S_theta -= 2.0 * PI;
+  {
+${body.replace(/@XF:(p?)([a-f])@/g, (m, q, l) => `uX[${(q ? 6 : 0) + 'abcdef'.indexOf(l)}]`).replace(/@AMT@/g, 'uP[0]').replace(/@P:([A-Za-z0-9_]+)@/g, (m, p) => `uP[${1 + pn.indexOf(p)}]`)}
+  }
+  o0 = vec4(S_px, S_py, S_pz, S_pal); o1 = vec4(S_x, S_y, S_z, S_doHide ? 1.0 : 0.0);
+}`;
+      const runGPU = (body, stat) => {
+        const fso = compile(gl.FRAGMENT_SHADER, fragFor(body, stat));
+        const pr = gl.createProgram(); gl.attachShader(pr, vso); gl.attachShader(pr, fso); gl.linkProgram(pr);
+        if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error('link: ' + gl.getProgramInfoLog(pr));
+        gl.useProgram(pr);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tIn); gl.uniform1i(gl.getUniformLocation(pr, 'uIn'), 0);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tRnd); gl.uniform1i(gl.getUniformLocation(pr, 'uRnd'), 1);
+        const P = new Float32Array(64); P[0] = amount; pv.forEach((v, i) => { P[1 + i] = v; });
+        gl.uniform1fv(gl.getUniformLocation(pr, 'uP'), P);
+        gl.uniform1fv(gl.getUniformLocation(pr, 'uX'), new Float32Array([XC[0], XC[2], XC[4], XC[1], XC[3], XC[5], XP[0], XP[2], XP[4], XP[1], XP[3], XP[5]]));
+        const W = stat ? SW : N, H = stat ? SH : 1;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, stat ? sfb : fb); gl.viewport(0, 0, W, H);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        const o0 = new Float32Array(W * H * 4), o1 = new Float32Array(W * H * 4);
+        gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(0, 0, W, H, gl.RGBA, gl.FLOAT, o0);
+        gl.readBuffer(gl.COLOR_ATTACHMENT1); gl.readPixels(0, 0, W, H, gl.RGBA, gl.FLOAT, o1);
+        gl.deleteProgram(pr); gl.deleteShader(fso);
+        return [o0, o1];
+      };
+      const XC = [0.9, 0.2, -0.3, 1.1, 0.4, -0.25], XP = [1.05, -0.1, 0.15, 0.95, -0.2, 0.3];
+      const xf = { getXYCoeff00: () => XC[0], getXYCoeff01: () => XC[1], getXYCoeff10: () => XC[2], getXYCoeff11: () => XC[3], getXYCoeff20: () => XC[4], getXYCoeff21: () => XC[5], getXYPostCoeff00: () => XP[0], getXYPostCoeff01: () => XP[1], getXYPostCoeff10: () => XP[2], getXYPostCoeff11: () => XP[3], getXYPostCoeff20: () => XP[4], getXYPostCoeff21: () => XP[5], getColor: () => 0.4, getColorSymmetry: () => 0.2, getWeight: () => 0.5, getOpacity: () => 1, getOwner: () => null };
+      const score = (preserveZ, body) => {
+        const [g0, g1] = runGPU(body);
+        const f = new C();
+        pn.forEach((n, i) => f.setParameter(n, pv[i]));
+        let seq = null, k = 0;
+        const ctx = { random: (n) => { const v = seq[k++]; return n === undefined ? v : Math.trunc(v * n); }, isPreserveZCoordinate: () => preserveZ, isPreview: () => false, getFrame: () => 1, getThreadId: () => 0 };
+        seq = rnd.subarray(0, NR); k = 0;
+        f.init(ctx, null, xf, amount);
+        let matched = 0, total = 0, firstBad = null;
+        for (let i = 0; i < N; i++) {
+          const A = new XYZPoint(), V = new XYZPoint();
+          A.x = inp[i * 4]; A.y = inp[i * 4 + 1]; A.z = inp[i * 4 + 2]; A.color = inp[i * 4 + 3];
+          if (c.prio > 0) { V.x = A.x; V.y = A.y; V.z = A.z; } else { V.x = 0.1; V.y = 0.2; V.z = 0.05; } V.color = A.color;
+          seq = rnd.subarray(i * NR, i * NR + NR); k = 0;
+          f.transform(ctx, xf, A, V, amount);
+          const gpu = c.prio < 0 ? [g1[i * 4], g1[i * 4 + 1], g1[i * 4 + 2]] : [g0[i * 4], g0[i * 4 + 1], g0[i * 4 + 2], g0[i * 4 + 3]];
+          const cpu = c.prio < 0 ? [A.x, A.y, A.z] : [V.x, V.y, V.z, V.color];
+          total++;
+          if ((g1[i * 4 + 3] > 0.5) !== !!V.doHide) { if (!firstBad) firstBad = `hide pt${i}`; continue; }
+          if (V.doHide) { matched++; continue; }
+          let good = true;
+          for (let q = 0; q < gpu.length; q++) {
+            const a = gpu[q], b = cpu[q];
+            const fa = a === a && isFinite(a), fb = b === b && isFinite(b) && Math.abs(b) < 1e30;
+            if (!fb) continue;                  // CPU produced junk: the point gets dropped either way
+            if (!fa) { good = false; continue; }
+            if (Math.abs(a - b) > 2e-3 * Math.max(1, Math.abs(b))) good = false;
+          }
+          if (good) matched++; else if (!firstBad) firstBad = `pt${i} z=${preserveZ} gpu=${gpu.map(v => v.toPrecision(5))} cpu=${cpu.map(v => v.toPrecision(5))}`;
+        }
+        return { r: matched / total, firstBad };
+      };
+      const s0 = score(false, c.code);
+      let s1 = score(true, c.codeZ);
+      res.zAdd = false;
+      if (s1.r < 0.9 && c.prio === 0) {
+        const s2 = score(true, c.codeZ + '\nS_pz += @AMT@ * S_z;');
+        if (s2.r > s1.r) { s1 = s2; res.zAdd = true; }
+      }
+      // random-driven variations may draw their random numbers in a different order on the GPU:
+      // compare output distributions instead of individual points
+      const stat = (preserveZ, body) => {
+        const [g0, g1] = runGPU(body, true);
+        const f = new C();
+        pn.forEach((n, i) => f.setParameter(n, pv[i]));
+        const ctx = { random: (n) => { const v = R2(); return n === undefined ? v : Math.trunc(v * n); }, isPreserveZCoordinate: () => preserveZ, isPreview: () => false, getFrame: () => 1, getThreadId: () => 0 };
+        f.init(ctx, null, xf, amount);
+        const nc = c.prio < 0 ? 3 : 4;
+        let pass = 0, tests = 0, why = null;
+        for (let j = 0; j < SH; j++) {
+          const cpu = Array.from({ length: nc }, () => []), gpu = Array.from({ length: nc }, () => []);
+          let ch = 0, gh = 0;
+          for (let k = 0; k < SW; k++) {
+            const A = new XYZPoint(), V = new XYZPoint();
+            A.x = inp[j * 4]; A.y = inp[j * 4 + 1]; A.z = inp[j * 4 + 2]; A.color = inp[j * 4 + 3];
+            if (c.prio > 0) { V.x = A.x; V.y = A.y; V.z = A.z; } else { V.x = 0.1; V.y = 0.2; V.z = 0.05; } V.color = A.color;
+            f.transform(ctx, xf, A, V, amount);
+            const cv = c.prio < 0 ? [A.x, A.y, A.z] : [V.x, V.y, V.z, V.color];
+            const o = (j * SW + k) * 4;
+            const gv = c.prio < 0 ? [g1[o], g1[o + 1], g1[o + 2]] : [g0[o], g0[o + 1], g0[o + 2], g0[o + 3]];
+            if (V.doHide) ch++; else cv.forEach((v, q) => { if (v === v && Math.abs(v) < 1e30) cpu[q].push(v); });
+            if (g1[o + 3] > 0.5) gh++; else gv.forEach((v, q) => { if (v === v && Math.abs(v) < 1e30) gpu[q].push(v); });
+          }
+          tests++;
+          if (Math.abs(ch - gh) > 0.05 * SW) { if (!why) why = `stat hide ${ch} vs ${gh}`; continue; }
+          pass++;
+          for (let q = 0; q < nc; q++) {
+            tests++;
+            const a = cpu[q].sort((x, y) => x - y), b = gpu[q].sort((x, y) => x - y);
+            if (Math.abs(a.length - b.length) > 0.05 * SW) { if (!why) why = `stat finite p${j}c${q}`; continue; }
+            if (a.length < 100) { pass++; continue; }
+            // two-sample Kolmogorov-Smirnov on values snapped to the float tolerance
+            const snap = (v) => { const t = 2e-3 * Math.max(1, Math.abs(v)); return Math.round(v / t) * t; };
+            const A2 = a.map(snap), B2 = b.map(snap);
+            let ia = 0, ib = 0, D = 0;
+            while (ia < A2.length && ib < B2.length) {
+              const v = Math.min(A2[ia], B2[ib]);
+              while (ia < A2.length && A2[ia] <= v) ia++;
+              while (ib < B2.length && B2[ib] <= v) ib++;
+              D = Math.max(D, Math.abs(ia / A2.length - ib / B2.length));
+            }
+            const ok = D < 0.075;
+            const qa = (arr, p) => arr[Math.min(arr.length - 1, Math.floor(p * arr.length))], spread = qa(a, 0.9) - qa(a, 0.1);
+            if (ok) pass++; else if (!why) why = `stat p${j}c${q} q50 cpu=${qa(a, .5).toPrecision(4)} gpu=${qa(b, .5).toPrecision(4)} spread=${spread.toPrecision(3)}`;
+          }
+        }
+        return { r: pass / tests, firstBad: why };
+      };
+      if (c.uses && c.uses.random) {
+        if (s0.r < 0.9) { const t = stat(false, c.code); if (t.r > s0.r) { s0.r = t.r; s0.firstBad = t.firstBad; res.stat = true; } }
+        if (s1.r < 0.9) {
+          const t = stat(true, c.codeZ + (res.zAdd ? '\nS_pz += @AMT@ * S_z;' : ''));
+          if (t.r > s1.r) { s1.r = t.r; s1.firstBad = t.firstBad; res.stat = true; }
+          if (s1.r < 0.9 && c.prio === 0 && !res.zAdd) { const t2 = stat(true, c.codeZ + '\nS_pz += @AMT@ * S_z;'); if (t2.r > s1.r) { s1.r = t2.r; s1.firstBad = t2.firstBad; res.zAdd = true; res.stat = true; } }
+        }
+      }
+      const matched = Math.min(s0.r, s1.r), total = 1, firstBad = s0.r <= s1.r ? s0.firstBad : s1.firstBad;
+      res.match = matched / total;
+      res.ok = res.match >= 0.9;
+      if (!res.ok) res.why = firstBad;
+    } catch (e) { res.why = String(e.message || e).slice(0, 300); }
+    results.push(res);
+  }
+  return results;
+}

@@ -378,9 +378,9 @@ export class FlameIterator {
     }
     // raster coords: (px*cosa + py*sina + rcX) * bws, folded into one affine map
     const fx = px * v.ax + py * v.bx + v.cx;
-    if (fx < 0 || fx > v.rasterW) return;
+    if (!(fx >= 0 && fx <= v.rasterW)) return; // also drops NaN
     const fy = py * v.ay - px * v.by + v.cy;
-    if (fy < 0 || fy > v.rasterH) return;
+    if (!(fy >= 0 && fy <= v.rasterH)) return;
     let sx, sy;
     if (this.aa && this.rnd() > 1.0 - this.aaAmount) {
       const prx = fx / v.bws, pry = fy / v.bhs;
