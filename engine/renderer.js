@@ -8,7 +8,7 @@ const WORKER_URL = new URL('./render-worker.js', import.meta.url);
 export class Renderer {
   constructor({ workers, onImage, onProgress, onWarnings, toneLive = true, postEvery = 80, float32 = false }) {
     const hc = navigator.hardwareConcurrency || 4;
-    this.nWorkers = Math.max(1, Math.min(workers || hc - 1, 12));
+    this.nWorkers = Math.max(1, Math.min(workers || hc, 16));
     this.toneLive = toneLive;
     this.postEvery = postEvery;
     this.float32 = float32;
@@ -60,6 +60,13 @@ export class Renderer {
     this.warnings = new Set();
     const plain = JSON.parse(JSON.stringify(flame));
     this.workers.forEach((w, i) => w.postMessage({ type: 'start', gen: this.gen, flame: plain, width, height, seed: this.seedBase + this.gen * 101 + i * 7919, postEvery: this.postEvery + i * 15 }));
+  }
+
+  // change the pool size; the next start() uses it
+  setWorkers(n) {
+    n = Math.max(1, Math.min(n, 16));
+    while (this.workers.length > n) this.workers.pop().terminate();
+    this.nWorkers = n;
   }
 
   stop() {

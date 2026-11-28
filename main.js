@@ -9,7 +9,7 @@ import { el, numRow, selectRow, toast, download, fmtNum } from './ui/widgets.js'
 import { initTabs } from './ui/tabs.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.1.2';
+const VERSION = '0.1.3';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -37,7 +37,13 @@ app.curXf = () => {
 const cRender = $('cRender');
 const g2d = cRender.getContext('2d');
 let imgData = null;
+function threadCount() {
+  const hc = navigator.hardwareConcurrency || 4;
+  return app.threads > 0 ? Math.min(app.threads, hc) : hc;
+}
+try { app.threads = +localStorage.getItem('campfire.threads') || 0; } catch (e) { app.threads = 0; }
 const preview = new Renderer({
+  workers: threadCount(),
   onImage: (rgba, w, h) => {
     if (cRender.width !== w || cRender.height !== h) { cRender.width = w; cRender.height = h; imgData = null; }
     if (!imgData || imgData.width !== w || imgData.height !== h) imgData = new ImageData(w, h);
@@ -53,9 +59,10 @@ const preview = new Renderer({
 
 let stageW = 1, stageH = 1;
 let restartPending = null;
+// preview size in CSS pixels (like JWildfire's preview); the 'device pixels' option renders at full HiDPI resolution
 function renderSize(draft) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  let s = app.previewRes * dpr * (draft ? 0.5 : 1);
+  let s = (app.previewRes > 0 ? app.previewRes : dpr) * (draft ? 0.5 : 1);
   let w = Math.max(16, Math.round(stageW * s)), h = Math.max(16, Math.round(stageH * s));
   const maxSide = 2048, maxArea = 2.4e6;
   const k = Math.min(1, maxSide / Math.max(w, h), Math.sqrt(maxArea / (w * h)));
@@ -625,6 +632,18 @@ function hsl2rgb(h, s, l) {
 
 // ------------------------------------------------------------------ panels: Render
 $('selPrevQ').addEventListener('change', () => { app.previewQ = +$('selPrevQ').value; try { localStorage.setItem('campfire.prevQ', app.previewQ); } catch (e) { } restart(); });
+{
+  const sel = $('selThreads'), hc = navigator.hardwareConcurrency || 4;
+  sel.append(el('option', { value: '0', text: `Auto (${hc})` }));
+  for (let i = 1; i <= hc; i++) sel.append(el('option', { value: String(i), text: String(i) }));
+  sel.value = String(app.threads || 0);
+  sel.addEventListener('change', () => {
+    app.threads = +sel.value;
+    try { localStorage.setItem('campfire.threads', app.threads); } catch (e) { }
+    preview.setWorkers(threadCount());
+    restart();
+  });
+}
 $('selPrevRes').addEventListener('change', () => { app.previewRes = +$('selPrevRes').value; try { localStorage.setItem('campfire.prevRes', app.previewRes); } catch (e) { } restart(); });
 function syncRenderSize() {
   $('rW').value = app.flame.width; $('rH').value = app.flame.height;
@@ -656,7 +675,7 @@ $('bRender').onclick = () => {
   const hc = navigator.hardwareConcurrency || 4;
   const mem = (navigator.deviceMemory || 8) * 1024 * 1024 * 1024;
   const budget = Math.min(1.5e9, mem * 0.3);
-  let workers = Math.max(1, Math.min(hc - 1, Math.floor(budget / (rasterBytes * 2.2)) - 1));
+  let workers = Math.max(1, Math.min(threadCount(), Math.floor(budget / (rasterBytes * 2.2)) - 1));
   if (rasterBytes * 4 > budget) { if (!confirm(`This render needs about ${(rasterBytes * 4 / 1e9).toFixed(1)} GB of memory and may fail. Continue?`)) return; workers = 1; }
   preview.stop();
   if (finalR) finalR.destroy();

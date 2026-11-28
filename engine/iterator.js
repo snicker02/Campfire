@@ -88,7 +88,10 @@ const affineT = new XYZPoint(), varT = new XYZPoint(), tmpP = new XYZPoint();
 function transformPoint(xf, ctx, src, dst, pal) {
   const aT = affineT, vT = varT;
   // TransformationInitStep
-  aT.clear();
+  // lean version of aT.clear(): every field a step reads is (re)set below
+  aT.validSumsq = aT.validSqrt = aT.validAtan = aT.validAtanYX = aT.validSinA = aT.validCosA = false;
+  aT.modGamma = aT.modContrast = aT.modSaturation = aT.modHue = 0.0;
+  aT.weightMapValue = 0.0;
   aT.doHide = src.doHide;
   aT.receiveOnlyShadows = false;
   if (xf.colorType !== 'CYCLIC') aT.color = src.color * xf.c1 + xf.c2;
@@ -276,6 +279,10 @@ export class FlameIterator {
     }
     this.symPt = new XYZPoint(); this.symPt2 = new XYZPoint();
     this.aaAmount = flame.antialiasAmount; this.aaRadius = flame.antialiasRadius;
+    this.aa = this.aaAmount > EPS && this.aaRadius > EPS;
+    const vw = this.view;
+    vw.ax = vw.cosa * vw.bws; vw.bx = vw.sina * vw.bws; vw.cx = vw.rcX * vw.bws;
+    vw.ay = vw.cosa * vw.bhs; vw.by = vw.sina * vw.bhs; vw.cy = vw.rcY * vw.bhs;
     this.samples = 0;
   }
 
@@ -316,8 +323,8 @@ export class FlameIterator {
         if (fin.length) {
           transformPoint(fin[0], ctx, p, q, pal);
           for (let f = 1; f < fin.length; f++) transformPoint(fin[f], ctx, q, q, pal);
-        } else q.assign(p);
-        this.projectSym(q, acc, lw);
+          this.projectSym(q, acc, lw);
+        } else this.projectSym(p, acc, lw); // project() never modifies its point
       }
     }
     this.samples += n * this.layers.length;
@@ -369,12 +376,14 @@ export class FlameIterator {
       if (zr < EPS) return;
       px = cx / zr; py = cy / zr;
     }
-    const prx = px * v.cosa + py * v.sina + v.rcX;
-    if (prx < 0 || prx > v.camW) return;
-    const pry = py * v.cosa - px * v.sina + v.rcY;
-    if (pry < 0 || pry > v.camH) return;
+    // raster coords: (px*cosa + py*sina + rcX) * bws, folded into one affine map
+    const fx = px * v.ax + py * v.bx + v.cx;
+    if (fx < 0 || fx > v.rasterW) return;
+    const fy = py * v.ay - px * v.by + v.cy;
+    if (fy < 0 || fy > v.rasterH) return;
     let sx, sy;
-    if (this.aaAmount > EPS && this.aaRadius > EPS && this.rnd() > 1.0 - this.aaAmount) {
+    if (this.aa && this.rnd() > 1.0 - this.aaAmount) {
+      const prx = fx / v.bws, pry = fy / v.bhs;
       const dr = Math.exp(this.aaRadius * Math.sqrt(-Math.log(this.rnd()))) - 1.0;
       const da = this.rnd() * 2.0 * Math.PI;
       sx = Math.trunc(v.bws * prx + dr * Math.cos(da) + 0.5);
@@ -382,9 +391,9 @@ export class FlameIterator {
       sy = Math.trunc(v.bhs * pry + dr * Math.sin(da) + 0.5);
       if (sy < 0 || sy >= v.rasterH) return;
     } else {
-      sx = Math.trunc(v.bws * prx + 0.5);
+      sx = (fx + 0.5) | 0;
       if (sx >= v.rasterW) return;
-      sy = Math.trunc(v.bhs * pry + 0.5);
+      sy = (fy + 0.5) | 0;
       if (sy >= v.rasterH) return;
     }
     const k = (sy * v.rasterW + sx) << 2;

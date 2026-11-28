@@ -4,7 +4,7 @@ A browser flame fractal editor and renderer that reads and writes JWildfire `.fl
 The renderer pipeline and the variations are ported from [JWildfire](https://github.com/thargor6/JWildfire)
 (Andreas Maschke and contributors). No dependencies, no build step: open `index.html` from any static server.
 
-**Version 0.1.2**
+**Version 0.1.3**
 
 Campfire is an independent project and is not affiliated with or endorsed by the JWildfire project.
 
@@ -86,6 +86,7 @@ JWF=/path/to/JWildfire/src/org/jwildfire/create/tina/variation tools/build_varia
 
 ## Changelog
 
+- **0.1.3**: faster. Preview now renders at screen (CSS) pixels like JWildfire's preview instead of device pixels (about 4× less work on HiDPI screens; "Device pixels" is still an option). Uses all CPU cores by default, with a Threads setting. The iteration loop is about 25% faster (leaner point setup, no per-sample copy when there's no final transform, folded projection). Tone mapping reuses its buffers.
 - **0.1.2**: renamed to Campfire. Saved settings and the last flame move to `campfire.*` storage keys; anything saved under the earlier names is carried over on first load.
 - **0.1.1**: renamed from Ekpyrosis to Spark; added a not-affiliated note.
 - **0.1.0**: first release: worker renderer, JWildfire-compatible files, 630 validated variations, triangle editor, random generator, PNG render, phone layout.
