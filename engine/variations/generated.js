@@ -21,6 +21,44 @@ AbsFoldFunc.PARAM_FOLD = "fold";
 AbsFoldFunc.paramNames = [AbsFoldFunc.PARAM_FOLD];
 CLASSES.AbsFoldFunc = AbsFoldFunc;
 
+// ---- AbstractAffine3DFunc.java
+// based on "affine3D" of Flamelet
+class AbstractAffine3DFunc extends VariationFunc {
+  constructor() { super(); this.translateX = 0; this.translateY = 0; this.translateZ = 0; this.scaleX = 1.0; this.scaleY = 1.0; this.scaleZ = 1.0; this.rotateX = 0; this.rotateY = 0; this.rotateZ = 0; this.shearXY = 0; this.shearXZ = 0; this.shearYX = 0; this.shearYZ = 0; this.shearZX = 0; this.shearZY = 0; this._sinX = 0; this._cosX = 0; this._sinY = 0; this._cosY = 0; this._sinZ = 0; this._cosZ = 0; this._hasShear = false; }
+  affineTransform(pContext, pXForm, pAffineTP, pVarTP, inX, inY, inZ, pAmount) { let affineX = 0, affineY = 0, affineZ = 0; if (this._hasShear) { affineX = pAmount * (this._cosZ * (this._cosY * (this.shearXY * this.scaleY * inY + this.shearXZ * this.scaleZ * inZ + this.scaleX * inX) + this._sinY * (this._sinX * (this.shearYX * this.scaleX * inX + this.shearYZ * this.scaleZ * inZ + this.scaleY * inY) + this._cosX * (this.shearZX * this.scaleX * inX + this.shearZY * this.scaleY * inY + this.scaleZ * inZ))) - this._sinZ * (this._cosX * (this.shearYX * this.scaleX * inX + this.shearYZ * this.scaleZ * inZ + this.scaleY * inY) - this._sinX * (this.shearZX * this.scaleX * inX + this.shearZY * this.scaleY * inY + this.scaleZ * inZ)) + this.translateX); affineY = pAmount * (this._sinZ * (this._cosY * (this.shearXY * this.scaleY * inY + this.shearXZ * this.scaleZ * inZ + this.scaleX * inX) + this._sinY * (this._sinX * (this.shearYX * this.scaleX * inX + this.shearYZ * this.scaleZ * inZ + this.scaleY * inY) + this._cosX * (this.shearZX * this.scaleX * inX + this.shearZY * this.scaleY * inY + this.scaleZ * inZ))) + this._cosZ * (this._cosX * (this.shearYX * this.scaleX * inX + this.shearYZ * this.scaleZ * inZ + this.scaleY * inY) - this._sinX * (this.shearZX * this.scaleX * inX + this.shearZY * this.scaleY * inY + this.scaleZ * inZ)) + this.translateY); affineZ = pAmount * ( -this._sinY * (this.shearXY * this.scaleY * inY + this.shearXZ * this.scaleZ * inZ + this.scaleX * inX) + this._cosY * (this._sinX * (this.shearYX * this.scaleX * inX + this.shearYZ * this.scaleZ * inZ + this.scaleY * inY) + this._cosX * (this.shearZX * this.scaleX * inX + this.shearZY * this.scaleY * inY + this.scaleZ * inZ)) + this.translateZ); } else  { affineX = pAmount * (this._cosZ * (this._cosY * this.scaleX * inX + this._sinY * (this._cosX * this.scaleZ * inZ + this._sinX * this.scaleY * inY)) - this._sinZ * (this._cosX * this.scaleY * inY - this._sinX * this.scaleZ * inZ) + this.translateX); affineY = pAmount * (this._sinZ * (this._cosY * this.scaleX * inX + this._sinY * (this._cosX * this.scaleZ * inZ + this._sinX * this.scaleY * inY)) + this._cosZ * (this._cosX * this.scaleY * inY - this._sinX * this.scaleZ * inZ) + this.translateY); affineZ = pAmount * ( -this._sinY * this.scaleX * inX + this._cosY * (this._cosX * this.scaleZ * inZ + this._sinX * this.scaleY * inY) + this.translateZ); } this.applyTransform(pAffineTP, pVarTP, affineX, affineY, affineZ); }
+  getParameterNames() { return AbstractAffine3DFunc.paramNames; }
+  getParameterValues() { return [this.translateX, this.translateY, this.translateZ, this.scaleX, this.scaleY, this.scaleZ, this.rotateX, this.rotateY, this.rotateZ, this.shearXY, this.shearXZ, this.shearYX, this.shearYZ, this.shearZX, this.shearZY]; }
+  setParameter(pName, pValue) { if (__strEq(AbstractAffine3DFunc.PARAM_TRANSLATE_X, pName, true)) this.translateX = pValue; else  if (__strEq(AbstractAffine3DFunc.PARAM_TRANSLATE_Y, pName, true)) this.translateY = pValue; else  if (__strEq(AbstractAffine3DFunc.PARAM_TRANSLATE_Z, pName, true)) this.translateZ = pValue; else  if (__strEq(AbstractAffine3DFunc.PARAM_SCALE_X, pName, true)) this.scaleX = pValue; else  if (__strEq(AbstractAffine3DFunc.PARAM_SCALE_Y, pName, true)) this.scaleY = pValue; else  if (__strEq(AbstractAffine3DFunc.PARAM_SCALE_Z, pName, true)) this.scaleZ = pValue; else  if (__strEq(AbstractAffine3DFunc.PARAM_ROTATE_X, pName, true)) this.rotateX = pValue; else  if (__strEq(AbstractAffine3DFunc.PARAM_ROTATE_Y, pName, true)) this.rotateY = pValue; else  if (__strEq(AbstractAffine3DFunc.PARAM_ROTATE_Z, pName, true)) this.rotateZ = pValue; else  if (__strEq(AbstractAffine3DFunc.PARAM_SHEAR_XY, pName, true)) this.shearXY = pValue; else  if (__strEq(AbstractAffine3DFunc.PARAM_SHEAR_XZ, pName, true)) this.shearXZ = pValue; else  if (__strEq(AbstractAffine3DFunc.PARAM_SHEAR_YX, pName, true)) this.shearYX = pValue; else  if (__strEq(AbstractAffine3DFunc.PARAM_SHEAR_YZ, pName, true)) this.shearYZ = pValue; else  if (__strEq(AbstractAffine3DFunc.PARAM_SHEAR_ZX, pName, true)) this.shearZX = pValue; else  if (__strEq(AbstractAffine3DFunc.PARAM_SHEAR_ZY, pName, true)) this.shearZY = pValue; else  throw new Error("AbstractAffine3DFunc"); }
+  init(pContext, pLayer, pXForm, pAmount) { super.init(pContext, pLayer, pXForm, pAmount); let xa = this.rotateX * M_PI / 180.0; this._sinX = sin(xa); this._cosX = cos(xa); let ya = this.rotateY * M_PI / 180.0; this._sinY = sin(ya); this._cosY = cos(ya); let za = this.rotateZ * M_PI / 180.0; this._sinZ = sin(za); this._cosZ = cos(za); this._hasShear = fabs(this.shearXY) > EPSILON || fabs(this.shearXZ) > EPSILON || fabs(this.shearYX) > EPSILON || fabs(this.shearYZ) > EPSILON || fabs(this.shearZX) > EPSILON || fabs(this.shearZY) > EPSILON; }
+  static get __paramKinds() { return "ddddddddddddddd"; }
+}
+AbstractAffine3DFunc.PARAM_TRANSLATE_X = "translateX";
+AbstractAffine3DFunc.PARAM_TRANSLATE_Y = "translateY";
+AbstractAffine3DFunc.PARAM_TRANSLATE_Z = "translateZ";
+AbstractAffine3DFunc.PARAM_SCALE_X = "scaleX";
+AbstractAffine3DFunc.PARAM_SCALE_Y = "scaleY";
+AbstractAffine3DFunc.PARAM_SCALE_Z = "scaleZ";
+AbstractAffine3DFunc.PARAM_ROTATE_X = "rotateX";
+AbstractAffine3DFunc.PARAM_ROTATE_Y = "rotateY";
+AbstractAffine3DFunc.PARAM_ROTATE_Z = "rotateZ";
+AbstractAffine3DFunc.PARAM_SHEAR_XY = "shearXY";
+AbstractAffine3DFunc.PARAM_SHEAR_XZ = "shearXZ";
+AbstractAffine3DFunc.PARAM_SHEAR_YX = "shearYX";
+AbstractAffine3DFunc.PARAM_SHEAR_YZ = "shearYZ";
+AbstractAffine3DFunc.PARAM_SHEAR_ZX = "shearZX";
+AbstractAffine3DFunc.PARAM_SHEAR_ZY = "shearZY";
+AbstractAffine3DFunc.paramNames = [AbstractAffine3DFunc.PARAM_TRANSLATE_X, AbstractAffine3DFunc.PARAM_TRANSLATE_Y, AbstractAffine3DFunc.PARAM_TRANSLATE_Z, AbstractAffine3DFunc.PARAM_SCALE_X, AbstractAffine3DFunc.PARAM_SCALE_Y, AbstractAffine3DFunc.PARAM_SCALE_Z, AbstractAffine3DFunc.PARAM_ROTATE_X, AbstractAffine3DFunc.PARAM_ROTATE_Y, AbstractAffine3DFunc.PARAM_ROTATE_Z, AbstractAffine3DFunc.PARAM_SHEAR_XY, AbstractAffine3DFunc.PARAM_SHEAR_XZ, AbstractAffine3DFunc.PARAM_SHEAR_YX, AbstractAffine3DFunc.PARAM_SHEAR_YZ, AbstractAffine3DFunc.PARAM_SHEAR_ZX, AbstractAffine3DFunc.PARAM_SHEAR_ZY];
+CLASSES.AbstractAffine3DFunc = AbstractAffine3DFunc; AbstractAffine3DFunc.__abstract = true;
+
+// ---- Affine3DFunc.java
+class Affine3DFunc extends AbstractAffine3DFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { this.affineTransform(pContext, pXForm, pAffineTP, pVarTP, pAffineTP.x, pAffineTP.y, pAffineTP.z, pAmount); }
+  applyTransform(pAffineTP, pVarTP, affineX, affineY, affineZ) { pVarTP.x += affineX; pVarTP.y += affineY; pVarTP.z += affineZ; }
+  getName() { return "affine3D"; }
+}
+CLASSES.Affine3DFunc = Affine3DFunc;
+
 // ---- AfterShockFunc.java
 class AfterShockFunc extends VariationFunc {
   constructor() { super(); this.freq = 5.0; this.amp = 0.3; this.decay = 1.0; }
@@ -7372,6 +7410,16 @@ class PopcornFunc extends SimpleVariationFunc {
 PopcornFunc.serialVersionUID = 1;
 CLASSES.PopcornFunc = PopcornFunc;
 
+// ---- PostAffine3DFunc.java
+class PostAffine3DFunc extends AbstractAffine3DFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { this.affineTransform(pContext, pXForm, pAffineTP, pVarTP, pVarTP.x, pVarTP.y, pVarTP.z, pAmount); }
+  applyTransform(pAffineTP, pVarTP, affineX, affineY, affineZ) { pVarTP.x = affineX; pVarTP.y = affineY; pVarTP.z = affineZ; }
+  getName() { return "post_affine3D"; }
+  getPriority() { return 1; }
+}
+CLASSES.PostAffine3DFunc = PostAffine3DFunc;
+
 // ---- PostAxisSymmetryWFFunc.java
 class PostAxisSymmetryWFFunc extends VariationFunc {
   constructor() { super(); this.axis = PostAxisSymmetryWFFunc.AXIS_X; this.centre_x = 0.25; this.centre_y = 0.5; this.centre_z = 0.5; this.rotation = 30.0; this.x1colorshift = 0.0; this.y1colorshift = 0.0; this.z1colorshift = 0.0; this.x2colorshift = 0.0; this.y2colorshift = 0.0; this.z2colorshift = 0.0; this._sina = 0; this._cosa = 0; this._halve_dist = 0; this._doRotate = false; }
@@ -8013,6 +8061,16 @@ class PowerFunc extends SimpleVariationFunc {
 }
 PowerFunc.serialVersionUID = 1;
 CLASSES.PowerFunc = PowerFunc;
+
+// ---- PreAffine3DFunc.java
+class PreAffine3DFunc extends AbstractAffine3DFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { this.affineTransform(pContext, pXForm, pAffineTP, pVarTP, pAffineTP.x, pAffineTP.y, pAffineTP.z, pAmount); }
+  applyTransform(pAffineTP, pVarTP, affineX, affineY, affineZ) { pAffineTP.x = affineX; pAffineTP.y = affineY; pAffineTP.z = affineZ; }
+  getName() { return "pre_affine3D"; }
+  getPriority() { return  -1; }
+}
+CLASSES.PreAffine3DFunc = PreAffine3DFunc;
 
 // ---- PreBWraps2Func.java
 // pre_bwrap2s by Xyrus02, http://xyrus02.deviantart.com/art/Bwraps2-Plugin-for-Apophysis-207955904

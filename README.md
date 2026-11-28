@@ -4,18 +4,18 @@ A browser flame fractal editor and renderer that reads and writes JWildfire `.fl
 The renderer pipeline and the variations are ported from [JWildfire](https://github.com/thargor6/JWildfire)
 (Andreas Maschke and contributors). No dependencies, no build step: open `index.html` from any static server.
 
-**Version 0.4.1**
+**Version 0.5.0**
 
 Campfire is an independent project and is not affiliated with or endorsed by the JWildfire project.
 
 ## What it does
 
 - **Render**: progressive chaos-game renderer running in Web Workers. Uses JWildfire's transform pipeline (pre / normal / post variations, post affine, final transforms, xaos tables, colour symmetry, opacity), view projection (2D rotate, 3D pitch / yaw / bank / perspective), post symmetry, log-density tone mapping, gamma threshold, vibrancy, white level, saturation and spatial filter kernels.
-- **CPU or GPU**: a Device switch in the Render panel picks the CPU renderer (Web Workers) or the GPU renderer (WebGL2) for both the preview and the final PNG. The GPU renderer runs 510 of the variations (see *GPU* below); a flame that uses any of the others is rendered on the CPU and the status bar shows **CPU (fallback)** with the reason.
-- **644 variations** from JWildfire. Each one is a mechanical translation of its Java source, and only variations whose output matched the compiled Java code on the same inputs are included (see *Variations* below).
+- **CPU or GPU**: a Device switch in the Render panel picks the CPU renderer (Web Workers) or the GPU renderer (WebGL2) for both the preview and the final PNG. The GPU renderer runs 511 of the variations (see *GPU* below); a flame that uses any of the others is rendered on the CPU and the status bar shows **CPU (fallback)** with the reason.
+- **647 variations** from JWildfire (see [VARIATIONS.md](VARIATIONS.md) for all 1014 of JWildfire's, with CPU / GPU support and why the missing ones are missing). Each one is a mechanical translation of its Java source, and only variations whose output matched the compiled Java code on the same inputs are included (see *Variations* below).
 - **Files**: opens JWildfire (`<flame>` and multi-layer `<jwf-flame>`), Apophysis and flam3 files, including several flames in one file. Saves `.flame` files JWildfire can open. Variations this build does not support yet are kept in the file when you save, but are not rendered.
 - **Edit**: transforms list, weight / colour / symmetry / opacity, numeric affine and post affine, a draggable triangle editor (corners, move / rotate / scale), variations with parameters and pre / normal / post placement, xaos matrix, camera, colouring, filter and post symmetry, palette presets, random palettes, shift / hue / saturation / lightness, `.map` / `.ugr` gradient import.
-- **Random batch**: JWildfire's own random flame generators (48 of them, from Black&White and Brokat to Galaxies, Julians, Tile Ball and Xenomorph) with its Symmetry and Gradient generator choices and batch quality, in the Flame panel. A batch renders as thumbnails; click one to load it (see *Random batch* below).
+- **Random batch**: JWildfire's own random flame generators (50 of them, from Black&White and Brokat to Galaxies, Julians, Tile Ball and Xenomorph) with its Symmetry and Gradient generator choices and batch quality, in the Flame panel. A batch renders as thumbnails; click one to load it (see *Random batch* below).
 - **Explore**: random flame generator (Classic, Symmetric, Spiral, Blur-lit, Exotic), plus JWildfire's script-based random generator with 119 of its built-in scripts (see *JWildfire scripts* below), Nudge / Mutate, the 33 JWildfire example flames, undo / redo, and the last flame is restored on reload.
 - **Output**: PNG render at any size and quality with progress and ETA (transparent background supported).
 
@@ -80,8 +80,8 @@ tests/run.mjs       Node test suite (node tests/run.mjs)
 
 1. picks JWildfire `*Func.java` files whose imports the runtime supports (692 of 1027);
 2. translates them to JS with `tools/jwf2js.mjs`. The translator handles Java integer division, `(int)` casts, `int` multiplication overflow, `float` rounding, arrays, field access and small nested data classes (655 translate);
-3. compiles the original Java against small stubs (`tools/jstub`) and runs Java and JS on the same 40 inputs and random sequence. Anything that differs is dropped (647 pass, 4 differ: see `tests/variation_fail.json`);
-4. drops the 3 "pre/post inverse" variations the renderer can't run yet, leaving 644.
+3. compiles the original Java against small stubs (`tools/jstub`) and runs Java and JS on the same 40 inputs and random sequence. Anything that differs is dropped (650 pass, 4 differ: see `tests/variation_fail.json`);
+4. drops the 3 "pre/post inverse" variations the renderer can't run yet, leaving 647.
 
 Regenerate with:
 
@@ -99,7 +99,7 @@ It needs WebGL2 with `EXT_color_buffer_float` and `EXT_float_blend` (all current
 
 1. `tools/cuda2glsl.mjs` translates each snippet to GLSL ES 3.00 (a small typed compiler that adds the int / float conversions GLSL needs; 557 of the 575 snippets translate);
 2. every translated variation runs in headless Chrome on the same inputs and random numbers as its validated JS version. Variations that use randomness in a different order are compared by output distribution (Kolmogorov–Smirnov test) instead;
-3. 510 match and are kept (julia3D uses a hand-written snippet, because JWildfire's GPU version scales z differently from its Java version). The rest are listed in `tests/gpu_fail.json`.
+3. 511 match and are kept (julia3D uses a hand-written snippet, because JWildfire's GPU version scales z differently from its Java version). The rest are listed in `tests/gpu_fail.json`.
 
 Rendering all 33 example flames on both devices gives images that correlate at 0.999 or better, except TINA0011 (0.94). That flame has one transform, so the CPU follows very few chaotic paths while the GPU follows 65,536; the GPU version fills the outer area a little more evenly.
 
@@ -112,8 +112,8 @@ node tools/gpu_build.mjs gpu.jsonl     # gpu.jsonl: one {cls, name, gpu, code, c
 The **Random batch** area in the Flame panel works like JWildfire's random batch. Pick a **Generator**, a **Symmetry** generator, a **Gradient** generator, the batch **Quality** (how much of the preview a flame must cover before it's accepted, and how many tries) and the batch size. Then press **Random batch**. The flames are made in a background worker and appear as thumbnails; click one to load it. The choices are remembered.
 
 - `tools/randgen2js.mjs` translates JWildfire's generator classes (`randomflame`, `randomsymmetry`, `randomgradient`) with the same Java→JS translator as the variations. `engine/randgen/randgen_runtime.js` holds the parts that aren't generators. These include the sampler, which renders each try small, measures coverage as JWildfire does (with its Sobel filter for the generators that ask for it) and keeps the best. It also picks random variations by type and cost using JWildfire's cost table, ports the HSL helpers and gradient curve splines, and ports the parameter mutation.
-- `tools/build_randgen.mjs` regenerates everything and tries every generator. 48 of JWildfire's 55 run here. `tests/randgen_status.json` lists the 7 that don't: Affine3D, Mandelbrot and three Solid ones need variations Campfire doesn't have yet; Bokeh and Painterly need image resources. They're also left out of what "(All)" and the generators that combine others pick from. SubFlame, Color map and Wikimedia aren't offered.
-- The three Solid generators that do run are marked *(no solid shading)*, because Campfire renders them as plain flames. As with JWildfire's "disable solid generators" preference, "(All)" doesn't pick them.
+- `tools/build_randgen.mjs` regenerates everything and tries every generator. 50 of JWildfire's 55 run here. `tests/randgen_status.json` lists the 5 that don't: Mandelbrot, Solid (shadows) and Solid Labyrinth need variations Campfire doesn't have yet; Bokeh and Painterly need image resources. They're also left out of what "(All)" and the generators that combine others pick from. SubFlame, Color map and Wikimedia aren't offered.
+- The four Solid generators that do run are marked *(no solid shading)*, because Campfire renders them as plain flames. As with JWildfire's "disable solid generators" preference, "(All)" doesn't pick them.
 - Weighting fields aren't rendered by Campfire, so there is no weighting-field choice.
 
 ```
@@ -149,6 +149,7 @@ node tools/build_scripts.mjs /path/to/JWildfire/resources/org/jwildfire/create/t
 
 ## Changelog
 
+- **0.5.0**: affine3D, pre_affine3D and post_affine3D added (affine3D also on the GPU), which brings in the Affine3D and Solid (recursive) random generators (50 of 55 now). The translator now handles abstract methods; a registry bug that hid subclasses of abstract variation classes is fixed. New [VARIATIONS.md](VARIATIONS.md): every JWildfire variation with Campfire CPU / GPU support, JWildfire GPU support, and why each missing one is missing (also as `tests/variations.csv`; regenerate with `tools/variation_report.mjs`).
 - **0.4.1**: the Add variation box lists all 644 variations. It used a browser `<datalist>`, which Chrome cuts off at 512 entries, so everything after `sinusgrid` was missing. It's now Campfire's own searchable list: type to filter (names starting with the text come first), arrow keys and Enter to pick, or ▾ to browse.
 - **0.4.0**: JWildfire's random flame generators in a new Random batch area of the Flame panel (where Examples used to be; Examples moved below Mutate). 48 generators, plus JWildfire's symmetry and gradient generators and batch quality; batches render as clickable thumbnails in a background worker. Translator: overloaded methods callable from outside a class, leading-zero doubles (`00.0`), `instanceof`.
 - **0.3.0**: JWildfire's script-based random generator: 119 of JWildfire's built-in random-flame scripts, chosen at random or one at a time from the Random Style list (the scripts load only when used). 14 more variations (glynnSim1/2/2b/3, circleLinear, circleRand, circleTrans1, nBlur, synth, ringer, voron, truchet_ae, bwrands, extrude), now 644; the GPU renderer runs 510. Fixed in the translator: hex literals ending in `f` or `d` (like `0x7fffffff`) lost their last digit, which had kept several noise-based variations out.

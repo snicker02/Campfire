@@ -6,7 +6,7 @@ const byName = new Map();
 const aliases = new Map(Object.entries(JWF_ALIASES));
 
 for (const C of Object.values(CLASSES)) {
-  if (C.__abstract) continue;
+  if (Object.prototype.hasOwnProperty.call(C, '__abstract')) continue; // own flag only: subclasses inherit statics
   try {
     const inst = new C();
     const name = inst.getName();

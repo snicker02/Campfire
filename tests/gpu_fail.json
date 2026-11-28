@@ -40,7 +40,7 @@
    "zAdd": false,
    "stat": true,
    "match": 0.8,
-   "why": "stat p0c1 q50 cpu=2.799 gpu=2.793 spread=0.400"
+   "why": "stat p0c1 q50 cpu=2.856 gpu=2.817 spread=0.400"
   },
   {
    "name": "chrysanthemum",
@@ -153,7 +153,7 @@
    "zAdd": false,
    "stat": true,
    "match": 0.4,
-   "why": "stat p0c0 q50 cpu=0.4311 gpu=-0.2306 spread=1.35"
+   "why": "stat p0c0 q50 cpu=-0.4908 gpu=-0.4867 spread=1.09e-7"
   },
   {
    "name": "juliac",
@@ -169,15 +169,15 @@
    "zAdd": false,
    "stat": true,
    "match": 0.6,
-   "why": "stat p0c0 q50 cpu=0.02460 gpu=0.02460 spread=0.00"
+   "why": "stat p0c0 q50 cpu=-0.6231 gpu=0.8231 spread=0.00"
   },
   {
    "name": "juliaq",
    "ok": false,
    "zAdd": false,
    "stat": true,
-   "match": 0.6,
-   "why": "stat p0c0 q50 cpu=-0.05667 gpu=0.2567 spread=2.17e-7"
+   "match": 0.675,
+   "why": "stat p0c0 q50 cpu=0.007986 gpu=0.5112 spread=1.48"
   },
   {
    "name": "linearT3D",
@@ -228,7 +228,7 @@
    "zAdd": false,
    "stat": true,
    "match": 0.6,
-   "why": "stat p0c0 q50 cpu=-0.1563 gpu=-0.1570 spread=1.40"
+   "why": "stat p0c0 q50 cpu=-0.03461 gpu=0.2316 spread=2.94e-7"
   },
   {
    "name": "post_point_symmetry_wf",
