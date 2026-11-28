@@ -7,7 +7,7 @@
   },
   {
    "name": "Keep 'Em Separated and Framed BS",
-   "why": "variation not available: pre_recip"
+   "why": "variation not available: prepost_circlize"
   },
   {
    "name": "LU-Epipluspoly-Lumiere-",
@@ -15,15 +15,15 @@
   },
   {
    "name": "TM Plane 1xFinal",
-   "why": "variation not available: lsystem_js; variation not available: crown_js; variation not available: hyperbolicellipse; variation not available: plane_wf; variation not available: koch_js; variation not available: rsquares_js; variation not available: butterfly_fay; variation not available: maurer_lines"
+   "why": "variation not available: plane_wf; variation not available: jac_dn; variation not available: sunflower; variation not available: taprats; variation not available: wallpaper_js; variation not available: crackle"
   },
   {
    "name": "TM Plane 2xFinals",
-   "why": "variation not available: plane_wf; variation not available: koch_js; variation not available: crackle; variation not available: sunvoroni; variation not available: wallpaper_js; variation not available: triantruchet; variation not available: splitbrdr"
+   "why": "variation not available: hexes; variation not available: plane_wf; variation not available: inversion; variation not available: mandelbrot; variation not available: rhodonea; variation not available: maurer_lines; variation not available: yplot2d_wf"
   },
   {
    "name": "TM Plane",
-   "why": "variation not available: plane_wf; variation not available: mandelbrot; variation not available: arcsinh; variation not available: crown_js; variation not available: quaternion; variation not available: jac_cn; variation not available: jac_sn; variation not available: threepoint_js; variation not available: hyperbolicellipse"
+   "why": "variation not available: plane_wf; variation not available: taprats; variation not available: dc_perlin; variation not available: terrain3D; variation not available: sunvoroni; variation not available: klein_group"
   },
   {
    "name": "Wrap into SubFlame",

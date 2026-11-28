@@ -26,6 +26,7 @@
   "Layers",
   "Linear only",
   "Machine",
+  "Mandelbrot",
   "Orchids",
   "Outlines",
   "Phoenix",
@@ -57,10 +58,6 @@
    "why": "bokeh is not available"
   },
   {
-   "name": "Mandelbrot",
-   "why": "variation not available: fract_meteors_wf; variation not available: fract_salamander_wf; variation not available: fract_dragon_wf"
-  },
-  {
    "name": "Painterly",
    "why": "brush-stroke variations are not available"
   },
@@ -70,7 +67,7 @@
   },
   {
    "name": "Solid Labyrinth",
-   "why": "SolidLabyrinthRandomFlameGenerator; variation not available: dc_perlin; variation not available: dc_crackle_wf"
+   "why": "variation not available: dc_crackle_wf; variation not available: dc_perlin; variation not available: metaballs3d_wf; SolidLabyrinthRandomFlameGenerator"
   }
  ]
 }

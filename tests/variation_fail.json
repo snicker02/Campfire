@@ -1,18 +1,42 @@
 [
  [
+  "ArcTruchetFunc",
+  "t0 f0 js=0.5845036923885346 java=0.8154963076114655"
+ ],
+ [
+  "FlameBulbFunc",
+  "t0 f0 js=-0.42543244400280994 java=-0.07312137022809986"
+ ],
+ [
   "Glitchy1Func",
   "t1 f0 js=0.6338334152921942 java=0.7764078002360154"
  ],
  [
+  "HilbertFunc",
+  "js error r.push is not a function"
+ ],
+ [
   "MaurerRoseFunc",
-  "t0 f0 js=-0.11099093544523528 java=-0.29509898235717924"
+  "t0 f0 js=0.16329134723960664 java=-0.2521246650321436"
+ ],
+ [
+  "Mobius3DWithInverseFunc",
+  "kinds ddddddddddddddddd vs ddddddddddddddddi"
+ ],
+ [
+  "PointMirrorSymmetryFunc",
+  "t5 f1 js=0.8100332478122919 java=-0.8100332478122918"
  ],
  [
   "SplitBrdrFunc",
-  "t2 f0 js=-0.2459066442111834 java=-0.045906644211183394"
+  "t5 f0 js=1.5374307048317424 java=1.533825973728841"
+ ],
+ [
+  "TessShapeFunc",
+  "js error this.random is not a function"
  ],
  [
   "ThreePointIFSFunc",
-  "t0 f0 js=0.5709443332368362 java=0.20684244518424733"
+  "t0 f0 js=0.6863151096315054 java=0.20684244518424733"
  ]
 ]

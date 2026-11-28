@@ -65,6 +65,9 @@ const MATH = {
   sqrf: F('c_sqr'), sqrtf_safe: F('c_sqrt_safe'), fracf: F('c_frac'), lerpf: F('mix'),
   hypotf: F('c_hypot', 'float', 2), copysignf: F('c_copysign'), erff: F('c_erf'), erf: F('c_erf'),
   lroundf: F('c_lround', 'int', 1), lrintf: F('c_lrint', 'int', 1),
+  // aliases emitted by java2gpu for Java Math / Tools calls
+  j_round: F('j_round', 'int', 1), j_ftoi: F('c_lround', 'int', 1), j_sign: F('sign'), j_signum: F('sign'),
+  j_rad: F('radians'), j_deg: F('degrees'),
   isnan: F('isnan', 'bool', 1), isinf: F('isinf', 'bool', 1), isfinite: F('c_isfinite', 'bool', 1),
 };
 // prelude helpers with C semantics live in the engine (shared with the runtime shaders)

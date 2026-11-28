@@ -46,7 +46,7 @@ export async function validate(cands) {
   const results = [];
   for (const c of cands) {
     const C = CLASSES[c.cls];
-    const res = { name: c.name, ok: false };
+    const res = { name: c.name, key: c.key, ok: false };
     try {
       const inst0 = new C();
       const pn = inst0.getParameterNames() || [];

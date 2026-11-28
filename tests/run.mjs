@@ -22,6 +22,9 @@ const ok = (c, msg) => { checks++; if (!c) { fails++; console.log('FAIL', msg); 
   for (const name of variationNames()) {
     const f = createVariation(name);
     try {
+      // as the renderer does: parameters (some variations build their data in setParameter), then initOnce / init
+      for (const p of variationInfo(name).params) f.setParameter(p.name, p.value);
+      f.initOnce(ctx, null, xf, 1);
       f.init(ctx, null, xf, 1);
       const a = new XYZPoint(), v = new XYZPoint();
       a.x = 0.3; a.y = -0.45; a.z = 0.1;

@@ -3,6 +3,7 @@
 // Each class below is a mechanical translation of the named Java file; see the credits comment above it.
 /* eslint-disable */
 import { VariationFunc, SimpleVariationFunc, XYZPoint, DoubleWrapperWF, MathLib, JMath, Tools, Double, Integer, Float, Long, System, __toInt, __toLong, __newArr, __strEq } from './varbase.js';
+import { Complex, Random, ArrayList, List, LinkedList, Vector, HashMap, LinkedHashMap, ConcurrentHashMap, TreeMap, HashSet, Arrays, Collections, FastMath } from './javalib.js';
 const { sinAndCos, sin, cos, tan, sqrt, sqr, atan2, atan, acos, asin, exp, log, log10, pow, floor, round, rint, trunc, frac, fmod, fabs, iabs, sign, min, max, iMin, iMax, sinh, cosh, tanh, acosh, erf, lgamma, M_PI, M_PI_2, M_PI_4, M_1_PI, M_2_PI, M_2PI, M_1_2PI, M_SQRT2, M_E, M_LOG2E, C_255, EPSILON, SMALL_EPSILON, TRUE, FALSE } = MathLib;
 export const CLASSES = {};
 
@@ -20,6 +21,39 @@ AbsFoldFunc.serialVersionUID = 1;
 AbsFoldFunc.PARAM_FOLD = "fold";
 AbsFoldFunc.paramNames = [AbsFoldFunc.PARAM_FOLD];
 CLASSES.AbsFoldFunc = AbsFoldFunc;
+
+// ---- AcosechFunc.java
+// acosech by Whittaker Courtney,
+// based on the hyperbolic variations by Tatyana Zabanova and DarkBeam's implementation of them.
+class AcosechFunc extends SimpleVariationFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let z = new Complex(pAffineTP.x, pAffineTP.y); z.AcosecH(); z.Flip(); z.Scale(pAmount * M_2_PI); if (pContext.random() < 0.5) { pVarTP.y += z.im; pVarTP.x += z.re; } else  { pVarTP.y +=  -z.im; pVarTP.x +=  -z.re; } if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getName() { return "acosech"; }
+}
+AcosechFunc.serialVersionUID = 1;
+CLASSES.AcosechFunc = AcosechFunc;
+
+// ---- AcoshFunc.java
+// acosh by Whittaker Courtney,
+// based on the hyperbolic variations by Tatyana Zabanova and DarkBeam's implementation of them.
+class AcoshFunc extends SimpleVariationFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let z = new Complex(pAffineTP.x, pAffineTP.y); z.AcosH(); z.Scale(pAmount * M_2_PI); if (pContext.random() < 0.5) { pVarTP.y += z.im; pVarTP.x += z.re; } else  { pVarTP.y +=  -z.im; pVarTP.x +=  -z.re; } if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getName() { return "acosh"; }
+}
+AcoshFunc.serialVersionUID = 1;
+CLASSES.AcoshFunc = AcoshFunc;
+
+// ---- AcothFunc.java
+// acoth by Whittaker Courtney,
+// based on the hyperbolic variations by Tatyana Zabanova and DarkBeam's implementation of them.
+class AcothFunc extends SimpleVariationFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let z = new Complex(pAffineTP.x, pAffineTP.y); z.AcotH(); z.Flip(); z.Scale(pAmount * M_2_PI); pVarTP.y += z.im; pVarTP.x += z.re; if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getName() { return "acoth"; }
+}
+AcothFunc.serialVersionUID = 1;
+CLASSES.AcothFunc = AcothFunc;
 
 // ---- AbstractAffine3DFunc.java
 // based on "affine3D" of Flamelet
@@ -110,6 +144,27 @@ AmoebaFunc.PARAM_AMP = "amp";
 AmoebaFunc.paramNames = [AmoebaFunc.PARAM_LOBES, AmoebaFunc.PARAM_AMP];
 CLASSES.AmoebaFunc = AmoebaFunc;
 
+// ---- AnamorphCylFunc.java
+class AnamorphCylFunc extends VariationFunc {
+  constructor() { super(); this.a = 1.0; this.b = 1.3; this.k = 3.0; }
+  Eval(x, y) { let p = null; let xt = 0, yt = 0; xt = this.a * (y + this.b) * JMath.cos(this.k * x); yt = this.a * (y + this.b) * JMath.sin(this.k * x); p = new AnamorphCylFunc$XY(xt, yt); return (p); }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let u = 0; let v = 0; u = pAffineTP.x; v = pAffineTP.y; let p = this.Eval(u, v); pVarTP.x = p.x * pAmount; pVarTP.y = p.y * pAmount; }
+  getName() { return "anamorphcyl"; }
+  getParameterNames() { return AnamorphCylFunc.paramNames; }
+  getParameterValues() { return [this.a, this.b, this.k]; }
+  setParameter(pName, pValue) { if (__strEq(pName, AnamorphCylFunc.PARAM_A, true)) { this.a = pValue; } else  if (__strEq(pName, AnamorphCylFunc.PARAM_B, true)) { this.b = pValue; } else  if (__strEq(pName, AnamorphCylFunc.PARAM_K, true)) { this.k = pValue; } else  throw new Error("AnamorphCylFunc"); }
+  static get __paramKinds() { return "ddd"; }
+}
+AnamorphCylFunc.serialVersionUID = 1;
+AnamorphCylFunc.PARAM_A = "a";
+AnamorphCylFunc.PARAM_B = "b";
+AnamorphCylFunc.PARAM_K = "k";
+AnamorphCylFunc.paramNames = [AnamorphCylFunc.PARAM_A, AnamorphCylFunc.PARAM_B, AnamorphCylFunc.PARAM_K];
+class AnamorphCylFunc$XY {
+  constructor(x, y) { this.x = 0; this.y = 0; this.x = x; this.y = y; }
+}
+CLASSES.AnamorphCylFunc = AnamorphCylFunc;
+
 // ---- ApocarpetFunc.java
 // @author Jesus Sosa
 // based on a work of:
@@ -143,6 +198,36 @@ class ArchFunc extends SimpleVariationFunc {
 }
 ArchFunc.serialVersionUID = 1;
 CLASSES.ArchFunc = ArchFunc;
+
+// ---- Arcsech2Func.java
+// author Tatyana Zabanova 2017. Implemented by DarkBeam 2018
+class Arcsech2Func extends SimpleVariationFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let z = new Complex(pAffineTP.x, pAffineTP.y); z.Recip(); let z2 = new Complex(z); z2.Dec(); z2.Sqrt(); let z3 = new Complex(z); z3.Inc(); z3.Sqrt(); z3.Mul(z2); z.Add(z3); z.Log(); z.Scale(pAmount * 2.0 * M_1_PI); pVarTP.y += z.im; if (z.im < 0) { pVarTP.x += z.re; pVarTP.y += 1.0; } else  { pVarTP.x -= z.re; pVarTP.y -= 1.0; } if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getName() { return "arcsech2"; }
+}
+Arcsech2Func.serialVersionUID = 1;
+CLASSES.Arcsech2Func = Arcsech2Func;
+
+// ---- ArcsinhFunc.java
+// author Tatyana Zabanova 2017. Implemented by DarkBeam 2018
+class ArcsinhFunc extends SimpleVariationFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let z = new Complex(pAffineTP.x, pAffineTP.y); z.AsinH(); z.Scale(pAmount * M_2_PI); pVarTP.x += z.re; pVarTP.y += z.im; if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getName() { return "arcsinh"; }
+}
+ArcsinhFunc.serialVersionUID = 1;
+CLASSES.ArcsinhFunc = ArcsinhFunc;
+
+// ---- ArctanhFunc.java
+// author Tatyana Zabanova 2017. Implemented by DarkBeam 2018
+class ArctanhFunc extends SimpleVariationFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let z = new Complex(pAffineTP.x, pAffineTP.y); let z2 = new Complex(z); z2.Scale( -1.0); z2.Inc(); let z3 = new Complex(z); z3.Inc(); z3.Div(z2); z3.Log(); z3.Scale(pAmount * M_2_PI); pVarTP.x += z3.re; pVarTP.y += z3.im; if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getName() { return "arctanh"; }
+}
+ArctanhFunc.serialVersionUID = 1;
+CLASSES.ArctanhFunc = ArctanhFunc;
 
 // ---- AsteriaFunc.java
 // asteria by dark-beam, http://jwildfire.org/forum/viewtopic.php?f=23&t=1464
@@ -831,6 +916,70 @@ BrickFunc.PARAM_SCALE_Y = "scale_y";
 BrickFunc.paramNames = [BrickFunc.PARAM_SCALE_X, BrickFunc.PARAM_SCALE_Y];
 CLASSES.BrickFunc = BrickFunc;
 
+// ---- BrownianFunc.java
+// specified by the minimum capacity argument.
+// determine sign based on orientation of endpoint2 relative to endpoint1
+class BrownianFunc extends VariationFunc {
+  constructor() { super(); this.level = 10; this.variation = 3; this.seed_param = __toInt((1000 * JMath.random())); this.line_thickness_param = 0.5; this.line_thickness = 0; this.show_lines_param = 1; this.show_points_param = 0; this.line_fraction = 0; this.point_fraction = 0; this.line_threshold = 0; this.point_threshold = 0; this.point_thickness_param = 3.0; this.point_thickness = 0; this.canvas = null; }
+  init(pContext, pLayer, pXForm, pAmount) { this.line_thickness = this.line_thickness_param / 100; let show_sum = this.show_lines_param + this.show_points_param; this.line_fraction = this.show_lines_param / show_sum; this.point_fraction = this.show_points_param / show_sum; this.line_threshold = this.line_fraction; this.point_threshold = this.line_fraction + this.point_fraction; this.line_thickness = this.line_thickness_param / 100; this.point_thickness = this.point_thickness_param / 100; }
+  pLine(pContext, x1, y1, x2, y2) { let ydiff = y2 - y1; let xdiff = x2 - x1; let m = 0; if (xdiff === 0) m = 10000; else  m = ydiff / xdiff; let line_length = MathLib.sqrt((xdiff * xdiff) + (ydiff * ydiff)); let xout = 0, yout = 0; let xoffset = 0, yoffset = 0; let d = pContext.random() * line_length; xoffset = d / MathLib.sqrt(1 + m * m); if (x2 < x1) { xoffset =  -1 * xoffset; } yoffset = JMath.abs(m * xoffset); if (y2 < y1) { yoffset =  -1 * yoffset; } if (this.line_thickness !== 0) { xoffset += ((pContext.random() - 0.5) * this.line_thickness); yoffset += ((pContext.random() - 0.5) * this.line_thickness); } xout = x1 + xoffset; yout = y1 + yoffset; let value = new BrownianFunc$DoublePoint2D(); value.x = xout; value.y = yout; return value; }
+  pDot(pContext, x1, y1) { let xout = 0, yout = 0; let xoffset = 0, yoffset = 0; if (this.point_thickness !== 0) { let roffset = pContext.random() * this.point_thickness; let rangle = (pContext.random() * M_2PI); xoffset = roffset * cos(rangle); yoffset = roffset * sin(rangle); } else  { xoffset = 0; yoffset = 0; } xout = x1 + xoffset; yout = y1 + yoffset; let value = new BrownianFunc$DoublePoint2D(); value.x = xout; value.y = yout; return value; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let p1 = new BrownianFunc$DoublePoint2D(); let p2 = new BrownianFunc$DoublePoint2D(); let out = new BrownianFunc$DoublePoint2D(); if (this.canvas.getLine(p1, p2)) { let rnd = pContext.random(); if (rnd < this.line_threshold) out = this.pLine(pContext, p1.x, p1.y, p2.x, p2.y); else  if (rnd <= this.point_threshold) out = this.pDot(pContext, p1.x, p1.y); } pVarTP.x += pAmount * out.x; pVarTP.y += pAmount * out.y; if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getParameterNames() { return BrownianFunc.paramNames; }
+  getParameterValues() { return [this.level, this.variation, this.seed_param, this.line_thickness_param, this.show_lines_param, this.show_points_param, this.point_thickness_param]; }
+  setParameter(pName, pValue) { if (__strEq(BrownianFunc.PARAM_LEVEL, pName, true)) { this.level = this.limitIntVal(Tools.FTOI(pValue), 1, 15); this.canvas = new BrownianFunc$Draw2D(); this.canvas.setSeed(this.seed_param); this.canvas.setLevel(this.level); this.canvas.setVariation(this.variation); this.canvas.draw(); } else  if (__strEq(BrownianFunc.PARAM_VARIATION, pName, true)) this.variation = pValue; else  if (__strEq(BrownianFunc.PARAM_LINE_THICKNESS, pName, true)) this.line_thickness_param = pValue; else  if (__strEq(BrownianFunc.PARAM_SEED, pName, true)) { this.seed_param = __toInt(pValue); this.canvas = new BrownianFunc$Draw2D(); this.canvas.setSeed(this.seed_param); this.canvas.setLevel(this.level); this.canvas.setVariation(this.variation); this.canvas.draw(); } else  if (__strEq(BrownianFunc.PARAM_SHOW_LINES, pName, true)) this.show_lines_param = pValue; else  if (__strEq(BrownianFunc.PARAM_SHOW_POINTS, pName, true)) this.show_points_param = pValue; else  if (__strEq(BrownianFunc.PARAM_POINT_THICKNESS, pName, true)) this.point_thickness_param = pValue; else  throw new Error("BrownianFunc"); }
+  getName() { return "brownian_js"; }
+  randomize() { this.variation = JMath.random() * 99 + 1; this.seed_param = __toInt((JMath.random() * 1000000)); this.setParameter(BrownianFunc.PARAM_LEVEL, __toInt((JMath.random() * 15 + 1))); this.line_thickness_param = JMath.random() * 2.5 + 0.1; this.point_thickness_param = JMath.random() * 2.5 + 0.1; this.show_lines_param = JMath.random(); this.show_points_param = JMath.random(); }
+  static get __paramKinds() { return "ididddd"; }
+}
+BrownianFunc.serialVersionUID = 1;
+BrownianFunc.PARAM_LEVEL = "level";
+BrownianFunc.PARAM_VARIATION = "variation";
+BrownianFunc.PARAM_SEED = "seed";
+BrownianFunc.PARAM_LINE_THICKNESS = "line_thickness";
+BrownianFunc.PARAM_SHOW_LINES = "show_lines";
+BrownianFunc.PARAM_SHOW_POINTS = "show_points";
+BrownianFunc.PARAM_POINT_THICKNESS = "point_thickness";
+BrownianFunc.paramNames = [BrownianFunc.PARAM_LEVEL, BrownianFunc.PARAM_VARIATION, BrownianFunc.PARAM_SEED, BrownianFunc.PARAM_LINE_THICKNESS, BrownianFunc.PARAM_SHOW_LINES, BrownianFunc.PARAM_SHOW_POINTS, BrownianFunc.PARAM_POINT_THICKNESS];
+class BrownianFunc$Point2D {
+  constructor(code, x, y) { this.code = 0; this.x = 0; this.y = 0; this.code = code; this.x = x; this.y = y; }
+}
+class BrownianFunc$DoublePoint2D {
+  constructor() { this.x = 0; this.y = 0; }
+}
+class BrownianFunc$DynamicArray2D {
+  constructor(...__a) { this.data = null; this.f$size = 0; if (__a.length === 0) {  this.data = __newArr(null, [16]); this.f$size = 0; } else if (__a.length === 1) { let capacity = __a[0]; if (capacity < 16) capacity = 16; this.data = __newArr(null, [capacity]); this.f$size = 0; } }
+  ensureCapacity(minCapacity) { let oldCapacity = this.data.length; if (minCapacity > oldCapacity) { let newCapacity = (Math.imul(oldCapacity, 2)); if (newCapacity < minCapacity) newCapacity = minCapacity; this.data = Arrays.copyOf(this.data, newCapacity); } }
+  size() { return this.f$size; }
+  isEmpty() { return this.f$size === 0; }
+  rangeCheck(index) { if (index >= this.f$size || index < 0) throw new Error("BrownianFunc$DynamicArray2D"); }
+  get(index) { this.rangeCheck(index); return this.data[index]; }
+  add(element) { this.ensureCapacity(this.f$size + 1); this.data[this.f$size++] = element; return true; }
+  clear() { this.f$size = 0; }
+  set(index, element) { this.rangeCheck(index); let oldValue = this.data[index]; this.data[index] = element; return oldValue; }
+  capacity() { return this.data.length; }
+}
+class BrownianFunc$Draw2D {
+  constructor() { this.xyPoints = new BrownianFunc$DynamicArray2D(1000); this.idx = 0; this.old_point = new BrownianFunc$DoublePoint2D(); this.seed = 0; this.level = 0; this.variation = 0; this.random = null; this.idx = 0; }
+  setLevel(level) { this.level = level; }
+  setVariation(variation) { this.variation = variation; }
+  setSeed(seed_param) { this.seed = seed_param; if (this.seed === 0) this.random = new Random(System.currentTimeMillis()); else  this.random = new Random(__toLong(seed_param)); }
+  moveTo(x, y) { let p = new BrownianFunc$Point2D(0, x, y); p.code = 0; p.x = x; p.y = y; this.xyPoints.add(p); }
+  lineTo(x, y) { let p = new BrownianFunc$Point2D(0, x, y); p.code = 1; p.x = x; p.y = y; this.xyPoints.add(p); }
+  getPoint(result) { result.code = this.xyPoints.get(this.idx).code; result.x = this.xyPoints.get(this.idx).x; result.y = this.xyPoints.get(this.idx).y; this.idx++; if (this.idx >= this.xyPoints.size()) this.idx = 0; }
+  getLine(p1, p2) { let p = new BrownianFunc$Point2D(0, 0.0, 0.0); this.getPoint(p); this.old_point.x = p.x; this.old_point.y = p.y; p1.x = this.old_point.x; p1.y = this.old_point.y; this.getPoint(p); if (p.code === 1) { this.old_point.x = p.x; this.old_point.y = p.y; p2.x = p.x; p2.y = p.y; return true; } else  return false; }
+  clearPoints() { this.xyPoints.clear(); this.idx = 0; }
+  uniform$0() { return this.random.nextDouble(); }
+  uniform$1(a, b) { if ( !(a < b)) { throw new Error("BrownianFunc$Draw2D"); } return a + this.uniform$0() * (b - a); }
+  gaussian$0() { let r = 0, x = 0, y = 0; do  { x = this.uniform$1( -1.0, 1.0); y = this.uniform$1( -1.0, 1.0); r = x * x + y * y; } while (r >= 1 || r === 0) ; return x * MathLib.sqrt( -2 * MathLib.log(r) / r); }
+  gaussian$1(mu, sigma) { return mu + sigma * this.gaussian$0(); }
+  midpoint(x0, y0, x1, y1, var_, n) { if (n === 0) { this.moveTo(x0, y0); this.lineTo(x1, y1); return ; } let xmid = 0.5 * (x0 + x1) + this.gaussian$1(0, MathLib.sqrt(var_)); let ymid = 0.5 * (y0 + y1) + this.gaussian$1(0, MathLib.sqrt(var_)); this.midpoint(x0, y0, xmid, ymid, var_ / 2.7, n - 1); this.midpoint(xmid, ymid, x1, y1, var_ / 2.7, n - 1); }
+  draw() { this.midpoint(0, 0, 0, 0, this.variation / MathLib.sqrt(2), this.level); }
+  uniform(...a) { if (a.length === 0) return this.uniform$0(...a); if (a.length === 2 && typeof a[0] !== 'object' && typeof a[1] !== 'object') return this.uniform$1(...a); throw new Error('no overload uniform'); }
+  gaussian(...a) { if (a.length === 0) return this.gaussian$0(...a); if (a.length === 2 && typeof a[0] !== 'object' && typeof a[1] !== 'object') return this.gaussian$1(...a); throw new Error('no overload gaussian'); }
+}
+CLASSES.BrownianFunc = BrownianFunc;
+
 // ---- Bubble2Func.java
 // bubble2 from FracFx, http://fracfx.deviantart.com/art/FracFx-Plugin-Pack-171806681 */
 class Bubble2Func extends VariationFunc {
@@ -949,6 +1098,36 @@ class Butterfly3DFunc extends SimpleVariationFunc {
 Butterfly3DFunc.serialVersionUID = 1;
 CLASSES.Butterfly3DFunc = Butterfly3DFunc;
 
+// ---- ButterflyFayFunc.java
+// Butterfly2, a variation based on the Butterfly curve, discovered ~1988 by Temple H. Fay
+// Implemented by CozyG, March 2015
+// For references, see http://en.wikipedia.org/wiki/Butterfly_curve_%28transcendental%29
+// can't find this reported anywhere -- did I just make a discovery??
+class ButterflyFayFunc extends VariationFunc {
+  constructor() { super(); this.cycles = 0; this.offset = 0; this.unified_inner_outer = 1; this.outer_mode = 1; this.inner_mode = 1; this.outer_spread = 0; this.inner_spread = 0; this.outer_spread_ratio = 1; this.inner_spread_ratio = 1; this.spread_split = 1; this.fill = 0; this.number_of_cycles = 0; this.cycle_length = 2 * M_PI; this.radians_to_close = 2 * M_PI * M_PI * M_PI; this.cycles_to_close = this.radians_to_close / this.cycle_length; }
+  init(pContext, pLayer, pXForm, pAmount) { if (this.cycles === 0) { this.number_of_cycles = this.cycles_to_close; } else  { this.number_of_cycles = this.cycles; } }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let theta = atan2(pAffineTP.y, pAffineTP.x); let t = this.number_of_cycles * theta; let rin = this.spread_split * sqrt((pAffineTP.x * pAffineTP.x) + (pAffineTP.y * pAffineTP.y)); let r = 0.5 * (exp(cos(t)) - (2 * cos(4 * t)) - pow(JMath.abs(sin(t / 12)), 5) + this.offset); if (this.fill !== 0) { r = r + (this.fill * (pContext.random() - 0.5)); } let x = r * sin(t); let y =  -1 * r * cos(t); let xin = 0, yin = 0; let rinx = 0, riny = 0; if ((JMath.abs(rin) > JMath.abs(r)) || (this.unified_inner_outer === 1)) { switch (this.outer_mode) { case 0: pVarTP.x += pAmount * x; pVarTP.y += pAmount * y; break; case 1: rinx = (rin * this.outer_spread * this.outer_spread_ratio) - (this.outer_spread * this.outer_spread_ratio) + 1; riny = (rin * this.outer_spread) - this.outer_spread + 1; pVarTP.x += pAmount * rinx * x; pVarTP.y += pAmount * riny * y; break; case 2: xin = JMath.abs(pAffineTP.x); yin = JMath.abs(pAffineTP.y); if (x < 0) { xin = xin * -1; } if (y < 0) { yin = yin * -1; } pVarTP.x += pAmount * (x + (this.outer_spread * this.outer_spread_ratio * (xin - x))); pVarTP.y += pAmount * (y + (this.outer_spread * (yin - y))); break; case 3: xin = JMath.abs(pAffineTP.x); yin = JMath.abs(pAffineTP.y); if (x < 0) { xin = xin * -1; } if (y < 0) { yin = yin * -1; } pVarTP.x += pAmount * (x + (this.outer_spread * this.outer_spread_ratio * xin)); pVarTP.y += pAmount * (y + (this.outer_spread * yin)); break; case 4: rinx = (0.5 * rin) + (this.outer_spread * this.outer_spread_ratio); riny = (0.5 * rin) + this.outer_spread; pVarTP.x += pAmount * rinx * x; pVarTP.y += pAmount * riny * y; break; case 5: pVarTP.x += pAmount * (x + (this.outer_spread * this.outer_spread_ratio * pAffineTP.x)); pVarTP.y += pAmount * (y + (this.outer_spread * pAffineTP.y)); break; default: pVarTP.x += pAmount * x; pVarTP.y += pAmount * y; break; } } else  { switch (this.inner_mode) { case 0: pVarTP.x += pAmount * x; pVarTP.y += pAmount * y; break; case 1: rinx = (rin * this.inner_spread * this.inner_spread_ratio) - (this.inner_spread * this.inner_spread_ratio) + 1; riny = (rin * this.inner_spread) - this.inner_spread + 1; pVarTP.x += pAmount * rinx * x; pVarTP.y += pAmount * riny * y; break; case 2: xin = JMath.abs(pAffineTP.x); yin = JMath.abs(pAffineTP.y); if (x < 0) { xin = xin * -1; } if (y < 0) { yin = yin * -1; } pVarTP.x += pAmount * (x - (this.inner_spread * this.inner_spread_ratio * (x - xin))); pVarTP.y += pAmount * (y - (this.inner_spread * (y - yin))); break; case 3: xin = JMath.abs(pAffineTP.x); yin = JMath.abs(pAffineTP.y); if (x < 0) { xin = xin * -1; } if (y < 0) { yin = yin * -1; } pVarTP.x += pAmount * (x - (this.inner_spread * this.inner_spread_ratio * xin)); pVarTP.y += pAmount * (y - (this.inner_spread * yin)); break; case 4: rinx = (0.5 * rin) + (this.inner_spread * this.inner_spread_ratio); riny = (0.5 * rin) + this.inner_spread; pVarTP.x += pAmount * rinx * x; pVarTP.y += pAmount * riny * y; break; case 5: pVarTP.x += pAmount * (x + (this.inner_spread * this.inner_spread_ratio * pAffineTP.x)); pVarTP.y += pAmount * (y + (this.inner_spread * pAffineTP.y)); break; default: pVarTP.x += pAmount * x; pVarTP.y += pAmount * y; break; } } if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getParameterNames() { return ButterflyFayFunc.paramNames; }
+  getParameterValues() { return [this.offset, this.unified_inner_outer, this.outer_mode, this.inner_mode, this.outer_spread, this.inner_spread, this.outer_spread_ratio, this.inner_spread_ratio, this.spread_split, this.cycles, this.fill]; }
+  setParameter(pName, pValue) { if (__strEq(ButterflyFayFunc.PARAM_OFFSET, pName, true)) this.offset = pValue; else  if (__strEq(ButterflyFayFunc.PARAM_UNIFIED_INNER_OUTER, pName, true)) { this.unified_inner_outer = (pValue === 0 ? 0 : 1); } else  if (__strEq(ButterflyFayFunc.PARAM_OUTER_MODE, pName, true)) { this.outer_mode = __toInt(floor(pValue)); if (this.outer_mode > 5 || this.outer_mode < 0) { this.outer_mode = 0; } } else  if (__strEq(ButterflyFayFunc.PARAM_INNER_MODE, pName, true)) { this.inner_mode = __toInt(floor(pValue)); if (this.inner_mode > 5 || this.inner_mode < 0) { this.inner_mode = 0; } } else  if (__strEq(ButterflyFayFunc.PARAM_OUTER_SPREAD, pName, true)) this.outer_spread = pValue; else  if (__strEq(ButterflyFayFunc.PARAM_INNER_SPREAD, pName, true)) this.inner_spread = pValue; else  if (__strEq(ButterflyFayFunc.PARAM_OUTER_SPREAD_RATIO, pName, true)) this.outer_spread_ratio = pValue; else  if (__strEq(ButterflyFayFunc.PARAM_INNER_SPREAD_RATIO, pName, true)) this.inner_spread_ratio = pValue; else  if (__strEq(ButterflyFayFunc.PARAM_SPREAD_SPLIT, pName, true)) this.spread_split = pValue; else  if (__strEq(ButterflyFayFunc.PARAM_CYCLES, pName, true)) this.cycles = pValue; else  if (__strEq(ButterflyFayFunc.PARAM_FILL, pName, true)) this.fill = pValue; else  throw new Error("ButterflyFayFunc"); }
+  getName() { return "butterfly_fay"; }
+  static get __paramKinds() { return "diiiddddddd"; }
+}
+ButterflyFayFunc.serialVersionUID = 1;
+ButterflyFayFunc.PARAM_OFFSET = "offset";
+ButterflyFayFunc.PARAM_UNIFIED_INNER_OUTER = "unified_inner_outer";
+ButterflyFayFunc.PARAM_OUTER_MODE = "outer_mode";
+ButterflyFayFunc.PARAM_INNER_MODE = "inner_mode";
+ButterflyFayFunc.PARAM_OUTER_SPREAD = "outer_spread";
+ButterflyFayFunc.PARAM_INNER_SPREAD = "inner_spread";
+ButterflyFayFunc.PARAM_OUTER_SPREAD_RATIO = "outer_spread_ratio";
+ButterflyFayFunc.PARAM_INNER_SPREAD_RATIO = "inner_spread_ratio";
+ButterflyFayFunc.PARAM_SPREAD_SPLIT = "spread_split";
+ButterflyFayFunc.PARAM_FILL = "fill";
+ButterflyFayFunc.PARAM_CYCLES = "cycles";
+ButterflyFayFunc.paramNames = [ButterflyFayFunc.PARAM_OFFSET, ButterflyFayFunc.PARAM_UNIFIED_INNER_OUTER, ButterflyFayFunc.PARAM_OUTER_MODE, ButterflyFayFunc.PARAM_INNER_MODE, ButterflyFayFunc.PARAM_OUTER_SPREAD, ButterflyFayFunc.PARAM_INNER_SPREAD, ButterflyFayFunc.PARAM_OUTER_SPREAD_RATIO, ButterflyFayFunc.PARAM_INNER_SPREAD_RATIO, ButterflyFayFunc.PARAM_SPREAD_SPLIT, ButterflyFayFunc.PARAM_CYCLES, ButterflyFayFunc.PARAM_FILL];
+CLASSES.ButterflyFayFunc = ButterflyFayFunc;
+
 // ---- ButterflyFunc.java
 // based on code from the cudaLibrary.xml compilation, created by Steven Brodhead Sr.
 class ButterflyFunc extends SimpleVariationFunc {
@@ -1064,6 +1243,22 @@ CPowFunc.PARAM_I = "i";
 CPowFunc.PARAM_POWER = "power";
 CPowFunc.paramNames = [CPowFunc.PARAM_R, CPowFunc.PARAM_I, CPowFunc.PARAM_POWER];
 CLASSES.CPowFunc = CPowFunc;
+
+// ---- CSinFunc.java
+// csin by 2010 Branden Brown, a.k.a. zephyrtronium
+class CSinFunc extends VariationFunc {
+  constructor() { super(); this.stretch = 1.5; this._c = new Complex(); }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { this._c.re = pAffineTP.x * this.stretch; this._c.im = pAffineTP.y * this.stretch; this._c.Sin(); pVarTP.x += pAmount * this._c.re; pVarTP.y += pAmount * this._c.im; if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getParameterNames() { return CSinFunc.paramNames; }
+  getParameterValues() { return [this.stretch]; }
+  setParameter(pName, pValue) { if (__strEq(CSinFunc.PARAM_STRETCH, pName, true)) this.stretch = pValue; else  throw new Error("CSinFunc"); }
+  getName() { return "csin"; }
+  static get __paramKinds() { return "d"; }
+}
+CSinFunc.serialVersionUID = 1;
+CSinFunc.PARAM_STRETCH = "stretch";
+CSinFunc.paramNames = [CSinFunc.PARAM_STRETCH];
+CLASSES.CSinFunc = CSinFunc;
 
 // ---- CactusGlobeFunc.java
 class CactusGlobeFunc extends VariationFunc {
@@ -1267,6 +1462,102 @@ Cell2Func.SPACE_XD = "space_xd";
 Cell2Func.MOVE_XB = "move_xb";
 Cell2Func.paramNames = [Cell2Func.PARAM_SIZE, Cell2Func.PARAM_XAXIS, Cell2Func.PARAM_YAXIS, Cell2Func.PARAM_A, Cell2Func.SPACE_YA, Cell2Func.SPACE_XA, Cell2Func.SPACE_YB, Cell2Func.SPACE_XB, Cell2Func.MOVE_XA, Cell2Func.SPACE_YC, Cell2Func.MOVE_YA, Cell2Func.SPACE_XC, Cell2Func.SPACE_YD, Cell2Func.MOVE_YB, Cell2Func.SPACE_XD, Cell2Func.MOVE_XB];
 CLASSES.Cell2Func = Cell2Func;
+
+// ---- Cell3DFunc.java
+// For 3D checkerboard, you might include Z: long iz_check = (long)Math.floor(original_z_idx_raw);
+class Cell3DFunc extends VariationFunc {
+  constructor() { super(); this.size = 0.60; this.a = 1.0; this.grid_rot_x = 0.0; this.grid_rot_y = 0.0; this.grid_rot_z = 0.0; this.cell_idx_power_x = 1.0; this.cell_idx_power_y = 1.0; this.cell_idx_power_z = 1.0; this.dxdydz_mode = 0; this.cell_scale_x = 1.0; this.cell_scale_y = 1.0; this.cell_scale_z = 1.0; this.cell_power_x = 1.0; this.cell_power_y = 1.0; this.cell_power_z = 1.0; this.cell_rot_x = 0.0; this.cell_rot_y = 0.0; this.cell_rot_z = 0.0; this.space_xa = 2.0; this.space_ya = 2.0; this.space_xb = 2.0; this.space_yb = 2.0; this.move_xa = 1.0; this.space_xc = 2.0; this.space_yc = 2.0; this.move_ya = 1.0; this.space_xd = 2.0; this.space_yd = 2.0; this.move_xb = 1.0; this.move_yb = 1.0; this.move_tr_x = 0.0; this.move_tr_y = 0.0; this.move_br_x = 0.0; this.space_z = 1.0; this.move_z = 0.0; this.checkerboard_mode = 0; this.checkerboard_invert = 0; this.space_xa2 = 2.0; this.space_ya2 = 2.0; this.space_xb2 = 2.0; this.space_yb2 = 2.0; this.move_xa2 = 1.0; this.space_xc2 = 2.0; this.space_yc2 = 2.0; this.move_ya2 = 1.0; this.space_xd2 = 2.0; this.space_yd2 = 2.0; this.move_xb2 = 1.0; this.move_yb2 = 1.0; this.move_tr_x2 = 0.0; this.move_tr_y2 = 0.0; this.move_br_x2 = 0.0; this.space_z2 = 1.0; this.move_z2 = 0.0; this.mirror_x = 0; this.mirror_y = 0; this.mirror_z = 0; this.invert_y_output = 1; this.invert_z_output = 0; this.offset_x = 0.0; this.offset_y = 0.0; this.offset_z = 0.0; this.color_mode = 0; this.cidx_scale_x = 0.05; this.cidx_scale_y = 0.05; this.cidx_scale_z = 0.05; this.cidx_offset = 0.0; this.cdist_scale = 1.0; this.color_q1 = 0.0; this.color_q2 = 0.25; this.color_q3 = 0.5; this.color_q4 = 0.75; this.color_use_z_sign = 0; this.color_z_neg_offset = 0.1; this.cz_scale = 0.05; this.cz_offset = 0.0; this.description = "org.jwildfire.create.tina.variation.reference.ReferenceFile cell3D.txt"; }
+  normalizeColor(val) { let normalized = JMath.abs(val); return normalized - JMath.floor(normalized); }
+  rotatePoint3D(coords, angX, angY, angZ) { let x = coords[0]; let y = coords[1]; let z = coords[2]; let temp_x = 0, temp_y = 0, temp_z = 0; if (JMath.abs(angZ) > 1e-9) { let radZ = JMath.toRadians(angZ); let cosZ = JMath.cos(radZ); let sinZ = JMath.sin(radZ); temp_x = x * cosZ - y * sinZ; temp_y = x * sinZ + y * cosZ; x = temp_x; y = temp_y; } if (JMath.abs(angY) > 1e-9) { let radY = JMath.toRadians(angY); let cosY = JMath.cos(radY); let sinY = JMath.sin(radY); temp_x = x * cosY + z * sinY; temp_z =  -x * sinY + z * cosY; x = temp_x; z = temp_z; } if (JMath.abs(angX) > 1e-9) { let radX = JMath.toRadians(angX); let cosX = JMath.cos(radX); let sinX = JMath.sin(radX); temp_y = y * cosX - z * sinX; temp_z = y * sinX + z * cosX; y = temp_y; z = temp_z; } coords[0] = x; coords[1] = y; coords[2] = z; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let p = [pAffineTP.x, pAffineTP.y, pAffineTP.z]; if (JMath.abs(this.grid_rot_x) > 1e-9 || JMath.abs(this.grid_rot_y) > 1e-9 || JMath.abs(this.grid_rot_z) > 1e-9) { this.rotatePoint3D(p, this.grid_rot_x, this.grid_rot_y, this.grid_rot_z); } let p_x = p[0], p_y = p[1], p_z = p[2]; let actual_cell_size = 0; if (JMath.abs(this.a) < 1e-9) actual_cell_size = (JMath.abs(this.size) < 1e-9) ? 1.0 : this.size; else  actual_cell_size = this.size / this.a; if (JMath.abs(actual_cell_size) < 1e-9) { pVarTP.x += pAmount * p_x; pVarTP.y += pAmount * p_y; pVarTP.z += pAmount * p_z; return ; } let inv_actual_cell_size = 1.0 / actual_cell_size; let original_x_idx_raw = JMath.floor(p_x * inv_actual_cell_size); let original_y_idx_raw = JMath.floor(p_y * inv_actual_cell_size); let original_z_idx_raw = JMath.floor(p_z * inv_actual_cell_size); let processed_original_x_idx = original_x_idx_raw; if (JMath.abs(this.cell_idx_power_x - 1.0) > 1e-9) processed_original_x_idx = JMath.signum(original_x_idx_raw) * JMath.pow(JMath.abs(original_x_idx_raw), this.cell_idx_power_x); let processed_original_y_idx = original_y_idx_raw; if (JMath.abs(this.cell_idx_power_y - 1.0) > 1e-9) processed_original_y_idx = JMath.signum(original_y_idx_raw) * JMath.pow(JMath.abs(original_y_idx_raw), this.cell_idx_power_y); let processed_original_z_idx = original_z_idx_raw; if (JMath.abs(this.cell_idx_power_z - 1.0) > 1e-9) processed_original_z_idx = JMath.signum(original_z_idx_raw) * JMath.pow(JMath.abs(original_z_idx_raw), this.cell_idx_power_z); let dx = p_x - original_x_idx_raw * actual_cell_size; let dy = p_y - original_y_idx_raw * actual_cell_size; let dz = p_z - original_z_idx_raw * actual_cell_size; if (this.dxdydz_mode === 1) { dx = actual_cell_size / 2.0 - JMath.abs(dx - actual_cell_size / 2.0); dy = actual_cell_size / 2.0 - JMath.abs(dy - actual_cell_size / 2.0); dz = actual_cell_size / 2.0 - JMath.abs(dz - actual_cell_size / 2.0); } if (this.color_mode !== 0) { let newColor = 0.0; switch (this.color_mode) { case 1: newColor = processed_original_x_idx * this.cidx_scale_x + processed_original_y_idx * this.cidx_scale_y + processed_original_z_idx * this.cidx_scale_z + this.cidx_offset; break; case 2: let dist_sq = dx * dx + dy * dy + dz * dz; let norm_dist = (JMath.abs(actual_cell_size) > 1e-9) ? (JMath.sqrt(dist_sq) / (actual_cell_size * JMath.sqrt(3.0))) : 0.0; newColor = norm_dist * this.cdist_scale; break; case 3: let baseColor = 0; if (original_y_idx_raw >= 0) { if (original_x_idx_raw >= 0) baseColor = this.color_q1; else  baseColor = this.color_q2; } else  { if (original_x_idx_raw >= 0) baseColor = this.color_q3; else  baseColor = this.color_q4; } if (this.color_use_z_sign === 1 && original_z_idx_raw < 0) { newColor = baseColor + this.color_z_neg_offset; } else  { newColor = baseColor; } break; case 4: newColor = original_z_idx_raw * this.cz_scale + this.cz_offset; break; } pVarTP.color = this.normalizeColor(newColor); } if (JMath.abs(actual_cell_size) > 1e-9) { if (JMath.abs(this.cell_power_x - 1.0) > 1e-9) dx = (JMath.abs(dx) < 1e-9) ? 0.0 : JMath.signum(dx) * JMath.pow(JMath.abs(dx * inv_actual_cell_size), this.cell_power_x) * actual_cell_size; if (JMath.abs(this.cell_power_y - 1.0) > 1e-9) dy = (JMath.abs(dy) < 1e-9) ? 0.0 : JMath.signum(dy) * JMath.pow(JMath.abs(dy * inv_actual_cell_size), this.cell_power_y) * actual_cell_size; if (JMath.abs(this.cell_power_z - 1.0) > 1e-9) dz = (JMath.abs(dz) < 1e-9) ? 0.0 : JMath.signum(dz) * JMath.pow(JMath.abs(dz * inv_actual_cell_size), this.cell_power_z) * actual_cell_size; } dx *= this.cell_scale_x; dy *= this.cell_scale_y; dz *= this.cell_scale_z; if (JMath.abs(this.cell_rot_x) > 1e-9 || JMath.abs(this.cell_rot_y) > 1e-9 || JMath.abs(this.cell_rot_z) > 1e-9) { let center_offset = actual_cell_size / 2.0; let cell_content_coords = [dx - center_offset, dy - center_offset, dz - center_offset]; this.rotatePoint3D(cell_content_coords, this.cell_rot_x, this.cell_rot_y, this.cell_rot_z); dx = cell_content_coords[0] + center_offset; dy = cell_content_coords[1] + center_offset; dz = cell_content_coords[2] + center_offset; } let use_alt_params = false; if (this.checkerboard_mode === 1) { let ix_check = __toLong(JMath.floor(original_x_idx_raw)); let iy_check = __toLong(JMath.floor(original_y_idx_raw)); let is_odd_cell = (ix_check + iy_check) % 2 !== 0; if ((is_odd_cell && this.checkerboard_invert === 0) || ( !is_odd_cell && this.checkerboard_invert === 1)) { use_alt_params = true; } } let cur_space_xa = use_alt_params ? this.space_xa2 : this.space_xa; let cur_space_ya = use_alt_params ? this.space_ya2 : this.space_ya; let cur_space_xb = use_alt_params ? this.space_xb2 : this.space_xb; let cur_space_yb = use_alt_params ? this.space_yb2 : this.space_yb; let cur_move_xa = use_alt_params ? this.move_xa2 : this.move_xa; let cur_space_xc = use_alt_params ? this.space_xc2 : this.space_xc; let cur_space_yc = use_alt_params ? this.space_yc2 : this.space_yc; let cur_move_ya = use_alt_params ? this.move_ya2 : this.move_ya; let cur_space_xd = use_alt_params ? this.space_xd2 : this.space_xd; let cur_space_yd = use_alt_params ? this.space_yd2 : this.space_yd; let cur_move_xb = use_alt_params ? this.move_xb2 : this.move_xb; let cur_move_yb = use_alt_params ? this.move_yb2 : this.move_yb; let cur_move_tr_x = use_alt_params ? this.move_tr_x2 : this.move_tr_x; let cur_move_tr_y = use_alt_params ? this.move_tr_y2 : this.move_tr_y; let cur_move_br_x = use_alt_params ? this.move_br_x2 : this.move_br_x; let cur_space_z = use_alt_params ? this.space_z2 : this.space_z; let cur_move_z = use_alt_params ? this.move_z2 : this.move_z; let modified_x_idx = processed_original_x_idx; let modified_y_idx = processed_original_y_idx; if (processed_original_y_idx >= 0) { if (processed_original_x_idx >= 0) { modified_y_idx = cur_space_ya * processed_original_y_idx + cur_move_tr_y; modified_x_idx = cur_space_xa * processed_original_x_idx + cur_move_tr_x; } else  { modified_y_idx = cur_space_yb * processed_original_y_idx; modified_x_idx =  -(cur_space_xb * processed_original_x_idx + cur_move_xa); } } else  { if (processed_original_x_idx >= 0) { modified_y_idx =  -(cur_space_yc * processed_original_y_idx + cur_move_ya); modified_x_idx = cur_space_xc * processed_original_x_idx + cur_move_br_x; } else  { modified_y_idx =  -(cur_space_yd * processed_original_y_idx + cur_move_yb); modified_x_idx =  -(cur_space_xd * processed_original_x_idx + cur_move_xb); } } let modified_z_idx = processed_original_z_idx * cur_space_z + cur_move_z; let final_x = dx + modified_x_idx * actual_cell_size; let final_y = dy + modified_y_idx * actual_cell_size; let final_z = dz + modified_z_idx * actual_cell_size; pVarTP.x += pAmount * final_x; pVarTP.y += pAmount * (this.invert_y_output === 1 ?  -final_y : final_y); pVarTP.z += pAmount * (this.invert_z_output === 1 ?  -final_z : final_z); if (this.mirror_x > 0 && pContext.random() < 0.5) pVarTP.x =  -pVarTP.x; if (this.mirror_y > 0 && pContext.random() < 0.5) pVarTP.y =  -pVarTP.y; if (this.mirror_z > 0 && pContext.random() < 0.5) pVarTP.z =  -pVarTP.z; pVarTP.x += this.offset_x; pVarTP.y += this.offset_y; pVarTP.z += this.offset_z; }
+  getParameterNames() { return Cell3DFunc.paramNames; }
+  getParameterValues() { return [this.size, this.a, this.grid_rot_x, this.grid_rot_y, this.grid_rot_z, this.cell_idx_power_x, this.cell_idx_power_y, this.cell_idx_power_z, this.dxdydz_mode, this.cell_scale_x, this.cell_scale_y, this.cell_scale_z, this.cell_power_x, this.cell_power_y, this.cell_power_z, this.cell_rot_x, this.cell_rot_y, this.cell_rot_z, this.space_xa, this.space_ya, this.space_xb, this.space_yb, this.move_xa, this.space_xc, this.space_yc, this.move_ya, this.space_xd, this.space_yd, this.move_xb, this.move_yb, this.move_tr_x, this.move_tr_y, this.move_br_x, this.space_z, this.move_z, this.checkerboard_mode, this.checkerboard_invert, this.space_xa2, this.space_ya2, this.space_xb2, this.space_yb2, this.move_xa2, this.space_xc2, this.space_yc2, this.move_ya2, this.space_xd2, this.space_yd2, this.move_xb2, this.move_yb2, this.move_tr_x2, this.move_tr_y2, this.move_br_x2, this.space_z2, this.move_z2, this.mirror_x, this.mirror_y, this.mirror_z, this.invert_y_output, this.invert_z_output, this.offset_x, this.offset_y, this.offset_z, this.color_mode, this.cidx_scale_x, this.cidx_scale_y, this.cidx_scale_z, this.cidx_offset, this.cdist_scale, this.color_q1, this.color_q2, this.color_q3, this.color_q4, this.color_use_z_sign, this.color_z_neg_offset, this.cz_scale, this.cz_offset]; }
+  setParameter(pName, pValue) { if (__strEq(Cell3DFunc.PARAM_SIZE, pName, true)) this.size = pValue; else  if (__strEq(Cell3DFunc.PARAM_A, pName, true)) this.a = pValue; else  if (__strEq(Cell3DFunc.PARAM_GRID_ROT_X, pName, true)) this.grid_rot_x = pValue; else  if (__strEq(Cell3DFunc.PARAM_GRID_ROT_Y, pName, true)) this.grid_rot_y = pValue; else  if (__strEq(Cell3DFunc.PARAM_GRID_ROT_Z, pName, true)) this.grid_rot_z = pValue; else  if (__strEq(Cell3DFunc.PARAM_CELL_IDX_POWER_X, pName, true)) this.cell_idx_power_x = pValue; else  if (__strEq(Cell3DFunc.PARAM_CELL_IDX_POWER_Y, pName, true)) this.cell_idx_power_y = pValue; else  if (__strEq(Cell3DFunc.PARAM_CELL_IDX_POWER_Z, pName, true)) this.cell_idx_power_z = pValue; else  if (__strEq(Cell3DFunc.PARAM_DXDYDZ_MODE, pName, true)) this.dxdydz_mode = this.limitIntVal(Tools.FTOI(pValue), 0, 1); else  if (__strEq(Cell3DFunc.PARAM_CELL_SCALE_X, pName, true)) this.cell_scale_x = pValue; else  if (__strEq(Cell3DFunc.PARAM_CELL_SCALE_Y, pName, true)) this.cell_scale_y = pValue; else  if (__strEq(Cell3DFunc.PARAM_CELL_SCALE_Z, pName, true)) this.cell_scale_z = pValue; else  if (__strEq(Cell3DFunc.PARAM_CELL_POWER_X, pName, true)) this.cell_power_x = pValue; else  if (__strEq(Cell3DFunc.PARAM_CELL_POWER_Y, pName, true)) this.cell_power_y = pValue; else  if (__strEq(Cell3DFunc.PARAM_CELL_POWER_Z, pName, true)) this.cell_power_z = pValue; else  if (__strEq(Cell3DFunc.PARAM_CELL_ROT_X, pName, true)) this.cell_rot_x = pValue; else  if (__strEq(Cell3DFunc.PARAM_CELL_ROT_Y, pName, true)) this.cell_rot_y = pValue; else  if (__strEq(Cell3DFunc.PARAM_CELL_ROT_Z, pName, true)) this.cell_rot_z = pValue; else  if (__strEq(Cell3DFunc.SPACE_XA, pName, true)) this.space_xa = pValue; else  if (__strEq(Cell3DFunc.SPACE_YA, pName, true)) this.space_ya = pValue; else  if (__strEq(Cell3DFunc.SPACE_XB, pName, true)) this.space_xb = pValue; else  if (__strEq(Cell3DFunc.SPACE_YB, pName, true)) this.space_yb = pValue; else  if (__strEq(Cell3DFunc.MOVE_XA, pName, true)) this.move_xa = pValue; else  if (__strEq(Cell3DFunc.SPACE_XC, pName, true)) this.space_xc = pValue; else  if (__strEq(Cell3DFunc.SPACE_YC, pName, true)) this.space_yc = pValue; else  if (__strEq(Cell3DFunc.MOVE_YA, pName, true)) this.move_ya = pValue; else  if (__strEq(Cell3DFunc.SPACE_XD, pName, true)) this.space_xd = pValue; else  if (__strEq(Cell3DFunc.SPACE_YD, pName, true)) this.space_yd = pValue; else  if (__strEq(Cell3DFunc.MOVE_XB, pName, true)) this.move_xb = pValue; else  if (__strEq(Cell3DFunc.MOVE_YB, pName, true)) this.move_yb = pValue; else  if (__strEq(Cell3DFunc.PARAM_MOVE_TR_X, pName, true)) this.move_tr_x = pValue; else  if (__strEq(Cell3DFunc.PARAM_MOVE_TR_Y, pName, true)) this.move_tr_y = pValue; else  if (__strEq(Cell3DFunc.PARAM_MOVE_BR_X, pName, true)) this.move_br_x = pValue; else  if (__strEq(Cell3DFunc.PARAM_SPACE_Z, pName, true)) this.space_z = pValue; else  if (__strEq(Cell3DFunc.PARAM_MOVE_Z, pName, true)) this.move_z = pValue; else  if (__strEq(Cell3DFunc.PARAM_CHECKERBOARD_MODE, pName, true)) this.checkerboard_mode = this.limitIntVal(Tools.FTOI(pValue), 0, 1); else  if (__strEq(Cell3DFunc.PARAM_CHECKERBOARD_INVERT, pName, true)) this.checkerboard_invert = this.limitIntVal(Tools.FTOI(pValue), 0, 1); else  if (__strEq(Cell3DFunc.SPACE_XA2, pName, true)) this.space_xa2 = pValue; else  if (__strEq(Cell3DFunc.SPACE_YA2, pName, true)) this.space_ya2 = pValue; else  if (__strEq(Cell3DFunc.SPACE_XB2, pName, true)) this.space_xb2 = pValue; else  if (__strEq(Cell3DFunc.SPACE_YB2, pName, true)) this.space_yb2 = pValue; else  if (__strEq(Cell3DFunc.MOVE_XA2, pName, true)) this.move_xa2 = pValue; else  if (__strEq(Cell3DFunc.SPACE_XC2, pName, true)) this.space_xc2 = pValue; else  if (__strEq(Cell3DFunc.SPACE_YC2, pName, true)) this.space_yc2 = pValue; else  if (__strEq(Cell3DFunc.MOVE_YA2, pName, true)) this.move_ya2 = pValue; else  if (__strEq(Cell3DFunc.SPACE_XD2, pName, true)) this.space_xd2 = pValue; else  if (__strEq(Cell3DFunc.SPACE_YD2, pName, true)) this.space_yd2 = pValue; else  if (__strEq(Cell3DFunc.MOVE_XB2, pName, true)) this.move_xb2 = pValue; else  if (__strEq(Cell3DFunc.MOVE_YB2, pName, true)) this.move_yb2 = pValue; else  if (__strEq(Cell3DFunc.PARAM_MOVE_TR_X2, pName, true)) this.move_tr_x2 = pValue; else  if (__strEq(Cell3DFunc.PARAM_MOVE_TR_Y2, pName, true)) this.move_tr_y2 = pValue; else  if (__strEq(Cell3DFunc.PARAM_MOVE_BR_X2, pName, true)) this.move_br_x2 = pValue; else  if (__strEq(Cell3DFunc.PARAM_SPACE_Z2, pName, true)) this.space_z2 = pValue; else  if (__strEq(Cell3DFunc.PARAM_MOVE_Z2, pName, true)) this.move_z2 = pValue; else  if (__strEq(Cell3DFunc.PARAM_MIRROR_X, pName, true)) this.mirror_x = this.limitIntVal(Tools.FTOI(pValue), 0, 1); else  if (__strEq(Cell3DFunc.PARAM_MIRROR_Y, pName, true)) this.mirror_y = this.limitIntVal(Tools.FTOI(pValue), 0, 1); else  if (__strEq(Cell3DFunc.PARAM_MIRROR_Z, pName, true)) this.mirror_z = this.limitIntVal(Tools.FTOI(pValue), 0, 1); else  if (__strEq(Cell3DFunc.PARAM_INVERT_Y_OUTPUT, pName, true)) this.invert_y_output = this.limitIntVal(Tools.FTOI(pValue), 0, 1); else  if (__strEq(Cell3DFunc.PARAM_INVERT_Z_OUTPUT, pName, true)) this.invert_z_output = this.limitIntVal(Tools.FTOI(pValue), 0, 1); else  if (__strEq(Cell3DFunc.PARAM_OFFSET_X, pName, true)) this.offset_x = pValue; else  if (__strEq(Cell3DFunc.PARAM_OFFSET_Y, pName, true)) this.offset_y = pValue; else  if (__strEq(Cell3DFunc.PARAM_OFFSET_Z, pName, true)) this.offset_z = pValue; else  if (__strEq(Cell3DFunc.PARAM_COLOR_MODE, pName, true)) this.color_mode = this.limitIntVal(Tools.FTOI(pValue), 0, 1); else  if (__strEq(Cell3DFunc.PARAM_CIDX_SCALE_X, pName, true)) this.cidx_scale_x = pValue; else  if (__strEq(Cell3DFunc.PARAM_CIDX_SCALE_Y, pName, true)) this.cidx_scale_y = pValue; else  if (__strEq(Cell3DFunc.PARAM_CIDX_SCALE_Z, pName, true)) this.cidx_scale_z = pValue; else  if (__strEq(Cell3DFunc.PARAM_CIDX_OFFSET, pName, true)) this.cidx_offset = pValue; else  if (__strEq(Cell3DFunc.PARAM_CDIST_SCALE, pName, true)) this.cdist_scale = pValue; else  if (__strEq(Cell3DFunc.PARAM_COLOR_Q1, pName, true)) this.color_q1 = this.normalizeColor(pValue); else  if (__strEq(Cell3DFunc.PARAM_COLOR_Q2, pName, true)) this.color_q2 = this.normalizeColor(pValue); else  if (__strEq(Cell3DFunc.PARAM_COLOR_Q3, pName, true)) this.color_q3 = this.normalizeColor(pValue); else  if (__strEq(Cell3DFunc.PARAM_COLOR_Q4, pName, true)) this.color_q4 = this.normalizeColor(pValue); else  if (__strEq(Cell3DFunc.PARAM_COLOR_USE_Z_SIGN, pName, true)) this.color_use_z_sign = this.limitIntVal(Tools.FTOI(pValue), 0, 1); else  if (__strEq(Cell3DFunc.PARAM_COLOR_Z_NEG_OFFSET, pName, true)) this.color_z_neg_offset = pValue; else  if (__strEq(Cell3DFunc.PARAM_CZ_SCALE, pName, true)) this.cz_scale = pValue; else  if (__strEq(Cell3DFunc.PARAM_CZ_OFFSET, pName, true)) this.cz_offset = pValue; else  throw new Error("Cell3DFunc"); }
+  getRessourceNames() { return Cell3DFunc.ressourceNames; }
+  getName() { return "cell3D"; }
+  static get __paramKinds() { return "ddddddddiddddddddddddddddddddddddddiidddddddddddddddddiiiiidddidddddddddiddd"; }
+}
+Cell3DFunc.serialVersionUID = 1;
+Cell3DFunc.PARAM_SIZE = "size";
+Cell3DFunc.PARAM_A = "a";
+Cell3DFunc.PARAM_GRID_ROT_X = "grid_rot_x";
+Cell3DFunc.PARAM_GRID_ROT_Y = "grid_rot_y";
+Cell3DFunc.PARAM_GRID_ROT_Z = "grid_rot_z";
+Cell3DFunc.PARAM_CELL_IDX_POWER_X = "cell_idx_power_x";
+Cell3DFunc.PARAM_CELL_IDX_POWER_Y = "cell_idx_power_y";
+Cell3DFunc.PARAM_CELL_IDX_POWER_Z = "cell_idx_power_z";
+Cell3DFunc.PARAM_DXDYDZ_MODE = "dxdydz_mode";
+Cell3DFunc.PARAM_CELL_SCALE_X = "cell_scale_x";
+Cell3DFunc.PARAM_CELL_SCALE_Y = "cell_scale_y";
+Cell3DFunc.PARAM_CELL_SCALE_Z = "cell_scale_z";
+Cell3DFunc.PARAM_CELL_POWER_X = "cell_power_x";
+Cell3DFunc.PARAM_CELL_POWER_Y = "cell_power_y";
+Cell3DFunc.PARAM_CELL_POWER_Z = "cell_power_z";
+Cell3DFunc.PARAM_CELL_ROT_X = "cell_rot_x";
+Cell3DFunc.PARAM_CELL_ROT_Y = "cell_rot_y";
+Cell3DFunc.PARAM_CELL_ROT_Z = "cell_rot_z";
+Cell3DFunc.SPACE_XA = "space_xa";
+Cell3DFunc.SPACE_YA = "space_ya";
+Cell3DFunc.SPACE_XB = "space_xb";
+Cell3DFunc.SPACE_YB = "space_yb";
+Cell3DFunc.MOVE_XA = "move_xa";
+Cell3DFunc.SPACE_XC = "space_xc";
+Cell3DFunc.SPACE_YC = "space_yc";
+Cell3DFunc.MOVE_YA = "move_ya";
+Cell3DFunc.SPACE_XD = "space_xd";
+Cell3DFunc.SPACE_YD = "space_yd";
+Cell3DFunc.MOVE_XB = "move_xb";
+Cell3DFunc.MOVE_YB = "move_yb";
+Cell3DFunc.PARAM_MOVE_TR_X = "move_tr_x";
+Cell3DFunc.PARAM_MOVE_TR_Y = "move_tr_y";
+Cell3DFunc.PARAM_MOVE_BR_X = "move_br_x";
+Cell3DFunc.PARAM_SPACE_Z = "space_z";
+Cell3DFunc.PARAM_MOVE_Z = "move_z";
+Cell3DFunc.PARAM_CHECKERBOARD_MODE = "checker_mode";
+Cell3DFunc.PARAM_CHECKERBOARD_INVERT = "checker_invert";
+Cell3DFunc.SPACE_XA2 = "space_xa2";
+Cell3DFunc.SPACE_YA2 = "space_ya2";
+Cell3DFunc.SPACE_XB2 = "space_xb2";
+Cell3DFunc.SPACE_YB2 = "space_yb2";
+Cell3DFunc.MOVE_XA2 = "move_xa2";
+Cell3DFunc.SPACE_XC2 = "space_xc2";
+Cell3DFunc.SPACE_YC2 = "space_yc2";
+Cell3DFunc.MOVE_YA2 = "move_ya2";
+Cell3DFunc.SPACE_XD2 = "space_xd2";
+Cell3DFunc.SPACE_YD2 = "space_yd2";
+Cell3DFunc.MOVE_XB2 = "move_xb2";
+Cell3DFunc.MOVE_YB2 = "move_yb2";
+Cell3DFunc.PARAM_MOVE_TR_X2 = "move_tr_x2";
+Cell3DFunc.PARAM_MOVE_TR_Y2 = "move_tr_y2";
+Cell3DFunc.PARAM_MOVE_BR_X2 = "move_br_x2";
+Cell3DFunc.PARAM_SPACE_Z2 = "space_z2";
+Cell3DFunc.PARAM_MOVE_Z2 = "move_z2";
+Cell3DFunc.PARAM_MIRROR_X = "mirror_x";
+Cell3DFunc.PARAM_MIRROR_Y = "mirror_y";
+Cell3DFunc.PARAM_MIRROR_Z = "mirror_z";
+Cell3DFunc.PARAM_INVERT_Y_OUTPUT = "invert_y";
+Cell3DFunc.PARAM_INVERT_Z_OUTPUT = "invert_z";
+Cell3DFunc.PARAM_OFFSET_X = "offset_x";
+Cell3DFunc.PARAM_OFFSET_Y = "offset_y";
+Cell3DFunc.PARAM_OFFSET_Z = "offset_z";
+Cell3DFunc.PARAM_COLOR_MODE = "color_mode";
+Cell3DFunc.PARAM_CIDX_SCALE_X = "cidx_scale_x";
+Cell3DFunc.PARAM_CIDX_SCALE_Y = "cidx_scale_y";
+Cell3DFunc.PARAM_CIDX_SCALE_Z = "cidx_scale_z";
+Cell3DFunc.PARAM_CIDX_OFFSET = "cidx_offset";
+Cell3DFunc.PARAM_CDIST_SCALE = "cdist_scale";
+Cell3DFunc.PARAM_COLOR_Q1 = "color_q1";
+Cell3DFunc.PARAM_COLOR_Q2 = "color_q2";
+Cell3DFunc.PARAM_COLOR_Q3 = "color_q3";
+Cell3DFunc.PARAM_COLOR_Q4 = "color_q4";
+Cell3DFunc.PARAM_COLOR_USE_Z_SIGN = "color_use_z_sign";
+Cell3DFunc.PARAM_COLOR_Z_NEG_OFFSET = "color_z_neg_offset";
+Cell3DFunc.PARAM_CZ_SCALE = "cz_scale";
+Cell3DFunc.PARAM_CZ_OFFSET = "cz_offset";
+Cell3DFunc.RESSOURCE_DESCRIPTION = "description";
+Cell3DFunc.paramNames = [Cell3DFunc.PARAM_SIZE, Cell3DFunc.PARAM_A, Cell3DFunc.PARAM_GRID_ROT_X, Cell3DFunc.PARAM_GRID_ROT_Y, Cell3DFunc.PARAM_GRID_ROT_Z, Cell3DFunc.PARAM_CELL_IDX_POWER_X, Cell3DFunc.PARAM_CELL_IDX_POWER_Y, Cell3DFunc.PARAM_CELL_IDX_POWER_Z, Cell3DFunc.PARAM_DXDYDZ_MODE, Cell3DFunc.PARAM_CELL_SCALE_X, Cell3DFunc.PARAM_CELL_SCALE_Y, Cell3DFunc.PARAM_CELL_SCALE_Z, Cell3DFunc.PARAM_CELL_POWER_X, Cell3DFunc.PARAM_CELL_POWER_Y, Cell3DFunc.PARAM_CELL_POWER_Z, Cell3DFunc.PARAM_CELL_ROT_X, Cell3DFunc.PARAM_CELL_ROT_Y, Cell3DFunc.PARAM_CELL_ROT_Z, Cell3DFunc.SPACE_XA, Cell3DFunc.SPACE_YA, Cell3DFunc.SPACE_XB, Cell3DFunc.SPACE_YB, Cell3DFunc.MOVE_XA, Cell3DFunc.SPACE_XC, Cell3DFunc.SPACE_YC, Cell3DFunc.MOVE_YA, Cell3DFunc.SPACE_XD, Cell3DFunc.SPACE_YD, Cell3DFunc.MOVE_XB, Cell3DFunc.MOVE_YB, Cell3DFunc.PARAM_MOVE_TR_X, Cell3DFunc.PARAM_MOVE_TR_Y, Cell3DFunc.PARAM_MOVE_BR_X, Cell3DFunc.PARAM_SPACE_Z, Cell3DFunc.PARAM_MOVE_Z, Cell3DFunc.PARAM_CHECKERBOARD_MODE, Cell3DFunc.PARAM_CHECKERBOARD_INVERT, Cell3DFunc.SPACE_XA2, Cell3DFunc.SPACE_YA2, Cell3DFunc.SPACE_XB2, Cell3DFunc.SPACE_YB2, Cell3DFunc.MOVE_XA2, Cell3DFunc.SPACE_XC2, Cell3DFunc.SPACE_YC2, Cell3DFunc.MOVE_YA2, Cell3DFunc.SPACE_XD2, Cell3DFunc.SPACE_YD2, Cell3DFunc.MOVE_XB2, Cell3DFunc.MOVE_YB2, Cell3DFunc.PARAM_MOVE_TR_X2, Cell3DFunc.PARAM_MOVE_TR_Y2, Cell3DFunc.PARAM_MOVE_BR_X2, Cell3DFunc.PARAM_SPACE_Z2, Cell3DFunc.PARAM_MOVE_Z2, Cell3DFunc.PARAM_MIRROR_X, Cell3DFunc.PARAM_MIRROR_Y, Cell3DFunc.PARAM_MIRROR_Z, Cell3DFunc.PARAM_INVERT_Y_OUTPUT, Cell3DFunc.PARAM_INVERT_Z_OUTPUT, Cell3DFunc.PARAM_OFFSET_X, Cell3DFunc.PARAM_OFFSET_Y, Cell3DFunc.PARAM_OFFSET_Z, Cell3DFunc.PARAM_COLOR_MODE, Cell3DFunc.PARAM_CIDX_SCALE_X, Cell3DFunc.PARAM_CIDX_SCALE_Y, Cell3DFunc.PARAM_CIDX_SCALE_Z, Cell3DFunc.PARAM_CIDX_OFFSET, Cell3DFunc.PARAM_CDIST_SCALE, Cell3DFunc.PARAM_COLOR_Q1, Cell3DFunc.PARAM_COLOR_Q2, Cell3DFunc.PARAM_COLOR_Q3, Cell3DFunc.PARAM_COLOR_Q4, Cell3DFunc.PARAM_COLOR_USE_Z_SIGN, Cell3DFunc.PARAM_COLOR_Z_NEG_OFFSET, Cell3DFunc.PARAM_CZ_SCALE, Cell3DFunc.PARAM_CZ_OFFSET];
+Cell3DFunc.ressourceNames = [Cell3DFunc.RESSOURCE_DESCRIPTION];
+CLASSES.Cell3DFunc = Cell3DFunc;
 
 // ---- CellFunc.java
 class CellFunc extends VariationFunc {
@@ -1523,7 +1814,6 @@ CLASSES.CircleRandFunc = CircleRandFunc;
 
 // ---- CircleTrans1Func.java
 // CircleTrans1 by eralex, http://eralex61.deviantart.com/art/Circles-Plugins-126273412 */
-class CircleTrans1Func$vec2 { constructor() { this.x = 0; this.y = 0; } }
 class CircleTrans1Func extends VariationFunc {
   constructor() { super(); this.Sc = 1.0; this.Dens = 0.5; this.X = 10.0; this.Y = 10.0; this.Seed = 0; }
   DiscretNoise2(X, Y) { let n = X + Math.imul(Y, 57); n = (n << 13) ^ n; return ((Math.imul(n, (Math.imul(Math.imul(n, n), 15731) + 789221)) + 1376312589) & 0x7fffffff) * CircleTrans1Func.AM; }
@@ -1544,6 +1834,9 @@ CircleTrans1Func.PARAM_Y = "Y";
 CircleTrans1Func.PARAM_SEED = "Seed";
 CircleTrans1Func.paramNames = [CircleTrans1Func.PARAM_SC, CircleTrans1Func.PARAM_DENS, CircleTrans1Func.PARAM_X, CircleTrans1Func.PARAM_Y, CircleTrans1Func.PARAM_SEED];
 CircleTrans1Func.AM = 1.0 / 2147483647;
+class CircleTrans1Func$vec2 {
+  constructor() { this.x = 0; this.y = 0; }
+}
 CLASSES.CircleTrans1Func = CircleTrans1Func;
 
 // ---- CirclesplitFunc.java
@@ -1793,6 +2086,35 @@ ColorWheelFunc.PARAM_SECTORS = "sectors";
 ColorWheelFunc.PARAM_SPEED = "speed";
 ColorWheelFunc.paramNames = [ColorWheelFunc.PARAM_SECTORS, ColorWheelFunc.PARAM_SPEED];
 CLASSES.ColorWheelFunc = ColorWheelFunc;
+
+// ---- CombimirrorFunc.java
+// by Thomas Michels and the great support by Brad Stefanov
+// https://www.jwfsanctuary.club/custom-variations/custom-variation-combimirror-final-release/
+class CombimirrorFunc extends VariationFunc {
+  constructor() { super(); this.vmirror = 1.0; this.vmove = 0.05; this.hmirror = 0.5; this.hmove = 0.35; this.zmirror = 0.0; this.zmove = 0.0; this.pmirror = 0.0; this.pmovex = 0.05; this.pmovey = 0.0; this.vcolorshift = 0.0; this.hcolorshift = 0.0; this.zcolorshift = 0.0; this.pcolorshift = 0.0; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let z = new Complex(pAffineTP.x, pAffineTP.y); let z2 = new Complex(pAffineTP.z, pAffineTP.y); z.Scale(pAmount); z2.Scale(pAmount); pVarTP.x = z.re; pVarTP.y = z.im; pVarTP.z = z2.re; if (pContext.random() > this.pmirror / 2) { pVarTP.x =  -pVarTP.x + this.pmovex; pVarTP.y =  -pVarTP.y + this.pmovey; pVarTP.color = fmod(pVarTP.color + this.pcolorshift, 1.0); } if (pContext.random() < this.vmirror / 2) { pVarTP.x =  -pVarTP.x + this.vmove; pVarTP.color = fmod(pVarTP.color + this.vcolorshift, 1.0); } if (pContext.random() < this.hmirror / 2) { pVarTP.y =  -pVarTP.y + this.hmove; pVarTP.color = fmod(pVarTP.color + this.hcolorshift, 1.0); } if (pContext.random() < this.zmirror / 2) { pVarTP.z =  -pVarTP.z + this.zmove; pVarTP.color = fmod(pVarTP.color + this.zcolorshift, 1.0); } }
+  getParameterNames() { return CombimirrorFunc.paramNames; }
+  getParameterValues() { return [this.vmirror, this.vmove, this.hmirror, this.hmove, this.zmirror, this.zmove, this.pmirror, this.pmovex, this.pmovey, this.vcolorshift, this.hcolorshift, this.zcolorshift, this.pcolorshift]; }
+  setParameter(pName, pValue) { if (__strEq(CombimirrorFunc.PARAM_VMIRROR, pName, true)) this.vmirror = pValue; else  if (__strEq(CombimirrorFunc.PARAM_VMOVE, pName, true)) this.vmove = pValue; else  if (__strEq(CombimirrorFunc.PARAM_HMIRROR, pName, true)) this.hmirror = pValue; else  if (__strEq(CombimirrorFunc.PARAM_HMOVE, pName, true)) this.hmove = pValue; else  if (__strEq(CombimirrorFunc.PARAM_ZMIRROR, pName, true)) this.zmirror = pValue; else  if (__strEq(CombimirrorFunc.PARAM_ZMOVE, pName, true)) this.zmove = pValue; else  if (__strEq(CombimirrorFunc.PARAM_PMIRROR, pName, true)) this.pmirror = pValue; else  if (__strEq(CombimirrorFunc.PARAM_PMOVEX, pName, true)) this.pmovex = pValue; else  if (__strEq(CombimirrorFunc.PARAM_PMOVEY, pName, true)) this.pmovey = pValue; else  if (__strEq(CombimirrorFunc.PARAM_VCOLORSHIFT, pName, true)) this.vcolorshift = pValue; else  if (__strEq(CombimirrorFunc.PARAM_HCOLORSHIFT, pName, true)) this.hcolorshift = pValue; else  if (__strEq(CombimirrorFunc.PARAM_ZCOLORSHIFT, pName, true)) this.zcolorshift = pValue; else  if (__strEq(CombimirrorFunc.PARAM_PCOLORSHIFT, pName, true)) this.pcolorshift = pValue; else  throw new Error("CombimirrorFunc"); }
+  getName() { return "combimirror"; }
+  static get __paramKinds() { return "ddddddddddddd"; }
+}
+CombimirrorFunc.serialVersionUID = 1;
+CombimirrorFunc.PARAM_VMIRROR = "vmirror";
+CombimirrorFunc.PARAM_VMOVE = "vmove";
+CombimirrorFunc.PARAM_HMIRROR = "hmirror";
+CombimirrorFunc.PARAM_HMOVE = "hmove";
+CombimirrorFunc.PARAM_ZMIRROR = "zmirror";
+CombimirrorFunc.PARAM_ZMOVE = "zmove";
+CombimirrorFunc.PARAM_PMIRROR = "pmirror";
+CombimirrorFunc.PARAM_PMOVEX = "pmovex";
+CombimirrorFunc.PARAM_PMOVEY = "pmovey";
+CombimirrorFunc.PARAM_VCOLORSHIFT = "vcolorshift";
+CombimirrorFunc.PARAM_HCOLORSHIFT = "hcolorshift";
+CombimirrorFunc.PARAM_ZCOLORSHIFT = "zcolorshift";
+CombimirrorFunc.PARAM_PCOLORSHIFT = "pcolorshift";
+CombimirrorFunc.paramNames = [CombimirrorFunc.PARAM_VMIRROR, CombimirrorFunc.PARAM_VMOVE, CombimirrorFunc.PARAM_HMIRROR, CombimirrorFunc.PARAM_HMOVE, CombimirrorFunc.PARAM_ZMIRROR, CombimirrorFunc.PARAM_ZMOVE, CombimirrorFunc.PARAM_PMIRROR, CombimirrorFunc.PARAM_PMOVEX, CombimirrorFunc.PARAM_PMOVEY, CombimirrorFunc.PARAM_VCOLORSHIFT, CombimirrorFunc.PARAM_HCOLORSHIFT, CombimirrorFunc.PARAM_ZCOLORSHIFT, CombimirrorFunc.PARAM_PCOLORSHIFT];
+CLASSES.CombimirrorFunc = CombimirrorFunc;
 
 // ---- ComplexFunc.java
 // complex vars by cothe */
@@ -2083,6 +2405,16 @@ class CoshFunc extends SimpleVariationFunc {
 CoshFunc.serialVersionUID = 1;
 CLASSES.CoshFunc = CoshFunc;
 
+// ---- CoshqFunc.java
+// Coshq by zephyrtronium http://zephyrtronium.deviantart.com/art/Quaternion-Apo-Plugin-Pack-165451482 */
+class CoshqFunc extends SimpleVariationFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let abs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z); let s = sin(abs_v); let c = cos(abs_v); let sh = sinh(pAffineTP.x); let ch = cosh(pAffineTP.x); let C = pAmount * sh * s / abs_v; pVarTP.x += pAmount * ch * c; pVarTP.y += C * pAffineTP.y; pVarTP.z += C * pAffineTP.z; }
+  getName() { return "coshq"; }
+}
+CoshqFunc.serialVersionUID = 1;
+CLASSES.CoshqFunc = CoshqFunc;
+
 // ---- CosineFunc.java
 // based on code from the cudaLibrary.xml compilation, created by Steven Brodhead Sr.
 class CosineFunc extends SimpleVariationFunc {
@@ -2092,6 +2424,16 @@ class CosineFunc extends SimpleVariationFunc {
 }
 CosineFunc.serialVersionUID = 1;
 CLASSES.CosineFunc = CosineFunc;
+
+// ---- CosqFunc.java
+// Cosq by zephyrtronium http://zephyrtronium.deviantart.com/art/Quaternion-Apo-Plugin-Pack-165451482 */
+class CosqFunc extends SimpleVariationFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let abs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z); let s = sin(pAffineTP.x); let c = cos(pAffineTP.x); let sh = sinh(abs_v); let ch = cosh(abs_v); let C =  -pAmount * s * sh / abs_v; pVarTP.x += pAmount * c * ch; pVarTP.y += C * pAffineTP.y; pVarTP.z += C * pAffineTP.z; }
+  getName() { return "cosq"; }
+}
+CosqFunc.serialVersionUID = 1;
+CLASSES.CosqFunc = CosqFunc;
 
 // ---- Cot2_BSFunc.java
 // complex vars by cothe */
@@ -2152,6 +2494,26 @@ class CothFunc extends SimpleVariationFunc {
 }
 CothFunc.serialVersionUID = 1;
 CLASSES.CothFunc = CothFunc;
+
+// ---- CothqFunc.java
+// Cothq by zephyrtronium http://zephyrtronium.deviantart.com/art/Quaternion-Apo-Plugin-Pack-165451482 */
+class CothqFunc extends SimpleVariationFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let abs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z); let s = sin(abs_v); let c = cos(abs_v); let sh = sinh(pAffineTP.x); let ch = cosh(pAffineTP.x); let sysz = sqr(pAffineTP.y) + sqr(pAffineTP.z); let ni = pAmount / (sqr(pAffineTP.x) + sysz); let C = ch * s / abs_v; let B = sh * s / abs_v; let stcv = sh * c; let nstcv =  -stcv; let ctcv = ch * c; pVarTP.x += (stcv * ctcv + C * B * sysz) * ni; pVarTP.y += (nstcv * B * pAffineTP.y + C * pAffineTP.y * ctcv) * ni; pVarTP.z += (nstcv * B * pAffineTP.z + C * pAffineTP.z * ctcv) * ni; }
+  getName() { return "cothq"; }
+}
+CothqFunc.serialVersionUID = 1;
+CLASSES.CothqFunc = CothqFunc;
+
+// ---- CotqFunc.java
+// Cotq by zephyrtronium http://zephyrtronium.deviantart.com/art/Quaternion-Apo-Plugin-Pack-165451482 */
+class CotqFunc extends SimpleVariationFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let abs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z); let s = sin(pAffineTP.x); let c = cos(pAffineTP.x); let sh = sinh(abs_v); let ch = cosh(abs_v); let sysz = sqr(pAffineTP.y) + sqr(pAffineTP.z); let ni = pAmount / (sqr(pAffineTP.x) + sysz); let C = c * sh / abs_v; let B =  -s * sh / abs_v; let stcv = s * ch; let nstcv =  -stcv; let ctcv = c * ch; pVarTP.x += (stcv * ctcv + C * B * sysz) * ni; pVarTP.y -= (nstcv * B * pAffineTP.y + C * pAffineTP.y * ctcv) * ni; pVarTP.z -= (nstcv * B * pAffineTP.z + C * pAffineTP.z * ctcv) * ni; }
+  getName() { return "cotq"; }
+}
+CotqFunc.serialVersionUID = 1;
+CLASSES.CotqFunc = CotqFunc;
 
 // ---- CrobFunc.java
 // crob by FractalDesire, https://fractaldesire.deviantart.com/art/crob-plugin-260173724
@@ -2256,6 +2618,25 @@ class CrossFunc extends SimpleVariationFunc {
 CrossFunc.serialVersionUID = 1;
 CLASSES.CrossFunc = CrossFunc;
 
+// ---- CrownFunc.java
+// http://paulbourke.net/fractals/crown/
+class CrownFunc extends VariationFunc {
+  constructor() { super(); this.a = 5; this.b = JMath.log(2) / JMath.log(3); }
+  init(pContext, pLayer, pXForm, pAmount) {  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let x = 0, y = 0, z = 0; let t = ( -M_PI + 2.0 * M_PI * pContext.random()); let wt = new Complex(0.0, 0.0); for (let k = 1; k < 15; k++) { let denom = MathLib.pow(this.a, this.b * k); let sign = (k % 2 === 0) ?  -1.0 : 1.0; let th = MathLib.pow(this.a, k) * t * sign; wt.Add(new Complex(sin(th) / denom, cos(th) / denom)); } x = wt.re; y = wt.im; z = MathLib.pow(wt.Mag2(), 2); pVarTP.x += x * pAmount; pVarTP.y += y * pAmount; pVarTP.z += z * pAmount; pVarTP.color = fmod(fabs((sqr(pVarTP.x) + sqr(pVarTP.y))), 1.0); }
+  getName() { return "crown_js"; }
+  getParameterNames() { return CrownFunc.paramNames; }
+  getParameterValues() { return [this.a, this.b]; }
+  setParameter(pName, pValue) { if (__strEq(pName, CrownFunc.PARAM_A, true)) { this.a = pValue; } else  if (__strEq(pName, CrownFunc.PARAM_B, true)) { this.b = pValue; } else  throw new Error("CrownFunc"); }
+  randomize() { this.a = JMath.random() * 5.0 + 1.25; this.b = JMath.random() * 0.75 + 0.25; }
+  static get __paramKinds() { return "dd"; }
+}
+CrownFunc.serialVersionUID = 1;
+CrownFunc.PARAM_A = "a";
+CrownFunc.PARAM_B = "b";
+CrownFunc.paramNames = [CrownFunc.PARAM_A, CrownFunc.PARAM_B];
+CLASSES.CrownFunc = CrownFunc;
+
 // ---- Csc2_BSFunc.java
 // complex vars by cothe */
 class Csc2_BSFunc extends VariationFunc {
@@ -2337,6 +2718,26 @@ class CschFunc extends SimpleVariationFunc {
 }
 CschFunc.serialVersionUID = 1;
 CLASSES.CschFunc = CschFunc;
+
+// ---- CschqFunc.java
+// Cschq by zephyrtronium http://zephyrtronium.deviantart.com/art/Quaternion-Apo-Plugin-Pack-165451482 */
+class CschqFunc extends SimpleVariationFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let abs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z); let s = sin(abs_v); let c = cos(abs_v); let sh = sinh(pAffineTP.x); let ch = cosh(pAffineTP.x); let ni = pAmount / (sqr(pAffineTP.x) + sqr(pAffineTP.y) + sqr(pAffineTP.z)); let C = ni * ch * s / abs_v; pVarTP.x += sh * c * ni; pVarTP.y -= C * pAffineTP.y; pVarTP.z -= C * pAffineTP.z; }
+  getName() { return "cschq"; }
+}
+CschqFunc.serialVersionUID = 1;
+CLASSES.CschqFunc = CschqFunc;
+
+// ---- CscqFunc.java
+// Cscq by zephyrtronium http://zephyrtronium.deviantart.com/art/Quaternion-Apo-Plugin-Pack-165451482 */
+class CscqFunc extends SimpleVariationFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let abs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z); let s = sin(pAffineTP.x); let c = cos(pAffineTP.x); let sh = sinh(abs_v); let ch = cosh(abs_v); let ni = pAmount / (sqr(pAffineTP.x) + sqr(pAffineTP.y) + sqr(pAffineTP.z)); let C = ni * c * sh / abs_v; pVarTP.x += s * ch * ni; pVarTP.y -= C * pAffineTP.y; pVarTP.z -= C * pAffineTP.z; }
+  getName() { return "cscq"; }
+}
+CscqFunc.serialVersionUID = 1;
+CLASSES.CscqFunc = CscqFunc;
 
 // ---- CubicLattice3DFunc.java
 // cubicLattice_3D by Larry Berlin, http://aporev.deviantart.com/art/3D-Plugins-Collection-One-138514007?q=gallery%3Aaporev%2F8229210&qo=15 */
@@ -2541,6 +2942,26 @@ class CylinderFunc extends SimpleVariationFunc {
 }
 CylinderFunc.serialVersionUID = 1;
 CLASSES.CylinderFunc = CylinderFunc;
+
+// ---- DCBubbleFunc.java
+// corrected version of dc_bubble by Xyrus02, http://apophysis-7x.org/extensions */
+class DCBubbleFunc extends VariationFunc {
+  constructor() { super(); this.centerx = 0.0; this.centery = 0.0; this.scale = 1.0; this.invert = 1; this.bdcs = 0; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let r = ((pAffineTP.x * pAffineTP.x + pAffineTP.y * pAffineTP.y) / 4.0 + 1.0); let t = pAmount / r; pVarTP.x += t * pAffineTP.x; pVarTP.y += t * pAffineTP.y; pVarTP.z += pAmount * (2.0 / (this.invert === 1 ? t : r) - 1.0); pVarTP.color = fmod(fabs(this.bdcs * (sqr(pVarTP.x + this.centerx) + sqr(pVarTP.y + this.centery))), 1.0); }
+  getParameterNames() { return DCBubbleFunc.paramNames; }
+  getParameterValues() { return [this.centerx, this.centery, this.scale, this.invert]; }
+  setParameter(pName, pValue) { if (__strEq(DCBubbleFunc.PARAM_CENTERX, pName, true)) this.centerx = pValue; else  if (__strEq(DCBubbleFunc.PARAM_CENTERY, pName, true)) this.centery = pValue; else  if (__strEq(DCBubbleFunc.PARAM_SCALE, pName, true)) this.scale = pValue; else  if (__strEq(DCBubbleFunc.PARAM_INVERT, pName, true)) this.invert = Tools.limitValue(__toInt(pValue), 0, 1); else  throw new Error("DCBubbleFunc"); }
+  getName() { return "dc_bubble"; }
+  init(pContext, pLayer, pXForm, pAmount) { this.bdcs = 1.0 / (this.scale === 0.0 ? 10E-6 : this.scale); }
+  static get __paramKinds() { return "dddi"; }
+}
+DCBubbleFunc.serialVersionUID = 1;
+DCBubbleFunc.PARAM_CENTERX = "centerx";
+DCBubbleFunc.PARAM_CENTERY = "centery";
+DCBubbleFunc.PARAM_SCALE = "scale";
+DCBubbleFunc.PARAM_INVERT = "invert";
+DCBubbleFunc.paramNames = [DCBubbleFunc.PARAM_CENTERX, DCBubbleFunc.PARAM_CENTERY, DCBubbleFunc.PARAM_SCALE, DCBubbleFunc.PARAM_INVERT];
+CLASSES.DCBubbleFunc = DCBubbleFunc;
 
 // ---- DCCarpet3DFunc.java
 // dc_carpet by Xyrus02, http://apophysis-7x.org/extensions
@@ -3043,6 +3464,51 @@ DopplerFunc.PARAM_SPEED = "speed";
 DopplerFunc.paramNames = [DopplerFunc.PARAM_DIR, DopplerFunc.PARAM_SPEED];
 CLASSES.DopplerFunc = DopplerFunc;
 
+// ---- DragonFunc.java
+// @author Jesus Sosa
+// http://introcs.cs.princeton.edu/java/32class/Dragon.java.html
+// specified by the minimum capacity argument.
+// determine sign based on orientation of endpoint2 relative to endpoint1
+class DragonFunc extends VariationFunc {
+  constructor() { super(); this.level = 2; this.line_thickness_param = 0.5; this.line_thickness = 0; this.turtle = null; this.endpoint1 = new DragonFunc$DoublePoint2D(); this.endpoint2 = new DragonFunc$DoublePoint2D(); }
+  nogard(n) { if (n === 0) { this.turtle.goForward(1.0); } else  { this.dragon(n - 1); this.turtle.turnLeft( -90); this.nogard(n - 1); } }
+  dragon(n) { if (n === 0) { this.turtle.goForward(1.0); } else  { this.dragon(n - 1); this.turtle.turnLeft(90); this.nogard(n - 1); } }
+  Dragon(n) { this.turtle = new DragonFunc$Turtle(0.0, 0.0, 0.0); this.dragon(n); }
+  init(pContext, pLayer, pXForm, pAmount) { this.line_thickness = this.line_thickness_param / 100; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let x1 = 0.0; let y1 = 0.0; let x2 = 0.0; let y2 = 0.0; this.turtle.getPoint(this.endpoint1); x1 = this.endpoint1.x; y1 = this.endpoint1.y; this.turtle.getPoint(this.endpoint2); x2 = this.endpoint2.x; y2 = this.endpoint2.y; let ydiff = y2 - y1; let xdiff = x2 - x1; let m = 0; if (xdiff === 0) m = 10000; else  m = ydiff / xdiff; let line_length = MathLib.sqrt((xdiff * xdiff) + (ydiff * ydiff)); let xout = 0, yout = 0; let xoffset = 0, yoffset = 0; let d = pContext.random() * line_length; xoffset = d / MathLib.sqrt(1 + m * m); if (x2 < x1) { xoffset =  -1 * xoffset; } yoffset = JMath.abs(m * xoffset); if (y2 < y1) { yoffset =  -1 * yoffset; } if (this.line_thickness !== 0) { xoffset += ((pContext.random() - 0.5) * this.line_thickness); yoffset += ((pContext.random() - 0.5) * this.line_thickness); } xout = x1 + xoffset; yout = y1 + yoffset; pVarTP.x += pAmount * xout; pVarTP.y += pAmount * yout; if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getParameterNames() { return DragonFunc.paramNames; }
+  getParameterValues() { return [this.level, this.line_thickness_param]; }
+  setParameter(pName, pValue) { if (__strEq(DragonFunc.PARAM_LEVEL, pName, true)) { this.level = this.limitIntVal(Tools.FTOI(pValue), 1, 21); this.turtle = new DragonFunc$Turtle(0.0, 0.0, 0.0); this.Dragon(this.level); } else  if (__strEq(DragonFunc.PARAM_LINE_THICKNESS, pName, true)) this.line_thickness_param = pValue; else  throw new Error("DragonFunc"); }
+  getName() { return "dragon_js"; }
+  static get __paramKinds() { return "id"; }
+}
+DragonFunc.serialVersionUID = 1;
+DragonFunc.PARAM_LEVEL = "level";
+DragonFunc.PARAM_LINE_THICKNESS = "line_thickness";
+DragonFunc.paramNames = [DragonFunc.PARAM_LEVEL, DragonFunc.PARAM_LINE_THICKNESS];
+class DragonFunc$DynamicArray {
+  constructor(...__a) { this.data = null; this.f$size = 0; if (__a.length === 0) {  this.data = new Float64Array(16); this.f$size = 0; } else if (__a.length === 1) { let capacity = __a[0]; if (capacity < 16) capacity = 16; this.data = new Float64Array(capacity); this.f$size = 0; } }
+  ensureCapacity(minCapacity) { let oldCapacity = this.data.length; if (minCapacity > oldCapacity) { let newCapacity = (Math.imul(oldCapacity, 2)); if (newCapacity < minCapacity) newCapacity = minCapacity; this.data = Arrays.copyOf(this.data, newCapacity); } }
+  size() { return this.f$size; }
+  isEmpty() { return this.f$size === 0; }
+  rangeCheck(index) { if (index >= this.f$size || index < 0) throw new Error("DragonFunc$DynamicArray"); }
+  get(index) { this.rangeCheck(index); return this.data[index]; }
+  add(element) { this.ensureCapacity(this.f$size + 1); this.data[this.f$size++] = element; return true; }
+  clear() { this.f$size = 0; }
+  set(index, element) { this.rangeCheck(index); let oldValue = this.data[index]; this.data[index] = element; return oldValue; }
+  capacity() { return this.data.length; }
+}
+class DragonFunc$Turtle {
+  constructor(x0, y0, a0) { this.tx = 0; this.ty = 0; this.tangle = 0; this.idx = 0; this.xpoints = new DragonFunc$DynamicArray(1000); this.ypoints = new DragonFunc$DynamicArray(1000); this.tx = x0; this.ty = y0; this.tangle = a0; }
+  turnLeft(delta) { this.tangle += delta; }
+  goForward(step) { let oldx = this.tx; let oldy = this.ty; this.tx += step * MathLib.cos(JMath.toRadians(this.tangle)); this.ty += step * MathLib.sin(JMath.toRadians(this.tangle)); this.xpoints.add(oldx); this.ypoints.add(oldy); this.xpoints.add(this.tx); this.ypoints.add(this.ty); }
+  getPoint(result) { result.x = this.xpoints.get(this.idx); result.y = this.ypoints.get(this.idx); this.idx++; if (this.idx >= this.xpoints.size()) this.idx = 0; }
+}
+class DragonFunc$DoublePoint2D {
+  constructor() { this.x = 0; this.y = 0; }
+}
+CLASSES.DragonFunc = DragonFunc;
+
 // ---- DragonScaleFunc.java
 class DragonScaleFunc extends VariationFunc {
   constructor() { super(); this.freq = 3.0; this.relief = 0.4; }
@@ -3060,6 +3526,58 @@ DragonScaleFunc.PARAM_FREQ = "freq";
 DragonScaleFunc.PARAM_RELIEF = "relief";
 DragonScaleFunc.paramNames = [DragonScaleFunc.PARAM_FREQ, DragonScaleFunc.PARAM_RELIEF];
 CLASSES.DragonScaleFunc = DragonScaleFunc;
+
+// ---- DrunkenTilesFunc.java
+// Applies LazyJess+Twist effects locally around centers based on a grid,
+// Initializes calculated values based on parameters if needed.
+// Determine twist normalization based on boundary shape for smoother twist near edges
+// Clamp 0-1, used by Star5, StarN, Ring
+// Clamp 0-1, used by Cross
+class DrunkenTilesFunc extends VariationFunc {
+  constructor() { super(); this.seed = 1; this.cellsize = 0.5; this.radius_factor = 1.0; this.offset_strength = 0.25; this.shape_boundary_type = 0; this.aspect_ratio = 1.0; this.inner_radius_factor = 0.5; this.arm_width_factor = 0.3; this.spacing = 0.1; this.inner_twist = 0.0; this.outer_twist = JMath.PI; this.flowerPetals = 5; this.starPoints = 5; this.cloudAmplitude = 0.2; this.cloudFrequency = 5.0; this.random = new Random(); this.needsReinitCalcs = true; this.radius = 0; this._r2 = 0; }
+  initializeIfNeeded() { if (this.needsReinitCalcs) { if (this.cellsize <= 1e-9) this.cellsize = 1e-9; this.radius = JMath.abs(this.cellsize * 0.5 * this.radius_factor); if (this.radius <= 1e-9) this.radius = 1e-9; this._r2 = this.radius * this.radius; this.needsReinitCalcs = false; } if (this._r2 <= 0 && this.radius > 1e-9) this._r2 = this.radius * this.radius; if (this.radius <= 0 && this.cellsize > 1e-9 && this.radius_factor > 1e-9) { this.radius = JMath.abs(this.cellsize * 0.5 * this.radius_factor); this._r2 = this.radius * this.radius; } }
+  static pointSign(p1x, p1y, p2x, p2y, p3x, p3y) { return (p1x - p3x) * (p2y - p3y) - (p2x - p3x) * (p1y - p3y); }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { this.initializeIfNeeded(); if (this.cellsize <= 1e-9 || this.radius <= 1e-9) { pVarTP.x += pAmount * pAffineTP.x; pVarTP.y += pAmount * pAffineTP.y; if (pContext.isPreserveZCoordinate()) pVarTP.z += pAmount * pAffineTP.z; return ; } let inputX = pAffineTP.x; let inputY = pAffineTP.y; let finalX = inputX; let finalY = inputY; let invCellSize = 1.0 / this.cellsize; let ix = __toInt(JMath.floor(inputX * invCellSize)); let iy = __toInt(JMath.floor(inputY * invCellSize)); let Cx_reg = (ix + 0.5) * this.cellsize; let Cy_reg = (iy + 0.5) * this.cellsize; let cellSeed = this.seed ^ (Integer.hashCode(ix) * 31) ^ Integer.hashCode(iy); if (this.random === null) this.random = new Random(); this.random.setSeed(cellSeed); let Ox = (this.random.nextDouble() * 2.0 - 1.0) * this.offset_strength * this.cellsize; let Oy = (this.random.nextDouble() * 2.0 - 1.0) * this.offset_strength * this.cellsize; let Cx_pert = Cx_reg + Ox; let Cy_pert = Cy_reg + Oy; let Lx = inputX - Cx_pert; let Ly = inputY - Cy_pert; let localDistSq =  -1.0; let apply_effect = false; let currentBoundaryType = this.shape_boundary_type; switch (currentBoundaryType) { case DrunkenTilesFunc.BOUNDARY_CIRCLE: localDistSq = Lx * Lx + Ly * Ly; if (localDistSq <= this._r2) apply_effect = true; break; case DrunkenTilesFunc.BOUNDARY_SQUARE: if (JMath.abs(Lx) <= this.radius && JMath.abs(Ly) <= this.radius) { apply_effect = true; localDistSq = Lx * Lx + Ly * Ly; } break; case DrunkenTilesFunc.BOUNDARY_ELLIPSE: { let ar = JMath.max(1e-9, JMath.abs(this.aspect_ratio)); let rx = this.radius; let ry = this.radius / ar; let rx_sq = rx * rx; let ry_sq = ry * ry; if (rx_sq > 1e-12 && ry_sq > 1e-12) { if (((Lx * Lx) / rx_sq + (Ly * Ly) / ry_sq) <= 1.0) { apply_effect = true; localDistSq = Lx * Lx + Ly * Ly; } } break; } case DrunkenTilesFunc.BOUNDARY_TRIANGLE: { let r = this.radius; let s32 = JMath.sqrt(3.0) / 2.0; let v1x = 0, v1y = r; let v2x = r * s32, v2y =  -r / 2.0; let v3x =  -r * s32, v3y =  -r / 2.0; let d1 = DrunkenTilesFunc.pointSign(Lx, Ly, v1x, v1y, v2x, v2y); let d2 = DrunkenTilesFunc.pointSign(Lx, Ly, v2x, v2y, v3x, v3y); let d3 = DrunkenTilesFunc.pointSign(Lx, Ly, v3x, v3y, v1x, v1y); let hn = (d1 < 0) || (d2 < 0) || (d3 < 0); let hp = (d1 > 0) || (d2 > 0) || (d3 > 0); if ( !(hn && hp)) { apply_effect = true; localDistSq = Lx * Lx + Ly * Ly; } break; } case DrunkenTilesFunc.BOUNDARY_RHOMBUS: { let a =  -JMath.PI / 4.0; let c = JMath.cos(a); let s = JMath.sin(a); let rLx = c * Lx - s * Ly; let rLy = s * Lx + c * Ly; if (JMath.abs(rLx) <= this.radius && JMath.abs(rLy) <= this.radius) { apply_effect = true; localDistSq = Lx * Lx + Ly * Ly; } break; } case DrunkenTilesFunc.BOUNDARY_HEXAGON: { let r = this.radius; let angleStep = JMath.PI / 3.0; let inside = true; let px = Lx; let py = Ly; let v1x = 0, v1y = 0, v2x = 0, v2y = 0; v2x = 0; v2y = r; for (let i = 0; i < 6; i++) { v1x = v2x; v1y = v2y; let currentAngle = (JMath.PI / 2.0) + (i + 1) * angleStep; v2x = r * JMath.cos(currentAngle); v2y = r * JMath.sin(currentAngle); if ((v2x - v1x) * (py - v1y) - (v2y - v1y) * (px - v1x) < 0) { inside = false; break; } } if (inside) { apply_effect = true; localDistSq = Lx * Lx + Ly * Ly; } break; } case DrunkenTilesFunc.BOUNDARY_STAR5: { let rO = this.radius; let rI = this.radius * JMath.max(0.01, JMath.min(1.0, this.inner_radius_factor)); let angleStep = JMath.PI / 5.0; let inside = true; let px = Lx; let py = Ly; let v1x = 0, v1y = 0, v2x = 0, v2y = 0; v2x = 0; v2y = rO; for (let i = 0; i < 10; i++) { v1x = v2x; v1y = v2y; let currentAngle = (JMath.PI / 2.0) + (i + 1) * angleStep; let cR = ((i + 1) % 2 === 0) ? rO : rI; v2x = cR * JMath.cos(currentAngle); v2y = cR * JMath.sin(currentAngle); if ((v2x - v1x) * (py - v1y) - (v2y - v1y) * (px - v1x) < 0) { inside = false; break; } } if (inside) { apply_effect = true; localDistSq = Lx * Lx + Ly * Ly; } break; } case DrunkenTilesFunc.BOUNDARY_CROSS: { let arm = this.radius * JMath.max(0.01, JMath.min(1.0, this.arm_width_factor)); if ((JMath.abs(Lx) <= arm && JMath.abs(Ly) <= this.radius) || (JMath.abs(Lx) <= this.radius && JMath.abs(Ly) <= arm)) { apply_effect = true; localDistSq = Lx * Lx + Ly * Ly; } break; } case DrunkenTilesFunc.BOUNDARY_RING: { let rI = this.radius * JMath.max(0.0, JMath.min(0.99, this.inner_radius_factor)); let inner_r2 = rI * rI; localDistSq = Lx * Lx + Ly * Ly; if (localDistSq >= inner_r2 && localDistSq <= this._r2) { apply_effect = true; } break; } case DrunkenTilesFunc.BOUNDARY_FLOWER: { let currentRadius = JMath.sqrt(Lx * Lx + Ly * Ly); if (currentRadius <= this.radius) { if (currentRadius < 1e-9) { apply_effect = true; localDistSq = 0.0; } else  { let angle = JMath.atan2(Ly, Lx); let k = JMath.max(2, this.flowerPetals); let flowerBoundaryR = this.radius * JMath.abs(JMath.cos(k * angle)); if (currentRadius <= flowerBoundaryR + 1e-9) { apply_effect = true; localDistSq = currentRadius * currentRadius; } } } break; } case DrunkenTilesFunc.BOUNDARY_STAR_N: { let currentRadius = JMath.sqrt(Lx * Lx + Ly * Ly); if (currentRadius <= this.radius) { if (currentRadius < 1e-9) { apply_effect = true; localDistSq = 0.0; } else  { let angle = JMath.atan2(Ly, Lx); while (angle < 0) { angle += DrunkenTilesFunc.TWO_PI; } let k = JMath.max(3, this.starPoints); let depth = JMath.max(0.0, JMath.min(1.0, this.inner_radius_factor)); let R_outer = this.radius; let R_inner = this.radius * depth; let anglePerVertex = DrunkenTilesFunc.PI / k; let sectorIndex = __toInt(JMath.floor(angle / anglePerVertex)); let angleInSector = angle - sectorIndex * anglePerVertex; let t = angleInSector / anglePerVertex; let t_norm = 2.0 * JMath.abs(t - 0.5); let starBoundaryR = 0; if (sectorIndex % 2 === 0) { starBoundaryR = R_inner + (R_outer - R_inner) * (1.0 - t_norm); } else  { starBoundaryR = R_inner + (R_outer - R_inner) * t_norm; } if (currentRadius <= starBoundaryR + 1e-9) { apply_effect = true; localDistSq = currentRadius * currentRadius; } } } break; } case DrunkenTilesFunc.BOUNDARY_CLOUD: { let currentRadius = JMath.sqrt(Lx * Lx + Ly * Ly); let maxPossibleR = this.radius * (1.0 + JMath.abs(this.cloudAmplitude)); if (currentRadius <= maxPossibleR) { if (currentRadius < 1e-9) { apply_effect = true; localDistSq = 0.0; } else  { let angle = JMath.atan2(Ly, Lx); let amp = JMath.max(0.0, this.cloudAmplitude); let freq = JMath.max(1e-6, this.cloudFrequency); let noise = 0.6 * JMath.sin(freq * angle) + 0.3 * JMath.sin(2.1 * freq * angle + 1.23) + 0.1 * JMath.sin(4.3 * freq * angle + 4.56); let cloudBoundaryR = this.radius * (1.0 + amp * noise); if (currentRadius <= cloudBoundaryR + 1e-9) { apply_effect = true; localDistSq = currentRadius * currentRadius; } } } break; } default: localDistSq = Lx * Lx + Ly * Ly; if (localDistSq <= this._r2) apply_effect = true; break; } if (apply_effect) { let scaleFactor = (this.radius < 1e-9) ? 1.0 : 1.0 / this.radius; let scaledLx = Lx * scaleFactor; let scaledLy = Ly * scaleFactor; if (scaledLx > 1.0) scaledLx -= 2.0; if (scaledLx <  -1.0) scaledLx += 2.0; if (scaledLy > 1.0) scaledLy -= 2.0; if (scaledLy <  -1.0) scaledLy += 2.0; let k = 1.0 + this.spacing; let ljLx = scaledLx * k * this.radius; let ljLy = scaledLy * k * this.radius; let twist_norm = 0; if (currentBoundaryType === DrunkenTilesFunc.BOUNDARY_SQUARE || currentBoundaryType === DrunkenTilesFunc.BOUNDARY_RHOMBUS) { twist_norm = (this.radius < 1e-9) ? 0.0 : JMath.min(1.0, JMath.max(JMath.abs(Lx), JMath.abs(Ly)) / this.radius); if (currentBoundaryType === DrunkenTilesFunc.BOUNDARY_RHOMBUS) { let a =  -JMath.PI / 4.0; let c = JMath.cos(a); let s = JMath.sin(a); let rLx = c * Lx - s * Ly; let rLy = s * Lx + c * Ly; twist_norm = (this.radius < 1e-9) ? 0.0 : JMath.min(1.0, JMath.max(JMath.abs(rLx), JMath.abs(rLy)) / this.radius); } } else  { if (localDistSq < 0) localDistSq = Lx * Lx + Ly * Ly; twist_norm = (this.radius < 1e-9 || localDistSq < 0) ? 0.0 : JMath.min(1.0, JMath.sqrt(localDistSq) / this.radius); } let theta = this.inner_twist * (1.0 - twist_norm) + this.outer_twist * twist_norm; let s = JMath.sin(theta); let c = JMath.cos(theta); let twistedLx = c * ljLx - s * ljLy; let twistedLy = s * ljLx + c * ljLy; finalX = Cx_pert + twistedLx; finalY = Cy_pert + twistedLy; } pVarTP.x += pAmount * finalX; pVarTP.y += pAmount * finalY; if (pContext.isPreserveZCoordinate()) pVarTP.z += pAmount * pAffineTP.z; }
+  getParameterNames() { return DrunkenTilesFunc.paramNames; }
+  getParameterValues() { return [this.seed, this.cellsize, this.radius_factor, this.offset_strength, this.shape_boundary_type, this.aspect_ratio, this.inner_radius_factor, this.arm_width_factor, this.spacing, this.inner_twist, this.outer_twist, this.flowerPetals, this.starPoints, this.cloudAmplitude, this.cloudFrequency]; }
+  setParameter(pName, pValue) { if (__strEq(DrunkenTilesFunc.PARAM_SEED, pName, true)) { this.seed = __toInt(pValue); } else  if (__strEq(DrunkenTilesFunc.PARAM_CELLSIZE, pName, true)) { let v = JMath.max(1e-9, pValue); if (JMath.abs(this.cellsize - v) > 1e-12) { this.cellsize = v; this.needsReinitCalcs = true; } } else  if (__strEq(DrunkenTilesFunc.PARAM_RADIUS_FACTOR, pName, true)) { let v = JMath.max(1e-9, pValue); if (JMath.abs(this.radius_factor - v) > 1e-12) { this.radius_factor = v; this.needsReinitCalcs = true; } } else  if (__strEq(DrunkenTilesFunc.PARAM_OFFSET_STRENGTH, pName, true)) { this.offset_strength = pValue; } else  if (__strEq(DrunkenTilesFunc.PARAM_SHAPE_BOUNDARY_TYPE, pName, true)) { this.shape_boundary_type = JMath.max(0, JMath.min(DrunkenTilesFunc.NUM_BOUNDARY_TYPES - 1, __toInt(pValue))); } else  if (__strEq(DrunkenTilesFunc.PARAM_ASPECT_RATIO, pName, true)) { this.aspect_ratio = pValue; } else  if (__strEq(DrunkenTilesFunc.PARAM_INNER_RADIUS_FACTOR, pName, true)) { this.inner_radius_factor = JMath.max(0.0, JMath.min(1.0, pValue)); } else  if (__strEq(DrunkenTilesFunc.PARAM_ARM_WIDTH_FACTOR, pName, true)) { this.arm_width_factor = JMath.max(0.0, JMath.min(1.0, pValue)); } else  if (__strEq(DrunkenTilesFunc.PARAM_SPACING, pName, true)) { this.spacing = pValue; } else  if (__strEq(DrunkenTilesFunc.PARAM_INNER_TWIST, pName, true)) { this.inner_twist = pValue; } else  if (__strEq(DrunkenTilesFunc.PARAM_OUTER_TWIST, pName, true)) { this.outer_twist = pValue; } else  if (__strEq(DrunkenTilesFunc.PARAM_FLOWER_PETALS, pName, true)) { this.flowerPetals = JMath.max(2, __toInt(pValue)); } else  if (__strEq(DrunkenTilesFunc.PARAM_STAR_POINTS, pName, true)) { this.starPoints = JMath.max(3, __toInt(pValue)); } else  if (__strEq(DrunkenTilesFunc.PARAM_CLOUD_AMPLITUDE, pName, true)) { this.cloudAmplitude = JMath.max(0.0, pValue); } else  if (__strEq(DrunkenTilesFunc.PARAM_CLOUD_FREQUENCY, pName, true)) { this.cloudFrequency = JMath.max(1e-6, pValue); } else  { throw new Error("DrunkenTilesFunc"); } }
+  randomize() { this.seed = __toInt((JMath.random() * 1000000)); this.cellsize = JMath.random() * 5.0 + 0.01; this.radius_factor = JMath.random() * 4.0 + 0.1; this.offset_strength = JMath.random() * 3.0 - 1.5; this.shape_boundary_type = __toInt((JMath.random() * DrunkenTilesFunc.NUM_BOUNDARY_TYPES)); this.aspect_ratio = JMath.random() * 3.75 + 0.25; this.inner_radius_factor = JMath.random(); this.arm_width_factor = JMath.random(); this.spacing = JMath.random(); this.inner_twist = JMath.random() * DrunkenTilesFunc.TWO_PI - DrunkenTilesFunc.PI; this.outer_twist = JMath.random() * DrunkenTilesFunc.TWO_PI - DrunkenTilesFunc.PI; this.flowerPetals = __toInt((JMath.random() * 8 + 2)); this.starPoints = __toInt((JMath.random() * 7 + 3)); this.cloudAmplitude = JMath.random() * 2.0; this.cloudFrequency = JMath.random() * 20 + 0.1; this.needsReinitCalcs = true; }
+  getName() { return "drunken_tiles"; }
+  static get __paramKinds() { return "idddiddddddiidd"; }
+}
+DrunkenTilesFunc.serialVersionUID = 2;
+DrunkenTilesFunc.PARAM_SEED = "seed";
+DrunkenTilesFunc.PARAM_CELLSIZE = "cellsize";
+DrunkenTilesFunc.PARAM_RADIUS_FACTOR = "radius_factor";
+DrunkenTilesFunc.PARAM_OFFSET_STRENGTH = "offset_strength";
+DrunkenTilesFunc.PARAM_SHAPE_BOUNDARY_TYPE = "shape_boundary_type";
+DrunkenTilesFunc.PARAM_ASPECT_RATIO = "aspect_ratio";
+DrunkenTilesFunc.PARAM_INNER_RADIUS_FACTOR = "inner_radius_factor";
+DrunkenTilesFunc.PARAM_ARM_WIDTH_FACTOR = "arm_width_factor";
+DrunkenTilesFunc.PARAM_SPACING = "spacing";
+DrunkenTilesFunc.PARAM_INNER_TWIST = "inner_twist";
+DrunkenTilesFunc.PARAM_OUTER_TWIST = "outer_twist";
+DrunkenTilesFunc.PARAM_FLOWER_PETALS = "flowerPetals";
+DrunkenTilesFunc.PARAM_STAR_POINTS = "starPoints";
+DrunkenTilesFunc.PARAM_CLOUD_AMPLITUDE = "cloudAmplitude";
+DrunkenTilesFunc.PARAM_CLOUD_FREQUENCY = "cloudFrequency";
+DrunkenTilesFunc.paramNames = [DrunkenTilesFunc.PARAM_SEED, DrunkenTilesFunc.PARAM_CELLSIZE, DrunkenTilesFunc.PARAM_RADIUS_FACTOR, DrunkenTilesFunc.PARAM_OFFSET_STRENGTH, DrunkenTilesFunc.PARAM_SHAPE_BOUNDARY_TYPE, DrunkenTilesFunc.PARAM_ASPECT_RATIO, DrunkenTilesFunc.PARAM_INNER_RADIUS_FACTOR, DrunkenTilesFunc.PARAM_ARM_WIDTH_FACTOR, DrunkenTilesFunc.PARAM_SPACING, DrunkenTilesFunc.PARAM_INNER_TWIST, DrunkenTilesFunc.PARAM_OUTER_TWIST, DrunkenTilesFunc.PARAM_FLOWER_PETALS, DrunkenTilesFunc.PARAM_STAR_POINTS, DrunkenTilesFunc.PARAM_CLOUD_AMPLITUDE, DrunkenTilesFunc.PARAM_CLOUD_FREQUENCY];
+DrunkenTilesFunc.BOUNDARY_CIRCLE = 0;
+DrunkenTilesFunc.BOUNDARY_SQUARE = 1;
+DrunkenTilesFunc.BOUNDARY_ELLIPSE = 2;
+DrunkenTilesFunc.BOUNDARY_TRIANGLE = 3;
+DrunkenTilesFunc.BOUNDARY_RHOMBUS = 4;
+DrunkenTilesFunc.BOUNDARY_HEXAGON = 5;
+DrunkenTilesFunc.BOUNDARY_STAR5 = 6;
+DrunkenTilesFunc.BOUNDARY_CROSS = 7;
+DrunkenTilesFunc.BOUNDARY_RING = 8;
+DrunkenTilesFunc.BOUNDARY_FLOWER = 9;
+DrunkenTilesFunc.BOUNDARY_STAR_N = 10;
+DrunkenTilesFunc.BOUNDARY_CLOUD = 11;
+DrunkenTilesFunc.NUM_BOUNDARY_TYPES = 12;
+DrunkenTilesFunc.TWO_PI = 2.0 * JMath.PI;
+DrunkenTilesFunc.PI = JMath.PI;
+CLASSES.DrunkenTilesFunc = DrunkenTilesFunc;
 
 // ---- DuffingFunc.java
 class DuffingFunc extends VariationFunc {
@@ -3464,6 +3982,16 @@ EscherFunc.PARAM_BETA = "beta";
 EscherFunc.paramNames = [EscherFunc.PARAM_BETA];
 CLASSES.EscherFunc = EscherFunc;
 
+// ---- EstiqFunc.java
+// Estiq by zephyrtronium http://zephyrtronium.deviantart.com/art/Quaternion-Apo-Plugin-Pack-165451482 */
+class EstiqFunc extends SimpleVariationFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let e = exp(pAffineTP.x); let abs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z); let s = sin(abs_v); let c = cos(abs_v); let a = e * s / abs_v; pVarTP.x += pAmount * e * c; pVarTP.y += pAmount * a * pAffineTP.y; pVarTP.z += pAmount * a * pAffineTP.z; }
+  getName() { return "estiq"; }
+}
+EstiqFunc.serialVersionUID = 1;
+CLASSES.EstiqFunc = EstiqFunc;
+
 // ---- ExBlurFunc.java
 // Java translation by DarkBeam, 2014 */
 class ExBlurFunc extends VariationFunc {
@@ -3522,6 +4050,29 @@ class ExpFunc extends SimpleVariationFunc {
 }
 ExpFunc.serialVersionUID = 1;
 CLASSES.ExpFunc = ExpFunc;
+
+// ---- ExpMultiFunc.java
+// exp_multi by Whittaker Courtney
+class ExpMultiFunc extends VariationFunc {
+  constructor() { super(); this.re = 1.0; this.im = 0.0; this.re_add = 0.0; this.im_add = 0.0; this.sqr = 0; this.asech = 0; this.acosech = 0; this.acoth = 1; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let z = new Complex(pAffineTP.x, pAffineTP.y); let z2 = new Complex(this.re, this.im); let z3 = new Complex(this.re_add, this.im_add); let Acoth = new Complex(this.acoth, 0); let Acosech = new Complex(this.acosech, 0); let Asech = new Complex(this.asech, 0); let Sqr = new Complex(this.sqr, 0); z.Exp(); z.Div(z2); if (this.sqr !== 0) { z.Sqr(); z.Mul(Sqr); } z.Add(z3); z.Sqrt(); if (this.asech !== 0) { z.AsecH(); z.Mul(Asech); } if (this.acosech !== 0) { z.AcosecH(); z.Mul(Acosech); } if (this.acoth !== 0) { z.AcotH(); z.Mul(Acoth); } z.Scale(pAmount * M_2_PI); if (pContext.random() < 0.5) { pVarTP.x += z.re; pVarTP.y += z.im; } else  { pVarTP.x +=  -z.re; pVarTP.y +=  -z.im; } if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getParameterNames() { return ExpMultiFunc.paramNames; }
+  getParameterValues() { return [this.re, this.im, this.re_add, this.im_add, this.sqr, this.asech, this.acosech, this.acoth]; }
+  setParameter(pName, pValue) { if (__strEq(ExpMultiFunc.PARAM_RE, pName, true)) this.re = pValue; else  if (__strEq(ExpMultiFunc.PARAM_IM, pName, true)) this.im = pValue; else  if (__strEq(ExpMultiFunc.PARAM_RE_ADD, pName, true)) this.re_add = pValue; else  if (__strEq(ExpMultiFunc.PARAM_IM_ADD, pName, true)) this.im_add = pValue; else  if (__strEq(ExpMultiFunc.PARAM_SQR, pName, true)) this.sqr = pValue; else  if (__strEq(ExpMultiFunc.PARAM_ASECH, pName, true)) this.asech = pValue; else  if (__strEq(ExpMultiFunc.PARAM_ACOSECH, pName, true)) this.acosech = pValue; else  if (__strEq(ExpMultiFunc.PARAM_ACOTH, pName, true)) this.acoth = pValue; else  throw new Error("ExpMultiFunc"); }
+  getName() { return "exp_multi"; }
+  static get __paramKinds() { return "dddddddd"; }
+}
+ExpMultiFunc.serialVersionUID = 1;
+ExpMultiFunc.PARAM_RE = "re";
+ExpMultiFunc.PARAM_IM = "im";
+ExpMultiFunc.PARAM_RE_ADD = "re_add";
+ExpMultiFunc.PARAM_IM_ADD = "im_add";
+ExpMultiFunc.PARAM_SQR = "sqr";
+ExpMultiFunc.PARAM_ASECH = "asech";
+ExpMultiFunc.PARAM_ACOSECH = "acosech";
+ExpMultiFunc.PARAM_ACOTH = "acoth";
+ExpMultiFunc.paramNames = [ExpMultiFunc.PARAM_RE, ExpMultiFunc.PARAM_IM, ExpMultiFunc.PARAM_RE_ADD, ExpMultiFunc.PARAM_IM_ADD, ExpMultiFunc.PARAM_SQR, ExpMultiFunc.PARAM_ASECH, ExpMultiFunc.PARAM_ACOSECH, ExpMultiFunc.PARAM_ACOTH];
+CLASSES.ExpMultiFunc = ExpMultiFunc;
 
 // ---- ExponentialFunc.java
 // based on code from the cudaLibrary.xml compilation, created by Steven Brodhead Sr.
@@ -3632,6 +4183,70 @@ Falloff2Func.PARAM_INVERT = "invert";
 Falloff2Func.PARAM_TYPE = "type";
 Falloff2Func.paramNames = [Falloff2Func.PARAM_SCATTER, Falloff2Func.PARAM_MINDIST, Falloff2Func.PARAM_MUL_X, Falloff2Func.PARAM_MUL_Y, Falloff2Func.PARAM_MUL_Z, Falloff2Func.PARAM_MUL_C, Falloff2Func.PARAM_X0, Falloff2Func.PARAM_Y0, Falloff2Func.PARAM_Z0, Falloff2Func.PARAM_INVERT, Falloff2Func.PARAM_TYPE];
 CLASSES.Falloff2Func = Falloff2Func;
+
+// ---- AbstractFalloff3Func.java
+// falloff3 by Xyrus02, http://xyrus-02.deviantart.com/art/FallOff3-Plugin-for-Apophysis-7x-451048315 */
+class AbstractFalloff3Func extends VariationFunc {
+  constructor() { super(); this.blur_type = 0; this.blur_shape = 0; this.blur_strength = 1.0; this.min_distance = 0.5; this.invert_distance = 0; this.mul_x = 1.0; this.mul_y = 1.0; this.mul_z = 0.0; this.mul_c = 0.0; this.center_x = 0.0; this.center_y = 0.0; this.center_z = 0.0; this.alpha = 0.0; this.description = "org.jwildfire.create.tina.variation.reference.ReferenceFile falloff3.pdf"; this.v_in = null; this.mul = null; this.center = null; this.r_max = 0; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { this.fillVIn(pAffineTP, pVarTP, this.v_in); let weight = pAmount; let d_0 = this.min_distance; let random = new AbstractFalloff3Func$Double4(pContext.random() - 0.5, pContext.random() - 0.5, pContext.random() - 0.5, pContext.random() - 0.5); let radius = 0; switch (this.blur_shape) { case AbstractFalloff3Func.BS_CIRCLE: radius = this.bs_circle(this.v_in, this.center); break; case AbstractFalloff3Func.BS_SQUARE: radius = this.bs_square(this.v_in, this.center); break; default: throw new Error("AbstractFalloff3Func"); } let dist = JMath.max(((this.invert_distance !== 0 ? JMath.max(1 - radius, 0) : JMath.max(radius, 0)) - d_0) * this.r_max, 0); let v_out = null; switch (this.blur_type) { case AbstractFalloff3Func.BT_GAUSSIAN: v_out = this.bt_gaussian(this.v_in, this.mul, random, dist); break; case AbstractFalloff3Func.BT_RADIAL: v_out = this.bt_radial(this.v_in, this.mul, random, dist); break; case AbstractFalloff3Func.BT_LOG: v_out = this.bt_log(this.v_in, this.mul, random, dist); break; default: throw new Error("AbstractFalloff3Func"); } this.applyVOut(pAffineTP, pVarTP, v_out, weight); pVarTP.color = fabs(fmod(v_out.c, 1.0)); }
+  getParameterNames() { return AbstractFalloff3Func.paramNames; }
+  getParameterValues() { return [this.blur_type, this.blur_shape, this.blur_strength, this.min_distance, this.invert_distance, this.mul_x, this.mul_y, this.mul_z, this.mul_c, this.center_x, this.center_y, this.center_z, this.alpha]; }
+  setParameter(pName, pValue) { if (__strEq(AbstractFalloff3Func.PARAM_BLUR_TYPE, pName, true)) this.blur_type = this.limitIntVal(Tools.FTOI(pValue), 0, 2); else  if (__strEq(AbstractFalloff3Func.PARAM_BLUR_SHAPE, pName, true)) this.blur_shape = this.limitIntVal(Tools.FTOI(pValue), 0, 1); else  if (__strEq(AbstractFalloff3Func.PARAM_BLUR_STRENGTH, pName, true)) { this.blur_strength = pValue; if (this.blur_strength < 1.0e-6) this.blur_strength = 1.0e-6; } else  if (__strEq(AbstractFalloff3Func.PARAM_MIN_DISTANCE, pName, true)) { this.min_distance = pValue; if (this.min_distance < 0.0) this.min_distance = 0.0; } else  if (__strEq(AbstractFalloff3Func.PARAM_MUL_X, pName, true)) this.mul_x = this.limitVal(pValue, 0.0, 1.0); else  if (__strEq(AbstractFalloff3Func.PARAM_MUL_Y, pName, true)) this.mul_y = this.limitVal(pValue, 0.0, 1.0); else  if (__strEq(AbstractFalloff3Func.PARAM_MUL_Z, pName, true)) this.mul_z = this.limitVal(pValue, 0.0, 1.0); else  if (__strEq(AbstractFalloff3Func.PARAM_MUL_C, pName, true)) this.mul_c = this.limitVal(pValue, 0.0, 1.0); else  if (__strEq(AbstractFalloff3Func.PARAM_CENTER_X, pName, true)) this.center_x = pValue; else  if (__strEq(AbstractFalloff3Func.PARAM_CENTER_Y, pName, true)) this.center_y = pValue; else  if (__strEq(AbstractFalloff3Func.PARAM_CENTER_Z, pName, true)) this.center_z = pValue; else  if (__strEq(AbstractFalloff3Func.PARAM_INVERT_DISTANCE, pName, true)) this.invert_distance = this.limitIntVal(Tools.FTOI(pValue), 0, 1); else  if (__strEq(AbstractFalloff3Func.PARAM_ALPHA, pName, true)) this.alpha = pValue; else  throw new Error("AbstractFalloff3Func"); }
+  getRessourceNames() { return AbstractFalloff3Func.ressourceNames; }
+  getName() { return "falloff3"; }
+  init(pContext, pLayer, pXForm, pAmount) { this.v_in = new AbstractFalloff3Func$Double4(); this.mul = new AbstractFalloff3Func$Double4(this.mul_x, this.mul_y, this.mul_z, this.mul_c); this.center = new AbstractFalloff3Func$Double3(this.center_x, this.center_y, this.center_z); this.r_max = AbstractFalloff3Func.SCATTER_ADJUST * this.blur_strength; }
+  randomize() { this.blur_type = __toInt((JMath.random() * 3)); this.blur_shape = __toInt((JMath.random() * 2)); this.blur_strength = JMath.random() * 1.5 + 0.25; this.min_distance = JMath.random(); this.invert_distance = __toInt((JMath.random() * 2)); this.mul_x = JMath.random(); this.mul_y = JMath.random(); this.mul_z = JMath.random(); this.mul_c = JMath.random(); this.center_x = JMath.random() * 2.0 - 1.0; this.center_y = JMath.random() * 2.0 - 1.0; this.center_z = JMath.random() * 2.0 - 1.0; this.alpha = JMath.random(); }
+  mutate(pAmount) { switch (__toInt((JMath.random() * 13))) { case 0: this.blur_type += 1; if (this.blur_type > 2) this.blur_type = 0; break; case 1: this.blur_shape += 1; if (this.blur_shape > 1) this.blur_shape = 0; break; case 2: this.blur_strength += this.mutateStep(this.blur_strength, pAmount); break; case 3: this.min_distance += this.mutateStep(this.min_distance, pAmount); break; case 4: this.invert_distance += 1; if (this.invert_distance > 1) this.invert_distance = 0; break; case 5: this.mul_x += this.mutateStep(this.mul_x, pAmount); break; case 6: this.mul_y += this.mutateStep(this.mul_y, pAmount); break; case 7: this.mul_z += this.mutateStep(this.mul_z, pAmount); break; case 8: this.mul_c += this.mutateStep(this.mul_c, pAmount); break; case 9: this.center_x += this.mutateStep(this.center_x, pAmount); break; case 10: this.center_y += this.mutateStep(this.center_y, pAmount); break; case 11: this.center_z += this.mutateStep(this.center_z, pAmount); break; case 12: this.alpha += this.mutateStep(this.alpha, pAmount); break; } }
+  sgnd(x) { return x < 0 ?  -1 : 1; }
+  log_scale(x) { return x === 0 ? 0 : log((fabs(x) + 1.0) * M_E) * this.sgnd(x) / M_E; }
+  log_map(x) { return x === 0 ? 0 : (M_E + log(x * M_E)) / 4.0 * this.sgnd(x); }
+  bt_gaussian(v_in, mul, random, dist) { let sigma = dist * random.y * M_2PI; let phi = dist * random.z * M_PI; let rad = dist * random.x; let sigma_s = sin(sigma); let sigma_c = cos(sigma); let phi_s = sin(phi); let phi_c = cos(phi); return new AbstractFalloff3Func$Double4(v_in.x + mul.x * rad * sigma_c * phi_c, v_in.y + mul.y * rad * sigma_c * phi_s, v_in.z + mul.z * rad * sigma_s, v_in.c + mul.c * dist * random.c); }
+  bt_radial(v_in, mul, random, dist) { if (v_in.x === 0 && v_in.y === 0 && v_in.z === 0) return v_in; let r_in = sqrt(sqr(v_in.x) + sqr(v_in.y) + sqr(v_in.z)); let a = mul.y * dist + this.alpha * dist / sqrt(this.r_max); let b = mul.z * dist; let sigma = asin(v_in.z / r_in) + b * random.z; let phi = atan2(v_in.y, v_in.x) + a * random.y; let r = r_in + mul.x * random.x * dist; let sigma_s = sin(sigma); let sigma_c = cos(sigma); let phi_s = sin(phi); let phi_c = cos(phi); return new AbstractFalloff3Func$Double4(r * sigma_c * phi_c, r * sigma_c * phi_s, r * sigma_s, v_in.c + mul.c * random.c * dist); }
+  bt_log(v_in, mul, random, dist) { let coeff = this.r_max <= EPSILON ? dist : dist + this.alpha * (this.log_map(dist) - dist); return new AbstractFalloff3Func$Double4(v_in.x + this.log_map(mul.x) * this.log_scale(random.x) * coeff, v_in.y + this.log_map(mul.y) * this.log_scale(random.y) * coeff, v_in.z + this.log_map(mul.z) * this.log_scale(random.z) * coeff, v_in.c + this.log_map(mul.c) * this.log_scale(random.c) * coeff); }
+  bs_circle(v_in, center) { let distance = sqrt(sqr(v_in.x - center.x) + sqr(v_in.y - center.y) + sqr(v_in.z - center.z)); return distance; }
+  bs_square(v_in, center) { return JMath.max(fabs(v_in.x - center.x), JMath.max(fabs(v_in.y - center.y), (fabs(v_in.z - center.z)))); }
+  static get __paramKinds() { return "iiddidddddddd"; }
+}
+AbstractFalloff3Func.serialVersionUID = 1;
+AbstractFalloff3Func.PARAM_BLUR_TYPE = "blur_type";
+AbstractFalloff3Func.PARAM_BLUR_SHAPE = "blur_shape";
+AbstractFalloff3Func.PARAM_BLUR_STRENGTH = "blur_strength";
+AbstractFalloff3Func.PARAM_MIN_DISTANCE = "min_distance";
+AbstractFalloff3Func.PARAM_INVERT_DISTANCE = "invert_distance";
+AbstractFalloff3Func.PARAM_MUL_X = "mul_x";
+AbstractFalloff3Func.PARAM_MUL_Y = "mul_y";
+AbstractFalloff3Func.PARAM_MUL_Z = "mul_z";
+AbstractFalloff3Func.PARAM_MUL_C = "mul_c";
+AbstractFalloff3Func.PARAM_CENTER_X = "center_x";
+AbstractFalloff3Func.PARAM_CENTER_Y = "center_y";
+AbstractFalloff3Func.PARAM_CENTER_Z = "center_z";
+AbstractFalloff3Func.PARAM_ALPHA = "alpha";
+AbstractFalloff3Func.paramNames = [AbstractFalloff3Func.PARAM_BLUR_TYPE, AbstractFalloff3Func.PARAM_BLUR_SHAPE, AbstractFalloff3Func.PARAM_BLUR_STRENGTH, AbstractFalloff3Func.PARAM_MIN_DISTANCE, AbstractFalloff3Func.PARAM_INVERT_DISTANCE, AbstractFalloff3Func.PARAM_MUL_X, AbstractFalloff3Func.PARAM_MUL_Y, AbstractFalloff3Func.PARAM_MUL_Z, AbstractFalloff3Func.PARAM_MUL_C, AbstractFalloff3Func.PARAM_CENTER_X, AbstractFalloff3Func.PARAM_CENTER_Y, AbstractFalloff3Func.PARAM_CENTER_Z, AbstractFalloff3Func.PARAM_ALPHA];
+AbstractFalloff3Func.RESSOURCE_DESCRIPTION = "description";
+AbstractFalloff3Func.ressourceNames = [AbstractFalloff3Func.RESSOURCE_DESCRIPTION];
+AbstractFalloff3Func.SCATTER_ADJUST = 0.04;
+AbstractFalloff3Func.BT_GAUSSIAN = 0;
+AbstractFalloff3Func.BT_RADIAL = 1;
+AbstractFalloff3Func.BT_LOG = 2;
+AbstractFalloff3Func.BS_CIRCLE = 0;
+AbstractFalloff3Func.BS_SQUARE = 1;
+class AbstractFalloff3Func$Double4 {
+  constructor(...__a) { this.x = 0; this.y = 0; this.z = 0; this.c = 0; if (__a.length === 0) {   } else if (__a.length === 4) { let pX = __a[0]; let pY = __a[1]; let pZ = __a[2]; let pC = __a[3]; this.x = pX; this.y = pY; this.z = pZ; this.c = pC; } }
+}
+class AbstractFalloff3Func$Double3 {
+  constructor(...__a) { this.x = 0; this.y = 0; this.z = 0; if (__a.length === 0) {   } else if (__a.length === 3) { let pX = __a[0]; let pY = __a[1]; let pZ = __a[2]; this.x = pX; this.y = pY; this.z = pZ; } }
+}
+CLASSES.AbstractFalloff3Func = AbstractFalloff3Func; AbstractFalloff3Func.__abstract = true;
+
+// ---- Falloff3Func.java
+class Falloff3Func extends AbstractFalloff3Func {
+  constructor() { super();  }
+  getName() { return "falloff3"; }
+  applyVOut(pAffineTP, pVarTP, pVOut, pWeight) { pVarTP.x += pVOut.x * pWeight; pVarTP.y += pVOut.y * pWeight; pVarTP.z += pVOut.z * pWeight; }
+  fillVIn(pAffineTP, pVarTP, pVIn) { pVIn.x = pAffineTP.x; pVIn.y = pAffineTP.y; pVIn.z = pAffineTP.z; pVIn.c = pAffineTP.color; }
+}
+Falloff3Func.serialVersionUID = 1;
+CLASSES.Falloff3Func = Falloff3Func;
 
 // ---- Fan2Func.java
 class Fan2Func extends VariationFunc {
@@ -3939,6 +4554,201 @@ FourthFunc.PARAM_Y = "y";
 FourthFunc.paramNames = [FourthFunc.PARAM_SPIN, FourthFunc.PARAM_SPACE, FourthFunc.PARAM_TWIST, FourthFunc.PARAM_X, FourthFunc.PARAM_Y];
 CLASSES.FourthFunc = FourthFunc;
 
+// ---- AbstractFractWFFunc.java
+class AbstractFractWFFunc extends VariationFunc {
+  constructor() { super(); this.max_iter = 100; this.xmin =  -1.6; this.xmax = 1.6; this.ymin =  -1.2; this.ymax = 1.2; this.direct_color = 1; this.scalez = 1.0; this.clip_iter_min = 3; this.clip_iter_max =  -5; this.scale = 3.0; this.offsetx = 0.0; this.offsety = 0.0; this.offsetz = 0.0; this.max_clip_iter = 3; this.bb_max_clip_iter = 250; this.buddhabrot_mode = 0; this.buddhabrot_min_iter = 7; this.z_fill = 0.0; this.z_logscale = 0; this.color_only = 0; this.chooseNewPoint = false; this.initParams(); }
+  init(pContext, pLayer, pXForm, pAmount) { this.chooseNewPoint = true; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { if (this.buddhabrot_mode > 0) this.transformBuddhabrot(pContext, pXForm, pAffineTP, pVarTP, pAmount); else  this.transformIterate(pContext, pXForm, pAffineTP, pVarTP, pAmount); }
+  transformBuddhabrot(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let iterator = this.getIterator(); let x0 = 0, y0 = 0; if (this.chooseNewPoint) { for (let i = 0; i < this.bb_max_clip_iter; i++) { x0 = (this.xmax - this.xmin) * pContext.random() + this.xmin; y0 = (this.ymax - this.ymin) * pContext.random() + this.ymin; if (iterator.preBuddhaIterate(x0, y0, this.max_iter)) { break; } if (i === this.bb_max_clip_iter - 1) { pVarTP.doHide = true; return ; } } this.chooseNewPoint = false; iterator.init(x0, y0); for (let skip = 0; skip < this.buddhabrot_min_iter; skip++) { iterator.nextIteration(); } } iterator.nextIteration(); if (iterator.currIter >= iterator.maxIter) { this.chooseNewPoint = true; } pVarTP.x += this.scale * pAmount * (iterator.currX + this.offsetx); pVarTP.y += this.scale * pAmount * (iterator.currY + this.offsety); pVarTP.color += iterator.currIter / iterator.maxIter; if (pVarTP.color < 0) pVarTP.color = 0; else  if (pVarTP.color > 1.0) pVarTP.color = 1.0; }
+  transformIterate(pContext, pXForm, pAffineTP, pVarTP, pAmount) { pVarTP.doHide = false; let iterator = this.getIterator(); let x0 = 0.0, y0 = 0.0; let iterCount = 0; for (let i = 0; i < this.max_clip_iter; i++) { if (this.color_only > 0) { x0 = pAffineTP.x; y0 = pAffineTP.y; } else  { x0 = (this.xmax - this.xmin) * pContext.random() + this.xmin; y0 = (this.ymax - this.ymin) * pContext.random() + this.ymin; } iterCount = iterator.iterate(x0, y0, this.max_iter); if ((this.clip_iter_max < 0 && iterCount >= (this.max_iter + this.clip_iter_max)) || (this.clip_iter_min > 0 && iterCount <= this.clip_iter_min)) { if (i === this.max_clip_iter - 1) { pVarTP.doHide = true; return ; } } else  { break; } } if (this.color_only <= 0) { pVarTP.x += this.scale * pAmount * (x0 + this.offsetx); pVarTP.y += this.scale * pAmount * (y0 + this.offsety); } let z = 0; if (this.z_logscale === 1) { z = this.scale * pAmount * (this.scalez / 10 * MathLib.log10(1.0 + iterCount / this.max_iter) + this.offsetz); if (this.z_fill > MathLib.EPSILON && pContext.random() < this.z_fill) { let prevZ = this.scale * pAmount * (this.scalez / 10 * MathLib.log10(1.0 + (iterCount - 1) / this.max_iter) + this.offsetz); z = (prevZ - z) * pContext.random() + z; } } else  { z = this.scale * pAmount * (this.scalez / 10 * (iterCount / this.max_iter) + this.offsetz); if (this.z_fill > MathLib.EPSILON && pContext.random() < this.z_fill) { let prevZ = this.scale * pAmount * (this.scalez / 10 * ((iterCount - 1) / this.max_iter) + this.offsetz); z = (prevZ - z) * pContext.random() + z; } } pVarTP.z += z; if (this.direct_color !== 0) { pVarTP.color += iterCount / this.max_iter; if (pVarTP.color > 1.0) pVarTP.color -= 1.0; if (pVarTP.color < 0) pVarTP.color = 0; else  if (pVarTP.color > 1.0) pVarTP.color = 1.0; } }
+  getParameterNames() { let lst = new ArrayList(); lst.add(AbstractFractWFFunc.PARAM_MAX_ITER); lst.add(AbstractFractWFFunc.PARAM_XMIN); lst.add(AbstractFractWFFunc.PARAM_XMAX); lst.add(AbstractFractWFFunc.PARAM_YMIN); lst.add(AbstractFractWFFunc.PARAM_YMAX); lst.add(AbstractFractWFFunc.PARAM_BUDDHABROT_MODE); this.addCustomParameterNames(lst); lst.add(AbstractFractWFFunc.PARAM_DIRECT_COLOR); lst.add(AbstractFractWFFunc.PARAM_SCALEZ); lst.add(AbstractFractWFFunc.PARAM_CLIP_ITER_MIN); lst.add(AbstractFractWFFunc.PARAM_CLIP_ITER_MAX); lst.add(AbstractFractWFFunc.PARAM_MAX_CLIP_ITER); lst.add(AbstractFractWFFunc.PARAM_BUDDHABROT_MIN_ITER); lst.add(AbstractFractWFFunc.PARAM_SCALE); lst.add(AbstractFractWFFunc.PARAM_OFFSETX); lst.add(AbstractFractWFFunc.PARAM_OFFSETY); lst.add(AbstractFractWFFunc.PARAM_OFFSETZ); lst.add(AbstractFractWFFunc.PARAM_Z_FILL); lst.add(AbstractFractWFFunc.PARAM_Z_LOGSCALE); lst.add(AbstractFractWFFunc.PARAM_COLOR_ONLY); return lst.toArray(__newArr(null, [0])); }
+  getParameterValues() { let lst = new ArrayList(); lst.add(this.max_iter); lst.add(this.xmin); lst.add(this.xmax); lst.add(this.ymin); lst.add(this.ymax); lst.add(this.buddhabrot_mode); this.addCustomParameterValues(lst); lst.add(this.direct_color); lst.add(this.scalez); lst.add(this.clip_iter_min); lst.add(this.clip_iter_max); lst.add(this.max_clip_iter); lst.add(this.buddhabrot_min_iter); lst.add(this.scale); lst.add(this.offsetx); lst.add(this.offsety); lst.add(this.offsetz); lst.add(this.z_fill); lst.add(this.z_logscale); lst.add(this.color_only); return lst.toArray(); }
+  setParameter(pName, pValue) { if (__strEq(AbstractFractWFFunc.PARAM_MAX_ITER, pName, true)) this.max_iter = Tools.FTOI(pValue); else  if (__strEq(AbstractFractWFFunc.PARAM_XMIN, pName, true)) this.xmin = pValue; else  if (__strEq(AbstractFractWFFunc.PARAM_XMAX, pName, true)) this.xmax = pValue; else  if (__strEq(AbstractFractWFFunc.PARAM_YMIN, pName, true)) this.ymin = pValue; else  if (__strEq(AbstractFractWFFunc.PARAM_YMAX, pName, true)) this.ymax = pValue; else  if (__strEq(AbstractFractWFFunc.PARAM_DIRECT_COLOR, pName, true)) this.direct_color = Tools.FTOI(pValue); else  if (__strEq(AbstractFractWFFunc.PARAM_SCALEZ, pName, true)) this.scalez = pValue; else  if (__strEq(AbstractFractWFFunc.PARAM_CLIP_ITER_MIN, pName, true)) this.clip_iter_min = Tools.FTOI(pValue); else  if (__strEq(AbstractFractWFFunc.PARAM_CLIP_ITER_MAX, pName, true)) this.clip_iter_max = Tools.FTOI(pValue); else  if (__strEq(AbstractFractWFFunc.PARAM_MAX_CLIP_ITER, pName, true)) this.max_clip_iter = Tools.FTOI(pValue); else  if (__strEq(AbstractFractWFFunc.PARAM_SCALE, pName, true)) this.scale = pValue; else  if (__strEq(AbstractFractWFFunc.PARAM_OFFSETX, pName, true)) this.offsetx = pValue; else  if (__strEq(AbstractFractWFFunc.PARAM_OFFSETY, pName, true)) this.offsety = pValue; else  if (__strEq(AbstractFractWFFunc.PARAM_OFFSETZ, pName, true)) this.offsetz = pValue; else  if (__strEq(AbstractFractWFFunc.PARAM_BUDDHABROT_MODE, pName, true)) this.buddhabrot_mode = Tools.FTOI(pValue); else  if (__strEq(AbstractFractWFFunc.PARAM_BUDDHABROT_MIN_ITER, pName, true)) this.buddhabrot_min_iter = Tools.FTOI(pValue); else  if (__strEq(AbstractFractWFFunc.PARAM_Z_FILL, pName, true)) this.z_fill = this.limitVal(pValue, 0, 1); else  if (__strEq(AbstractFractWFFunc.PARAM_Z_LOGSCALE, pName, true)) this.z_logscale = this.limitIntVal(Tools.FTOI(pValue), 0, 1); else  if (__strEq(AbstractFractWFFunc.PARAM_COLOR_ONLY, pName, true)) this.color_only = this.limitIntVal(Tools.FTOI(pValue), 0, 1); else  if ( !this.setCustomParameter(pName, pValue)) throw new Error("AbstractFractWFFunc"); }
+  prepareBackgroundRendering(ctx) { this.color_only = 1; this.buddhabrot_mode = 0; }
+}
+AbstractFractWFFunc.serialVersionUID = 1;
+AbstractFractWFFunc.PARAM_MAX_ITER = "max_iter";
+AbstractFractWFFunc.PARAM_XMIN = "xmin";
+AbstractFractWFFunc.PARAM_XMAX = "xmax";
+AbstractFractWFFunc.PARAM_YMIN = "ymin";
+AbstractFractWFFunc.PARAM_YMAX = "ymax";
+AbstractFractWFFunc.PARAM_BUDDHABROT_MODE = "buddhabrot_mode";
+AbstractFractWFFunc.PARAM_BUDDHABROT_MIN_ITER = "buddhabrot_min_iter";
+AbstractFractWFFunc.PARAM_DIRECT_COLOR = "direct_color";
+AbstractFractWFFunc.PARAM_SCALEZ = "scalez";
+AbstractFractWFFunc.PARAM_CLIP_ITER_MIN = "clip_iter_min";
+AbstractFractWFFunc.PARAM_CLIP_ITER_MAX = "clip_iter_max";
+AbstractFractWFFunc.PARAM_MAX_CLIP_ITER = "max_clip_iter";
+AbstractFractWFFunc.PARAM_SCALE = "scale";
+AbstractFractWFFunc.PARAM_OFFSETX = "offsetx";
+AbstractFractWFFunc.PARAM_OFFSETY = "offsety";
+AbstractFractWFFunc.PARAM_OFFSETZ = "offsetz";
+AbstractFractWFFunc.PARAM_Z_FILL = "z_fill";
+AbstractFractWFFunc.PARAM_Z_LOGSCALE = "z_logscale";
+AbstractFractWFFunc.PARAM_COLOR_ONLY = "color_only";
+class AbstractFractWFFunc$Iterator {
+  constructor(__o) { this.__o = __o; this.xs = 0; this.ys = 0; this.currIter = 0; this.maxIter = 0; this.startX = 0; this.startY = 0; this.currX = 0; this.currY = 0; this.nextX = 0; this.nextY = 0; }
+  init(pX0, pY0) { this.xs = this.ys = 0; this.startX = this.currX = pX0; this.startY = this.currY = pY0; this.currIter = 0; }
+  setCurrPoint(pX, pY) { this.currX = pX; this.currY = pY; this.currIter++; }
+  bailout() { return (this.xs + this.ys >= 4.0); }
+  iterate(pStartX, pStartY, pMaxIter) { this.init(pStartX, pStartY); let currIter = 0; while ((currIter++ < pMaxIter) &&  !this.bailout()) { this.nextIteration(); } return currIter; }
+  preBuddhaIterate(pStartX, pStartY, pMaxIter) { this.init(pStartX, pStartY); let currIter = 0; while ((currIter++ < pMaxIter) &&  !this.bailout()) { this.nextIteration(); } if (this.bailout()) { this.maxIter = currIter; return this.maxIter > this.__o.buddhabrot_min_iter; } else  { return false; } }
+}
+AbstractFractWFFunc$Iterator.serialVersionUID = 1;
+CLASSES.AbstractFractWFFunc = AbstractFractWFFunc; AbstractFractWFFunc.__abstract = true;
+
+// ---- FractDragonWFFunc.java
+class FractDragonWFFunc extends AbstractFractWFFunc {
+  constructor() { super(); this.xseed = 0; this.yseed = 0; this.iterator = new FractDragonWFFunc$DragonIterator(this); }
+  getName() { return "fract_dragon_wf"; }
+  initParams() { this.xmin =  -0.25; this.xmax = 1.2; this.ymin =  -0.75; this.ymax = 0.75; this.xseed = 1.4; this.yseed = 0.85; this.clip_iter_min = 4; this.offsetx =  -0.5; this.scale = 5.0; }
+  setCustomParameter(pName, pValue) { if (__strEq(FractDragonWFFunc.PARAM_XSEED, pName, true)) { this.xseed = pValue; return true; } else  if (__strEq(FractDragonWFFunc.PARAM_YSEED, pName, true)) { this.yseed = pValue; return true; } return false; }
+  addCustomParameterNames(pList) { pList.add(FractDragonWFFunc.PARAM_XSEED); pList.add(FractDragonWFFunc.PARAM_YSEED); }
+  addCustomParameterValues(pList) { pList.add(this.xseed); pList.add(this.yseed); }
+  getIterator() { return this.iterator; }
+  getGPUExtraParameterNames() { return ["chooseNewPoint", "xs", "ys", "currIter", "maxIter", "startX", "startY", "currX", "currY"]; }
+}
+FractDragonWFFunc.serialVersionUID = 1;
+FractDragonWFFunc.PARAM_XSEED = "xseed";
+FractDragonWFFunc.PARAM_YSEED = "yseed";
+class FractDragonWFFunc$DragonIterator extends AbstractFractWFFunc$Iterator {
+  constructor(__o) { super(__o); this.__o = __o;  }
+  nextIteration() { let x1 = this.currX; let y1 = this.currY; this.xs = x1 * x1; this.ys = y1 * y1; let x2 = (x1 - this.xs + this.ys) * this.__o.xseed - (y1 - 2.0 * x1 * y1) * this.__o.yseed; y1 = (x1 - this.xs + this.ys) * this.__o.yseed + (y1 - 2.0 * x1 * y1) * this.__o.xseed; x1 = x2; this.setCurrPoint(x1, y1); }
+}
+CLASSES.FractDragonWFFunc = FractDragonWFFunc;
+
+// ---- FractJuliaWFFunc.java
+class FractJuliaWFFunc extends AbstractFractWFFunc {
+  constructor() { super(); this.power = 0; this.xseed = 0; this.yseed = 0; this.iterator2 = new FractJuliaWFFunc$Julia2Iterator(this); this.iterator3 = new FractJuliaWFFunc$Julia3Iterator(this); this.iterator4 = new FractJuliaWFFunc$Julia4Iterator(this); this.iteratorN = new FractJuliaWFFunc$JuliaNIterator(this); this.iterator = null; }
+  getName() { return "fract_julia_wf"; }
+  initParams() { this.xmin =  -1.0; this.xmax = 1.0; this.ymin =  -1.2; this.ymax = 1.2; this.xseed = 0.35; this.yseed = 0.09; this.clip_iter_min = 4; this.scale = 3.8; this.power = 2; }
+  setCustomParameter(pName, pValue) { if (__strEq(FractJuliaWFFunc.PARAM_POWER, pName, true)) { this.power = Tools.FTOI(pValue); if (this.power < 2) this.power = 2; return true; } else  if (__strEq(FractJuliaWFFunc.PARAM_XSEED, pName, true)) { this.xseed = pValue; return true; } else  if (__strEq(FractJuliaWFFunc.PARAM_YSEED, pName, true)) { this.yseed = pValue; return true; } return false; }
+  addCustomParameterNames(pList) { pList.add(FractJuliaWFFunc.PARAM_POWER); pList.add(FractJuliaWFFunc.PARAM_XSEED); pList.add(FractJuliaWFFunc.PARAM_YSEED); }
+  addCustomParameterValues(pList) { pList.add(this.power); pList.add(this.xseed); pList.add(this.yseed); }
+  getIterator() { return this.iterator; }
+  init(pContext, pLayer, pXForm, pAmount) { super.init(pContext, pLayer, pXForm, pAmount); switch (this.power) { case 2: this.iterator = this.iterator2; break; case 3: this.iterator = this.iterator3; break; case 4: this.iterator = this.iterator4; break; default: this.iterator = this.iteratorN; break; } }
+  getGPUExtraParameterNames() { return ["chooseNewPoint", "xs", "ys", "currIter", "maxIter", "startX", "startY", "currX", "currY"]; }
+}
+FractJuliaWFFunc.serialVersionUID = 1;
+FractJuliaWFFunc.PARAM_POWER = "power";
+FractJuliaWFFunc.PARAM_XSEED = "xseed";
+FractJuliaWFFunc.PARAM_YSEED = "yseed";
+class FractJuliaWFFunc$Julia2Iterator extends AbstractFractWFFunc$Iterator {
+  constructor(__o) { super(__o); this.__o = __o;  }
+  nextIteration() { let x1 = this.currX; let y1 = this.currY; this.xs = x1 * x1; this.ys = y1 * y1; y1 = 2.0 * x1 * y1 + this.__o.yseed; x1 = this.xs - this.ys + this.__o.xseed; this.setCurrPoint(x1, y1); }
+}
+FractJuliaWFFunc$Julia2Iterator.serialVersionUID = 1;
+class FractJuliaWFFunc$Julia3Iterator extends AbstractFractWFFunc$Iterator {
+  constructor(__o) { super(__o); this.__o = __o;  }
+  nextIteration() { let x1 = this.currX; let y1 = this.currY; this.xs = x1 * x1; this.ys = y1 * y1; let x2 = this.xs * x1 - 3.0 * x1 * this.ys + this.__o.xseed; y1 = 3.0 * this.xs * y1 - this.ys * y1 + this.__o.yseed; x1 = x2; this.setCurrPoint(x1, y1); }
+}
+FractJuliaWFFunc$Julia3Iterator.serialVersionUID = 1;
+class FractJuliaWFFunc$Julia4Iterator extends AbstractFractWFFunc$Iterator {
+  constructor(__o) { super(__o); this.__o = __o;  }
+  nextIteration() { let x1 = this.currX; let y1 = this.currY; this.xs = x1 * x1; this.ys = y1 * y1; let x2 = this.xs * this.xs + this.ys * this.ys - 6.0 * this.xs * this.ys + this.__o.xseed; y1 = 4.0 * x1 * y1 * (this.xs - this.ys) + this.__o.yseed; x1 = x2; this.setCurrPoint(x1, y1); }
+}
+FractJuliaWFFunc$Julia4Iterator.serialVersionUID = 1;
+class FractJuliaWFFunc$JuliaNIterator extends AbstractFractWFFunc$Iterator {
+  constructor(__o) { super(__o); this.__o = __o;  }
+  nextIteration() { let x1 = this.currX; let y1 = this.currY; this.xs = x1 * x1; this.ys = y1 * y1; let x2 = x1 * (this.xs * this.xs - 10.0 * this.xs * this.ys + 5.0 * this.ys * this.ys); let y2 = y1 * (this.ys * this.ys - 10.0 * this.xs * this.ys + 5.0 * this.xs * this.xs); for (let k = 5; k < this.__o.power; k++) { let xa = x1 * x2 - y1 * y2; let ya = x1 * y2 + x2 * y1; x2 = xa; y2 = ya; } x1 = x2 + this.__o.xseed; y1 = y2 + this.__o.yseed; this.setCurrPoint(x1, y1); }
+}
+FractJuliaWFFunc$JuliaNIterator.serialVersionUID = 1;
+CLASSES.FractJuliaWFFunc = FractJuliaWFFunc;
+
+// ---- FractMandelbrotWFFunc.java
+class FractMandelbrotWFFunc extends AbstractFractWFFunc {
+  constructor() { super(); this.power = 0; this.iterator2 = new FractMandelbrotWFFunc$Mandelbrot2Iterator(this); this.iterator3 = new FractMandelbrotWFFunc$Mandelbrot3Iterator(this); this.iterator4 = new FractMandelbrotWFFunc$Mandelbrot4Iterator(this); this.iteratorN = new FractMandelbrotWFFunc$MandelbrotNIterator(this); this.iterator = null; }
+  getName() { return "fract_mandelbrot_wf"; }
+  initParams() { this.xmin =  -2.35; this.xmax = 0.75; this.ymin =  -1.2; this.ymax = 1.2; this.clip_iter_min = 3; this.power = 2; this.offsetx = 0.55; this.scale = 4.0; }
+  addCustomParameterNames(pList) { pList.add(FractMandelbrotWFFunc.PARAM_POWER); }
+  addCustomParameterValues(pList) { pList.add(this.power); }
+  setCustomParameter(pName, pValue) { if (__strEq(FractMandelbrotWFFunc.PARAM_POWER, pName, true)) { this.power = Tools.FTOI(pValue); if (this.power < 2) this.power = 2; return true; } return false; }
+  getIterator() { return this.iterator; }
+  init(pContext, pLayer, pXForm, pAmount) { super.init(pContext, pLayer, pXForm, pAmount); switch (this.power) { case 2: this.iterator = this.iterator2; break; case 3: this.iterator = this.iterator3; break; case 4: this.iterator = this.iterator4; break; default: this.iterator = this.iteratorN; break; } }
+  getGPUExtraParameterNames() { return ["chooseNewPoint", "xs", "ys", "currIter", "maxIter", "startX", "startY", "currX", "currY"]; }
+}
+FractMandelbrotWFFunc.serialVersionUID = 1;
+FractMandelbrotWFFunc.PARAM_POWER = "power";
+class FractMandelbrotWFFunc$Mandelbrot2Iterator extends AbstractFractWFFunc$Iterator {
+  constructor(__o) { super(__o); this.__o = __o;  }
+  nextIteration() { let x1 = this.currX; let y1 = this.currY; this.xs = x1 * x1; this.ys = y1 * y1; y1 = 2.0 * x1 * y1 + this.startY; x1 = (this.xs - this.ys) + this.startX; this.setCurrPoint(x1, y1); }
+}
+FractMandelbrotWFFunc$Mandelbrot2Iterator.serialVersionUID = 1;
+class FractMandelbrotWFFunc$Mandelbrot3Iterator extends AbstractFractWFFunc$Iterator {
+  constructor(__o) { super(__o); this.__o = __o;  }
+  nextIteration() { let x1 = this.currX; let y1 = this.currY; this.xs = x1 * x1; this.ys = y1 * y1; let x2 = this.xs * x1 - 3.0 * x1 * this.ys + this.startX; y1 = 3.0 * this.xs * y1 - this.ys * y1 + this.startY; x1 = x2; this.setCurrPoint(x1, y1); }
+}
+FractMandelbrotWFFunc$Mandelbrot3Iterator.serialVersionUID = 1;
+class FractMandelbrotWFFunc$Mandelbrot4Iterator extends AbstractFractWFFunc$Iterator {
+  constructor(__o) { super(__o); this.__o = __o;  }
+  nextIteration() { let x1 = this.currX; let y1 = this.currY; this.xs = x1 * x1; this.ys = y1 * y1; let x2 = this.xs * this.xs + this.ys * this.ys - 6.0 * this.xs * this.ys + this.startX; y1 = 4.0 * x1 * y1 * (this.xs - this.ys) + this.startY; x1 = x2; this.setCurrPoint(x1, y1); }
+}
+FractMandelbrotWFFunc$Mandelbrot4Iterator.serialVersionUID = 1;
+class FractMandelbrotWFFunc$MandelbrotNIterator extends AbstractFractWFFunc$Iterator {
+  constructor(__o) { super(__o); this.__o = __o;  }
+  nextIteration() { let x1 = this.currX; let y1 = this.currY; this.xs = x1 * x1; this.ys = y1 * y1; let x2 = x1 * (this.xs * this.xs - 10.0 * this.xs * this.ys + 5.0 * this.ys * this.ys); let y2 = y1 * (this.ys * this.ys - 10.0 * this.xs * this.ys + 5.0 * this.xs * this.xs); for (let k = 5; k < this.__o.power; k++) { let xa = x1 * x2 - y1 * y2; let ya = x1 * y2 + x2 * y1; x2 = xa; y2 = ya; } x1 = x2 + this.startX; y1 = y2 + this.startY; this.setCurrPoint(x1, y1); }
+}
+FractMandelbrotWFFunc$MandelbrotNIterator.serialVersionUID = 1;
+CLASSES.FractMandelbrotWFFunc = FractMandelbrotWFFunc;
+
+// ---- FractMeteorsWFFunc.java
+class FractMeteorsWFFunc extends AbstractFractWFFunc {
+  constructor() { super(); this.iterator = new FractMeteorsWFFunc$MeteorsIterator(this); }
+  getName() { return "fract_meteors_wf"; }
+  initParams() { this.xmin =  -1.7; this.xmax = 1.7; this.ymin =  -1.1; this.ymax = 1.1; this.clip_iter_min = 3; this.scale = 5.7; }
+  setCustomParameter(pName, pValue) { return false; }
+  addCustomParameterNames(pList) {  }
+  addCustomParameterValues(pList) {  }
+  getIterator() { return this.iterator; }
+  getGPUExtraParameterNames() { return ["chooseNewPoint", "xs", "ys", "currIter", "maxIter", "startX", "startY", "currX", "currY"]; }
+}
+FractMeteorsWFFunc.serialVersionUID = 1;
+class FractMeteorsWFFunc$MeteorsIterator extends AbstractFractWFFunc$Iterator {
+  constructor(__o) { super(__o); this.__o = __o;  }
+  nextIteration() { let x1 = this.currX; let y1 = this.currY; this.xs = x1 * x1; this.ys = y1 * y1; let x2 = (this.startX * x1 - this.startY * y1) - (this.startX * x1 + this.startY * y1) / (this.xs + this.ys); y1 = (this.startX * y1 + this.startY * x1) + (this.startX * y1 - this.startY * x1) / (this.xs + this.ys); x1 = x2; this.setCurrPoint(x1, y1); }
+}
+CLASSES.FractMeteorsWFFunc = FractMeteorsWFFunc;
+
+// ---- FractPearlsWFFunc.java
+class FractPearlsWFFunc extends AbstractFractWFFunc {
+  constructor() { super(); this.xseed = 0; this.yseed = 0; this.iterator = new FractPearlsWFFunc$PearlsIterator(this); }
+  getName() { return "fract_pearls_wf"; }
+  initParams() { this.xmin =  -2.0; this.xmax = 2.0; this.ymin =  -2.0; this.ymax = 2.0; this.clip_iter_min = 1; this.scale = 2.45; this.xseed = 0.0; this.yseed =  -0.31; }
+  setCustomParameter(pName, pValue) { if (__strEq(FractPearlsWFFunc.PARAM_XSEED, pName, true)) { this.xseed = pValue; return true; } else  if (__strEq(FractPearlsWFFunc.PARAM_YSEED, pName, true)) { this.yseed = pValue; return true; } return false; }
+  addCustomParameterNames(pList) { pList.add(FractPearlsWFFunc.PARAM_XSEED); pList.add(FractPearlsWFFunc.PARAM_YSEED); }
+  addCustomParameterValues(pList) { pList.add(this.xseed); pList.add(this.yseed); }
+  getIterator() { return this.iterator; }
+  getGPUExtraParameterNames() { return ["chooseNewPoint", "xs", "ys", "currIter", "maxIter", "startX", "startY", "currX", "currY"]; }
+}
+FractPearlsWFFunc.serialVersionUID = 1;
+FractPearlsWFFunc.PARAM_XSEED = "xseed";
+FractPearlsWFFunc.PARAM_YSEED = "yseed";
+class FractPearlsWFFunc$PearlsIterator extends AbstractFractWFFunc$Iterator {
+  constructor(__o) { super(__o); this.__o = __o;  }
+  nextIteration() { let x1 = this.currX; let y1 = this.currY; this.xs = x1 * x1; this.ys = y1 * y1; let x2 = this.__o.xseed * x1 - this.__o.yseed * y1 - ((this.__o.xseed * x1 + this.__o.yseed * y1) / (this.xs + this.ys)); y1 = this.__o.xseed * y1 + this.__o.yseed * x1 + ((this.__o.xseed * y1 - this.__o.yseed * x1) / (this.xs + this.ys)); x1 = x2; this.setCurrPoint(x1, y1); }
+}
+CLASSES.FractPearlsWFFunc = FractPearlsWFFunc;
+
+// ---- FractSalamanderWFFunc.java
+class FractSalamanderWFFunc extends AbstractFractWFFunc {
+  constructor() { super(); this.xseed = 0; this.yseed = 0; this.iterator = new FractSalamanderWFFunc$SalamanderIterator(this); }
+  getName() { return "fract_salamander_wf"; }
+  initParams() { this.xmin =  -2.0; this.xmax = 2.0; this.ymin =  -2.0; this.ymax = 2.0; this.clip_iter_min = 1; this.scale = 2.45; this.xseed = 0.8; this.yseed =  -0.15; }
+  setCustomParameter(pName, pValue) { if (__strEq(FractSalamanderWFFunc.PARAM_XSEED, pName, true)) { this.xseed = pValue; return true; } else  if (__strEq(FractSalamanderWFFunc.PARAM_YSEED, pName, true)) { this.yseed = pValue; return true; } return false; }
+  addCustomParameterNames(pList) { pList.add(FractSalamanderWFFunc.PARAM_XSEED); pList.add(FractSalamanderWFFunc.PARAM_YSEED); }
+  addCustomParameterValues(pList) { pList.add(this.xseed); pList.add(this.yseed); }
+  getIterator() { return this.iterator; }
+  getGPUExtraParameterNames() { return ["chooseNewPoint", "xs", "ys", "currIter", "maxIter", "startX", "startY", "currX", "currY"]; }
+}
+FractSalamanderWFFunc.serialVersionUID = 1;
+FractSalamanderWFFunc.PARAM_XSEED = "xseed";
+FractSalamanderWFFunc.PARAM_YSEED = "yseed";
+class FractSalamanderWFFunc$SalamanderIterator extends AbstractFractWFFunc$Iterator {
+  constructor(__o) { super(__o); this.__o = __o;  }
+  nextIteration() { let x1 = this.currX; let y1 = this.currY; this.xs = x1 * x1; this.ys = y1 * y1; let x2 = (this.xs - this.ys) * this.__o.xseed - (2.0 * x1 * y1) * this.__o.yseed - 1.0; y1 = (this.xs - this.ys) * this.__o.yseed + (2.0 * x1 * y1) * this.__o.xseed; x1 = x2; this.setCurrPoint(x1, y1); }
+}
+CLASSES.FractSalamanderWFFunc = FractSalamanderWFFunc;
+
 // ---- FractalZoomFunc.java
 class FractalZoomFunc extends VariationFunc {
   constructor() { super(); this.zoom = 2.0; this.angle = 0.5; this.iters = 3; }
@@ -4006,6 +4816,16 @@ GDOffsFunc.__agdoa = 2.0;
 GDOffsFunc.__agdoc = 1.0;
 CLASSES.GDOffsFunc = GDOffsFunc;
 
+// ---- GammaFunc.java
+// "gamma" variation created by zephyrtronium implemented into JWildfire by darkbeam
+class GammaFunc extends SimpleVariationFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { pVarTP.x += lgamma(FastMath.hypot(pAffineTP.y, pAffineTP.x)) * pAmount; pVarTP.y += atan2(pAffineTP.y, pAffineTP.x) * pAmount; if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getName() { return "gamma"; }
+}
+GammaFunc.serialVersionUID = 1;
+CLASSES.GammaFunc = GammaFunc;
+
 // ---- GaussianBlurFunc.java
 // based on code from the cudaLibrary.xml compilation, created by Steven Brodhead Sr.
 class GaussianBlurFunc extends SimpleVariationFunc {
@@ -4032,6 +4852,44 @@ GearTeethFunc.PARAM_TEETH = "teeth";
 GearTeethFunc.PARAM_DEPTH = "depth";
 GearTeethFunc.paramNames = [GearTeethFunc.PARAM_TEETH, GearTeethFunc.PARAM_DEPTH];
 CLASSES.GearTeethFunc = GearTeethFunc;
+
+// ---- GeometricPrimitivesFunc.java
+// Inspired by AI images by Mufti
+class GeometricPrimitivesFunc extends VariationFunc {
+  constructor() { super(); this.line_vs_shape_mix = 0.5; this.density = 0.5; this.scale = 2.0; this.gridSize = 1.0; this.seed = 0.0; this.grid_jitter = 0.0; this.shape_type = 0; this.shape_mix_enable = 0; this.fill_prob = 0.5; this.radius = 0.45; this.hollow = 0.8; this.square_size = 0.9; this.connection_mode = 0; this.recursion_depth = 0; this.recursion_shape_mix = 0.5; this.recursion_scale = 0.25; }
+  randomForCell(gx, gy, salt) { let val = gx * 13.9898 + gy * 73.233 + salt; return frac(sin(val) * 43758.5453); }
+  shapeExistsAt(gx, gy) { return this.randomForCell(gx, gy, this.seed) < this.density; }
+  drawCircle(pContext, out, isFilled, cx, cy, rad, hol) { let angle = pContext.random() * 2.0 * JMath.PI; if (isFilled) { let r = sqrt(pContext.random()) * rad; out.x = cx + r * cos(angle); out.y = cy + r * sin(angle); } else  { let innerRadius = rad * hol; let r = innerRadius + pContext.random() * (rad - innerRadius); out.x = cx + r * cos(angle); out.y = cy + r * sin(angle); } }
+  drawSquare(pContext, out, isFilled, cx, cy, size) { let halfWidth = size * 0.5; if (isFilled) { out.x = cx + (pContext.random() * 2.0 - 1.0) * halfWidth; out.y = cy + (pContext.random() * 2.0 - 1.0) * halfWidth; } else  { let side = floor(pContext.random() * 4.0); let t = (pContext.random() * 2.0 - 1.0) * halfWidth; if (side === 0) { out.x = cx + t; out.y = cy + halfWidth; } else  if (side === 1) { out.x = cx + t; out.y = cy - halfWidth; } else  if (side === 2) { out.x = cx + halfWidth; out.y = cy + t; } else  { out.x = cx - halfWidth; out.y = cy + t; } } }
+  drawTriangle(pContext, out, isFilled, cx, cy, size) { let v1 = new XYZPoint(); v1.x = cx; v1.y = cy + size; let v2 = new XYZPoint(); v2.x = cx - size * 0.866; v2.y = cy - size * 0.5; let v3 = new XYZPoint(); v3.x = cx + size * 0.866; v3.y = cy - size * 0.5; if (isFilled) { let r1 = pContext.random(); let r2 = pContext.random(); if (r1 + r2 > 1.0) { r1 = 1.0 - r1; r2 = 1.0 - r2; } out.x = (1.0 - r1 - r2) * v1.x + r1 * v2.x + r2 * v3.x; out.y = (1.0 - r1 - r2) * v1.y + r1 * v2.y + r2 * v3.y; } else  { let side = floor(pContext.random() * 3.0); let t = pContext.random(); if (side === 0) { out.x = v1.x * (1 - t) + v2.x * t; out.y = v1.y * (1 - t) + v2.y * t; } else  if (side === 1) { out.x = v2.x * (1 - t) + v3.x * t; out.y = v2.y * (1 - t) + v3.y * t; } else  { out.x = v3.x * (1 - t) + v1.x * t; out.y = v3.y * (1 - t) + v1.y * t; } } }
+  drawHexagon(pContext, out, isFilled, cx, cy, size) { if (isFilled) { let segment = floor(pContext.random() * 6.0); let angle1 = segment * (JMath.PI / 3.0); let angle2 = (segment + 1) * (JMath.PI / 3.0); let v_center = new XYZPoint(); v_center.x = cx; v_center.y = cy; let v1 = new XYZPoint(); v1.x = cx + size * cos(angle1); v1.y = cy + size * sin(angle1); let v2 = new XYZPoint(); v2.x = cx + size * cos(angle2); v2.y = cy + size * sin(angle2); let r1 = pContext.random(); let r2 = pContext.random(); if (r1 + r2 > 1.0) { r1 = 1.0 - r1; r2 = 1.0 - r2; } out.x = (1.0 - r1 - r2) * v_center.x + r1 * v1.x + r2 * v2.x; out.y = (1.0 - r1 - r2) * v_center.y + r1 * v1.y + r2 * v2.y; } else  { let angle = pContext.random() * 2.0 * JMath.PI; let segment = floor(angle / (JMath.PI / 3.0)); let angle1 = segment * (JMath.PI / 3.0); let angle2 = (segment + 1) * (JMath.PI / 3.0); let v1 = new XYZPoint(); v1.x = cx + size * cos(angle1); v1.y = cy + size * sin(angle1); let v2 = new XYZPoint(); v2.x = cx + size * cos(angle2); v2.y = cy + size * sin(angle2); let t = pContext.random(); out.x = v1.x * (1 - t) + v2.x * t; out.y = v1.y * (1 - t) + v2.y * t; } }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let u = pAffineTP.x * this.scale; let v = pAffineTP.y * this.scale; let out = new XYZPoint(); let pointIsValid = false; let gridX = round(u); let gridY = round(v); let jitterX = 0.0, jitterY = 0.0; if (this.grid_jitter > 0.0) { let maxJitter = this.grid_jitter * this.gridSize * 0.5; jitterX = (this.randomForCell(gridX, gridY, this.seed + 40.0) * 2.0 - 1.0) * maxJitter; jitterY = (this.randomForCell(gridX, gridY, this.seed + 50.0) * 2.0 - 1.0) * maxJitter; } let finalCenterX = gridX * this.gridSize + jitterX; let finalCenterY = gridY * this.gridSize + jitterY; if (pContext.random() < this.line_vs_shape_mix) { if (this.shapeExistsAt(gridX, gridY)) { let neighborGridX = gridX, neighborGridY = gridY; if (this.connection_mode === 0) { let dir = pContext.random() * 4.0; if (dir < 1.0) neighborGridX++; else  if (dir < 2.0) neighborGridX--; else  if (dir < 3.0) neighborGridY++; else  neighborGridY--; } else  { let validNeighbors = new ArrayList(); if (this.shapeExistsAt(gridX + 1, gridY)) validNeighbors.add([gridX + 1, gridY]); if (this.shapeExistsAt(gridX - 1, gridY)) validNeighbors.add([gridX - 1, gridY]); if (this.shapeExistsAt(gridX, gridY + 1)) validNeighbors.add([gridX, gridY + 1]); if (this.shapeExistsAt(gridX, gridY - 1)) validNeighbors.add([gridX, gridY - 1]); if ( !validNeighbors.isEmpty()) { let chosen = validNeighbors.get(__toInt(floor(pContext.random() * validNeighbors.size()))); neighborGridX = chosen[0]; neighborGridY = chosen[1]; } } if (neighborGridX !== gridX || neighborGridY !== gridY) { let neighborJitterX = 0.0, neighborJitterY = 0.0; if (this.grid_jitter > 0.0) { let maxJitter = this.grid_jitter * this.gridSize * 0.5; neighborJitterX = (this.randomForCell(neighborGridX, neighborGridY, this.seed + 40.0) * 2.0 - 1.0) * maxJitter; neighborJitterY = (this.randomForCell(neighborGridX, neighborGridY, this.seed + 50.0) * 2.0 - 1.0) * maxJitter; } let finalNeighborCenterX = neighborGridX * this.gridSize + neighborJitterX; let finalNeighborCenterY = neighborGridY * this.gridSize + neighborJitterY; if (this.recursion_depth > 0) { let step = __toInt(floor(pContext.random() * this.recursion_depth)); let t = (step + 0.5) / this.recursion_depth; let shapeCenterX = finalCenterX * (1.0 - t) + finalNeighborCenterX * t; let shapeCenterY = finalCenterY * (1.0 - t) + finalNeighborCenterY * t; let isFilled = this.randomForCell(gridX, gridY, this.seed + 30.0 + step) < this.fill_prob; if (pContext.random() < this.recursion_shape_mix) { this.drawSquare(pContext, out, isFilled, shapeCenterX, shapeCenterY, this.square_size * this.recursion_scale); } else  { this.drawCircle(pContext, out, isFilled, shapeCenterX, shapeCenterY, this.radius * this.recursion_scale, this.hollow); } } else  { let t = pContext.random(); out.x = finalCenterX * (1.0 - t) + finalNeighborCenterX * t; out.y = finalCenterY * (1.0 - t) + finalNeighborCenterY * t; } pointIsValid = true; } } } else  { if (this.shapeExistsAt(gridX, gridY)) { let final_shape_type = this.shape_type; if (this.shape_mix_enable === 1) { final_shape_type = __toInt(floor(this.randomForCell(gridX, gridY, this.seed + 10.0) * 4.0)); } let isFilled = this.randomForCell(gridX, gridY, this.seed + 20.0) < this.fill_prob; switch (final_shape_type) { case 0: let currentRadius = this.randomForCell(gridX, gridY,  -this.seed) * this.radius * this.gridSize; this.drawCircle(pContext, out, isFilled, finalCenterX, finalCenterY, currentRadius, this.hollow); break; case 1: let currentSize = this.randomForCell(gridX, gridY, 1.0 - this.seed) * this.square_size * this.gridSize; this.drawSquare(pContext, out, isFilled, finalCenterX, finalCenterY, currentSize); break; case 2: let triSize = this.randomForCell(gridX, gridY, 2.0 - this.seed) * this.radius * this.gridSize; this.drawTriangle(pContext, out, isFilled, finalCenterX, finalCenterY, triSize); break; case 3: let hexSize = this.randomForCell(gridX, gridY, 3.0 - this.seed) * this.radius * this.gridSize; this.drawHexagon(pContext, out, isFilled, finalCenterX, finalCenterY, hexSize); break; } pointIsValid = true; } } if (pointIsValid) { pVarTP.doHide = false; pVarTP.x += out.x * pAmount; pVarTP.y += out.y * pAmount; if (pContext.isPreserveZCoordinate()) pVarTP.z += pAmount * pAffineTP.z; } else  { pVarTP.doHide = true; } }
+  getParameterNames() { return GeometricPrimitivesFunc.paramNames; }
+  getParameterValues() { return [this.line_vs_shape_mix, this.density, this.scale, this.gridSize, this.seed, this.grid_jitter, this.shape_type, this.shape_mix_enable, this.fill_prob, this.radius, this.hollow, this.square_size, this.connection_mode, this.recursion_depth, this.recursion_shape_mix, this.recursion_scale]; }
+  setParameter(pName, pValue) { if (__strEq(GeometricPrimitivesFunc.PARAM_LINE_VS_SHAPE, pName, true)) this.line_vs_shape_mix = Tools.limitValue(pValue, 0.0, 1.0); else  if (__strEq(GeometricPrimitivesFunc.PARAM_DENSITY, pName, true)) this.density = pValue; else  if (__strEq(GeometricPrimitivesFunc.PARAM_SCALE, pName, true)) this.scale = pValue; else  if (__strEq(GeometricPrimitivesFunc.PARAM_GRID_SIZE, pName, true)) this.gridSize = pValue; else  if (__strEq(GeometricPrimitivesFunc.PARAM_SEED, pName, true)) this.seed = pValue; else  if (__strEq(GeometricPrimitivesFunc.PARAM_GRID_JITTER, pName, true)) this.grid_jitter = pValue; else  if (__strEq(GeometricPrimitivesFunc.PARAM_SHAPE_TYPE, pName, true)) this.shape_type = __toInt(Tools.limitValue(pValue, 0, 3)); else  if (__strEq(GeometricPrimitivesFunc.PARAM_SHAPE_MIX_ENABLE, pName, true)) this.shape_mix_enable = __toInt(Tools.limitValue(pValue, 0, 1)); else  if (__strEq(GeometricPrimitivesFunc.PARAM_FILL_PROB, pName, true)) this.fill_prob = pValue; else  if (__strEq(GeometricPrimitivesFunc.PARAM_RADIUS, pName, true)) this.radius = pValue; else  if (__strEq(GeometricPrimitivesFunc.PARAM_HOLLOW, pName, true)) this.hollow = Tools.limitValue(pValue, 0.0, 1.0); else  if (__strEq(GeometricPrimitivesFunc.PARAM_SQUARE_SIZE, pName, true)) this.square_size = pValue; else  if (__strEq(GeometricPrimitivesFunc.PARAM_CONNECTION_MODE, pName, true)) this.connection_mode = __toInt(Tools.limitValue(pValue, 0, 1)); else  if (__strEq(GeometricPrimitivesFunc.PARAM_RECURSION_DEPTH, pName, true)) this.recursion_depth = __toInt(Tools.limitValue(pValue, 0, 50)); else  if (__strEq(GeometricPrimitivesFunc.PARAM_RECURSION_SHAPE_MIX, pName, true)) this.recursion_shape_mix = Tools.limitValue(pValue, 0.0, 1.0); else  if (__strEq(GeometricPrimitivesFunc.PARAM_RECURSION_SCALE, pName, true)) this.recursion_scale = pValue; else  throw new Error("GeometricPrimitivesFunc"); }
+  randomize() { this.line_vs_shape_mix = JMath.random(); this.density = JMath.random(); this.scale = JMath.random() * 2.5 + 0.5; this.gridSize = JMath.random() * 1.5 + 0.5; this.seed = JMath.random() * 50.0; this.grid_jitter = JMath.random(); this.shape_type = __toInt((JMath.random() * 4)); this.shape_mix_enable = __toInt((JMath.random() * 2)); this.fill_prob = JMath.random(); this.radius = JMath.random() * 2.0 + 0.1; this.hollow = JMath.random(); this.square_size = JMath.random() * 2.0 + 0.1; this.connection_mode = __toInt((JMath.random() * 2)); this.recursion_depth = __toInt((JMath.random() * 5)); this.recursion_shape_mix = JMath.random(); this.recursion_scale = JMath.random() * 0.9 + 0.1; }
+  getName() { return "geometricPrimitives"; }
+  static get __paramKinds() { return "ddddddiiddddiidd"; }
+}
+GeometricPrimitivesFunc.serialVersionUID = 29;
+GeometricPrimitivesFunc.PARAM_LINE_VS_SHAPE = "line_vs_shape_mix";
+GeometricPrimitivesFunc.PARAM_DENSITY = "density";
+GeometricPrimitivesFunc.PARAM_SCALE = "scale";
+GeometricPrimitivesFunc.PARAM_GRID_SIZE = "gridSize";
+GeometricPrimitivesFunc.PARAM_SEED = "seed";
+GeometricPrimitivesFunc.PARAM_GRID_JITTER = "grid_jitter";
+GeometricPrimitivesFunc.PARAM_SHAPE_TYPE = "shape_type";
+GeometricPrimitivesFunc.PARAM_SHAPE_MIX_ENABLE = "shape_mix_enable";
+GeometricPrimitivesFunc.PARAM_FILL_PROB = "fill_prob";
+GeometricPrimitivesFunc.PARAM_RADIUS = "radius";
+GeometricPrimitivesFunc.PARAM_HOLLOW = "hollow";
+GeometricPrimitivesFunc.PARAM_SQUARE_SIZE = "square_size";
+GeometricPrimitivesFunc.PARAM_CONNECTION_MODE = "connection_mode";
+GeometricPrimitivesFunc.PARAM_RECURSION_DEPTH = "recursion_depth";
+GeometricPrimitivesFunc.PARAM_RECURSION_SHAPE_MIX = "recursion_shape_mix";
+GeometricPrimitivesFunc.PARAM_RECURSION_SCALE = "recursion_scale";
+GeometricPrimitivesFunc.paramNames = [GeometricPrimitivesFunc.PARAM_LINE_VS_SHAPE, GeometricPrimitivesFunc.PARAM_DENSITY, GeometricPrimitivesFunc.PARAM_SCALE, GeometricPrimitivesFunc.PARAM_GRID_SIZE, GeometricPrimitivesFunc.PARAM_SEED, GeometricPrimitivesFunc.PARAM_GRID_JITTER, GeometricPrimitivesFunc.PARAM_SHAPE_TYPE, GeometricPrimitivesFunc.PARAM_SHAPE_MIX_ENABLE, GeometricPrimitivesFunc.PARAM_FILL_PROB, GeometricPrimitivesFunc.PARAM_RADIUS, GeometricPrimitivesFunc.PARAM_HOLLOW, GeometricPrimitivesFunc.PARAM_SQUARE_SIZE, GeometricPrimitivesFunc.PARAM_CONNECTION_MODE, GeometricPrimitivesFunc.PARAM_RECURSION_DEPTH, GeometricPrimitivesFunc.PARAM_RECURSION_SHAPE_MIX, GeometricPrimitivesFunc.PARAM_RECURSION_SCALE];
+CLASSES.GeometricPrimitivesFunc = GeometricPrimitivesFunc;
 
 // ---- Glitchy2Func.java
 // Glitchy2 by Brad Stefanov and Rick Sidwell  used idea/code from the fourth variation by
@@ -4106,7 +4964,6 @@ CLASSES.Glitchy2Func = Glitchy2Func;
 
 // ---- GlynnSim1Func.java
 // GlynnSim1 by eralex61, http://eralex61.deviantart.com/art/GlynnSim-plugin-112621621 */
-class GlynnSim1Func$Point { constructor() { this.serialVersionUID = 1; this.x = 0; this.y = 0; } }
 class GlynnSim1Func extends VariationFunc {
   constructor() { super(); this.radius = 1.0; this.radius1 = 0.1; this.phi1 = 110.0; this.thickness = 0.1; this.pow = 1.5; this.contrast = 0.5; this._x1 = 0; this._y1 = 0; this._absPow = 0; this.toolPoint = new GlynnSim1Func$Point(); }
   circle(pContext, p) { let r = this.radius1 * (this.thickness + (1.0 - this.thickness) * pContext.random()); let Phi = 2.0 * M_PI * pContext.random(); let sinPhi = sin(Phi); let cosPhi = cos(Phi); p.x = r * cosPhi + this._x1; p.y = r * sinPhi + this._y1; }
@@ -4128,12 +4985,15 @@ GlynnSim1Func.PARAM_THICKNESS = "thickness";
 GlynnSim1Func.PARAM_POW = "pow";
 GlynnSim1Func.PARAM_CONTRAST = "contrast";
 GlynnSim1Func.paramNames = [GlynnSim1Func.PARAM_RADIUS, GlynnSim1Func.PARAM_RADIUS1, GlynnSim1Func.PARAM_PHI1, GlynnSim1Func.PARAM_THICKNESS, GlynnSim1Func.PARAM_POW, GlynnSim1Func.PARAM_CONTRAST];
+class GlynnSim1Func$Point {
+  constructor() { this.x = 0; this.y = 0; }
+}
+GlynnSim1Func$Point.serialVersionUID = 1;
 CLASSES.GlynnSim1Func = GlynnSim1Func;
 
 // ---- GlynnSim2BFunc.java
 // GlynnSim2 by eralex61, http://eralex61.deviantart.com/art/GlynnSim-plugin-112621621 */
 // Do nothing, let JWildfire's default color handling apply (based on iteration counts, usually)
-class GlynnSim2BFunc$Point { constructor() { this.serialVersionUID = 1; this.x = 0; this.y = 0; this.z = 0; } }
 class GlynnSim2BFunc extends VariationFunc {
   constructor() { super(); this.radius = 1.0; this.thickness = 0.1; this.contrast = 0.5; this.pow = 1.5; this.phi1 = 110.0; this.phi2 = 150.0; this.rotX = 0.0; this.rotY = 0.0; this.rotZ = 0.0; this.offsetZ = 0.0; this.scaleX = 1.0; this.scaleY = 1.0; this.scaleZ = 1.0; this.shearXY = 0.0; this.shearXZ = 0.0; this.shearYX = 0.0; this.shearYZ = 0.0; this.shearZX = 0.0; this.shearZY = 0.0; this.circleRotX = 0.0; this.circleRotY = 0.0; this.circleThicknessZ = 0.0; this.colorMode = 0; this.fixedHue = 0.0; this.zHueScale = 1.0; this.randomHueAmount = 0.0; this.toolPoint = new GlynnSim2BFunc$Point(); this._phi10 = 0; this._phi20 = 0; this._gamma = 0; this._delta = 0; this._absPow = 0; this._rotXRad = 0; this._rotYRad = 0; this._rotZRad = 0; this._circleRotXRad = 0; this._circleRotYRad = 0; }
   circle(pContext, p) { let r = this.radius + this.thickness - this._gamma * pContext.random(); let Phi = this._phi10 + this._delta * pContext.random(); let sinPhi = sin(Phi); let cosPhi = cos(Phi); let circX = r * cosPhi; let circY = r * sinPhi; let circZ = 0.0; circZ += (pContext.random() - 0.5) * 2.0 * this.circleThicknessZ; let sinCircleRotX = sin(this._circleRotXRad); let cosCircleRotX = cos(this._circleRotXRad); let sinCircleRotY = sin(this._circleRotYRad); let cosCircleRotY = cos(this._circleRotYRad); let tempY = circY * cosCircleRotX - circZ * sinCircleRotX; let tempZ = circY * sinCircleRotX + circZ * cosCircleRotX; circY = tempY; circZ = tempZ; let tempX = circX * cosCircleRotY + circZ * sinCircleRotY; tempZ =  -circX * sinCircleRotY + circZ * cosCircleRotY; circX = tempX; circZ = tempZ; p.x = circX; p.y = circY; p.z = circZ; }
@@ -4174,11 +5034,14 @@ GlynnSim2BFunc.PARAM_FIXED_HUE = "fixedHue";
 GlynnSim2BFunc.PARAM_Z_HUE_SCALE = "zHueScale";
 GlynnSim2BFunc.PARAM_RANDOM_HUE_AMOUNT = "randomHueAmount";
 GlynnSim2BFunc.paramNames = [GlynnSim2BFunc.PARAM_RADIUS, GlynnSim2BFunc.PARAM_THICKNESS, GlynnSim2BFunc.PARAM_CONTRAST, GlynnSim2BFunc.PARAM_POW, GlynnSim2BFunc.PARAM_PHI1, GlynnSim2BFunc.PARAM_PHI2, GlynnSim2BFunc.PARAM_ROT_X, GlynnSim2BFunc.PARAM_ROT_Y, GlynnSim2BFunc.PARAM_ROT_Z, GlynnSim2BFunc.PARAM_OFFSET_Z, GlynnSim2BFunc.PARAM_SCALE_X, GlynnSim2BFunc.PARAM_SCALE_Y, GlynnSim2BFunc.PARAM_SCALE_Z, GlynnSim2BFunc.PARAM_SHEAR_XY, GlynnSim2BFunc.PARAM_SHEAR_XZ, GlynnSim2BFunc.PARAM_SHEAR_YX, GlynnSim2BFunc.PARAM_SHEAR_YZ, GlynnSim2BFunc.PARAM_SHEAR_ZX, GlynnSim2BFunc.PARAM_SHEAR_ZY, GlynnSim2BFunc.PARAM_CIRCLE_ROT_X, GlynnSim2BFunc.PARAM_CIRCLE_ROT_Y, GlynnSim2BFunc.PARAM_CIRCLE_THICKNESS_Z, GlynnSim2BFunc.PARAM_COLOR_MODE, GlynnSim2BFunc.PARAM_FIXED_HUE, GlynnSim2BFunc.PARAM_Z_HUE_SCALE, GlynnSim2BFunc.PARAM_RANDOM_HUE_AMOUNT];
+class GlynnSim2BFunc$Point {
+  constructor() { this.x = 0; this.y = 0; this.z = 0; }
+}
+GlynnSim2BFunc$Point.serialVersionUID = 1;
 CLASSES.GlynnSim2BFunc = GlynnSim2BFunc;
 
 // ---- GlynnSim2Func.java
 // GlynnSim2 by eralex61, http://eralex61.deviantart.com/art/GlynnSim-plugin-112621621 */
-class GlynnSim2Func$Point { constructor() { this.serialVersionUID = 1; this.x = 0; this.y = 0; } }
 class GlynnSim2Func extends VariationFunc {
   constructor() { super(); this.radius = 1.0; this.thickness = 0.1; this.contrast = 0.5; this.pow = 1.5; this.phi1 = 110.0; this.phi2 = 150.0; this.toolPoint = new GlynnSim2Func$Point(); this._phi10 = 0; this._phi20 = 0; this._gamma = 0; this._delta = 0; this._absPow = 0; }
   circle(pContext, p) { let r = this.radius + this.thickness - this._gamma * pContext.random(); let Phi = this._phi10 + this._delta * pContext.random(); let sinPhi = sin(Phi); let cosPhi = cos(Phi); p.x = r * cosPhi; p.y = r * sinPhi; }
@@ -4200,11 +5063,14 @@ GlynnSim2Func.PARAM_POW = "pow";
 GlynnSim2Func.PARAM_PHI1 = "phi1";
 GlynnSim2Func.PARAM_PHI2 = "phi2";
 GlynnSim2Func.paramNames = [GlynnSim2Func.PARAM_RADIUS, GlynnSim2Func.PARAM_THICKNESS, GlynnSim2Func.PARAM_CONTRAST, GlynnSim2Func.PARAM_POW, GlynnSim2Func.PARAM_PHI1, GlynnSim2Func.PARAM_PHI2];
+class GlynnSim2Func$Point {
+  constructor() { this.x = 0; this.y = 0; }
+}
+GlynnSim2Func$Point.serialVersionUID = 1;
 CLASSES.GlynnSim2Func = GlynnSim2Func;
 
 // ---- GlynnSim3Func.java
 // GlynnSim3 by eralex61, http://eralex61.deviantart.com/art/GlynnSim-plugin-112621621 */
-class GlynnSim3Func$Point { constructor() { this.serialVersionUID = 1; this.x = 0; this.y = 0; } }
 class GlynnSim3Func extends VariationFunc {
   constructor() { super(); this.radius = 1.0; this.thickness = 0.1; this.contrast = 0.5; this.pow = 1.5; this.toolPoint = new GlynnSim3Func$Point(); this._radius1 = 0; this._radius2 = 0; this._gamma = 0; this._absPow = 0; }
   circle2(pContext, p) { let phi = 2.0 * M_PI * pContext.random(); let sinPhi = sin(phi); let cosPhi = cos(phi); let r = 0; if (pContext.random() < this._gamma) { r = this._radius1; } else  { r = this._radius2; } p.x = r * cosPhi; p.y = r * sinPhi; }
@@ -4224,6 +5090,10 @@ GlynnSim3Func.PARAM_THICKNESS2 = "thickness2";
 GlynnSim3Func.PARAM_CONTRAST = "contrast";
 GlynnSim3Func.PARAM_POW = "pow";
 GlynnSim3Func.paramNames = [GlynnSim3Func.PARAM_RADIUS, GlynnSim3Func.PARAM_THICKNESS, GlynnSim3Func.PARAM_CONTRAST, GlynnSim3Func.PARAM_POW];
+class GlynnSim3Func$Point {
+  constructor() { this.x = 0; this.y = 0; }
+}
+GlynnSim3Func$Point.serialVersionUID = 1;
 CLASSES.GlynnSim3Func = GlynnSim3Func;
 
 // ---- Glynnia3Func.java
@@ -4275,6 +5145,51 @@ GnomonicProjFunc.serialVersionUID = 1;
 GnomonicProjFunc.PARAM_SCALE = "scale";
 GnomonicProjFunc.paramNames = [GnomonicProjFunc.PARAM_SCALE];
 CLASSES.GnomonicProjFunc = GnomonicProjFunc;
+
+// ---- GosperIslandFunc.java
+// @author Jesus Sosa
+// http://introcs.cs.princeton.edu/java/32class/GosperIsland.java.html
+// specified by the minimum capacity argument.
+// determine sign based on orientation of endpoint2 relative to endpoint1
+class GosperIslandFunc extends VariationFunc {
+  constructor() { super(); this.level = 2; this.line_thickness_param = 0.5; this.line_thickness = 0; this.turtle = null; this.endpoint1 = new GosperIslandFunc$DoublePoint2D(); this.endpoint2 = new GosperIslandFunc$DoublePoint2D(); }
+  GosperIsland(n) { this.turtle = new GosperIslandFunc$Turtle(9.0 / 32.0, 1.0 / 8.0, 0.0); this.gosper(n); this.turtle.turnLeft(60); this.gosper(n); this.turtle.turnLeft(60); this.gosper(n); this.turtle.turnLeft(60); this.gosper(n); this.turtle.turnLeft(60); this.gosper(n); this.turtle.turnLeft(60); this.gosper(n); this.turtle.turnLeft(60); }
+  gosper(n) { if (n === 0) this.turtle.goForward(1.0); else  { this.turtle.turnLeft( -GosperIslandFunc.ANGLE); this.gosper(n - 1); this.turtle.turnLeft(60); this.gosper(n - 1); this.turtle.turnLeft( -60); this.gosper(n - 1); this.turtle.turnLeft(GosperIslandFunc.ANGLE); } }
+  init(pContext, pLayer, pXForm, pAmount) { this.line_thickness = this.line_thickness_param / 100; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let x1 = 0.0; let y1 = 0.0; let x2 = 0.0; let y2 = 0.0; this.turtle.getPoint(this.endpoint1); x1 = this.endpoint1.x; y1 = this.endpoint1.y; this.turtle.getPoint(this.endpoint2); x2 = this.endpoint2.x; y2 = this.endpoint2.y; let ydiff = y2 - y1; let xdiff = x2 - x1; let m = 0; if (xdiff === 0) m = 10000; else  m = ydiff / xdiff; let line_length = MathLib.sqrt((xdiff * xdiff) + (ydiff * ydiff)); let xout = 0, yout = 0; let xoffset = 0, yoffset = 0; let d = pContext.random() * line_length; xoffset = d / MathLib.sqrt(1 + m * m); if (x2 < x1) { xoffset =  -1 * xoffset; } yoffset = JMath.abs(m * xoffset); if (y2 < y1) { yoffset =  -1 * yoffset; } if (this.line_thickness !== 0) { xoffset += ((pContext.random() - 0.5) * this.line_thickness); yoffset += ((pContext.random() - 0.5) * this.line_thickness); } xout = x1 + xoffset; yout = y1 + yoffset; pVarTP.x += pAmount * xout; pVarTP.y += pAmount * yout; if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getParameterNames() { return GosperIslandFunc.paramNames; }
+  getParameterValues() { return [this.level, this.line_thickness_param]; }
+  setParameter(pName, pValue) { if (__strEq(GosperIslandFunc.PARAM_LEVEL, pName, true)) { this.level = this.limitIntVal(Tools.FTOI(pValue), 1, 10); this.turtle = new GosperIslandFunc$Turtle(0.0, 0.0, 0.0); this.GosperIsland(this.level); } else  if (__strEq(GosperIslandFunc.PARAM_LINE_THICKNESS, pName, true)) this.line_thickness_param = pValue; else  throw new Error("GosperIslandFunc"); }
+  getName() { return "gosperisland_js"; }
+  static get __paramKinds() { return "id"; }
+}
+GosperIslandFunc.serialVersionUID = 1;
+GosperIslandFunc.PARAM_LEVEL = "level";
+GosperIslandFunc.PARAM_LINE_THICKNESS = "line_thickness";
+GosperIslandFunc.paramNames = [GosperIslandFunc.PARAM_LEVEL, GosperIslandFunc.PARAM_LINE_THICKNESS];
+GosperIslandFunc.ANGLE = 19.106605350869094394;
+class GosperIslandFunc$DynamicArray {
+  constructor(...__a) { this.data = null; this.f$size = 0; if (__a.length === 0) {  this.data = new Float64Array(16); this.f$size = 0; } else if (__a.length === 1) { let capacity = __a[0]; if (capacity < 16) capacity = 16; this.data = new Float64Array(capacity); this.f$size = 0; } }
+  ensureCapacity(minCapacity) { let oldCapacity = this.data.length; if (minCapacity > oldCapacity) { let newCapacity = (Math.imul(oldCapacity, 2)); if (newCapacity < minCapacity) newCapacity = minCapacity; this.data = Arrays.copyOf(this.data, newCapacity); } }
+  size() { return this.f$size; }
+  isEmpty() { return this.f$size === 0; }
+  rangeCheck(index) { if (index >= this.f$size || index < 0) throw new Error("GosperIslandFunc$DynamicArray"); }
+  get(index) { this.rangeCheck(index); return this.data[index]; }
+  add(element) { this.ensureCapacity(this.f$size + 1); this.data[this.f$size++] = element; return true; }
+  clear() { this.f$size = 0; }
+  set(index, element) { this.rangeCheck(index); let oldValue = this.data[index]; this.data[index] = element; return oldValue; }
+  capacity() { return this.data.length; }
+}
+class GosperIslandFunc$Turtle {
+  constructor(x0, y0, a0) { this.tx = 0; this.ty = 0; this.tangle = 0; this.idx = 0; this.xpoints = new GosperIslandFunc$DynamicArray(1000); this.ypoints = new GosperIslandFunc$DynamicArray(1000); this.tx = x0; this.ty = y0; this.tangle = a0; }
+  turnLeft(delta) { this.tangle += delta; }
+  goForward(step) { let oldx = this.tx; let oldy = this.ty; this.tx += step * MathLib.cos(JMath.toRadians(this.tangle)); this.ty += step * MathLib.sin(JMath.toRadians(this.tangle)); this.xpoints.add(oldx); this.ypoints.add(oldy); this.xpoints.add(this.tx); this.ypoints.add(this.ty); }
+  getPoint(result) { result.x = this.xpoints.get(this.idx); result.y = this.ypoints.get(this.idx); this.idx++; if (this.idx >= this.xpoints.size()) this.idx = 0; }
+}
+class GosperIslandFunc$DoublePoint2D {
+  constructor() { this.x = 0; this.y = 0; }
+}
+CLASSES.GosperIslandFunc = GosperIslandFunc;
 
 // ---- GothicArchFunc.java
 class GothicArchFunc extends VariationFunc {
@@ -4457,6 +5372,44 @@ class HandkerchiefFunc extends SimpleVariationFunc {
 HandkerchiefFunc.serialVersionUID = 1;
 CLASSES.HandkerchiefFunc = HandkerchiefFunc;
 
+// ---- HarmonographFunc.java
+// based on this Article:
+// http://www.instructables.com/id/Harmonographs-a-Subtle-Artform/
+class HarmonographFunc extends VariationFunc {
+  constructor() { super(); this.rand = new Random(); this.seed = 1234; this.time = 100; this.a1 = 0; this.f1 = 0; this.p1 = 0; this.d1 = 0; this.a2 = 0; this.f2 = 0; this.p2 = 0; this.d2 = 0; this.a3 = 0; this.f3 = 0; this.p3 = 0; this.d3 = 0; this.a4 = 0; this.f4 = 0; this.p4 = 0; this.d4 = 0; this.rand.setSeed(this.seed); this.calcParams(); }
+  calcParams() { this.a1 = (this.rand.nextInt(180)); this.f1 =  -5.0 + this.rand.nextInt(5 - ( -5) + 1); this.p1 = (this.rand.nextInt(180)); this.d1 = 0.0005 + JMath.random() / 1000.0; this.a2 = (this.rand.nextInt(180)); this.f2 =  -5.0 + this.rand.nextInt(5 - ( -5) + 1); this.p2 = (this.rand.nextInt(180)); this.d2 = 0.0005 + JMath.random() / 1000.0; this.a3 = (this.rand.nextInt(180)); this.f3 =  -5.0 + this.rand.nextInt(5 - ( -5) + 1); this.p3 = (this.rand.nextInt(90)); this.d3 = 0.0005 + JMath.random() / 1000.0; this.a4 = (this.rand.nextInt(180)); this.f4 =  -5.0 + this.rand.nextInt(5 - ( -5) + 1); this.p4 = (this.rand.nextInt(90)); this.d4 = 0.0005 + JMath.random() / 1000.0; }
+  init(pContext, pLayer, pXForm, pAmount) {  }
+  mo(t, a1, f1, p_1, d1, a2, f2, p_2, d2) { let p1 = p_1 * M_PI / 180.0; let p2 = p_2 * M_PI / 180.0; return a1 * sin(t * f1 + p1) * MathLib.exp( -1 * d1 * t) + a2 * sin(t * f2 + p2) * MathLib.exp( -1 * d2 * t); }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let x = 0, y = 0; let t = (pContext.random() * this.time); x = this.mo(t, this.a1, this.f1, this.p1, this.d1, this.a2, this.f2, this.p2, this.d2) / 180; y = this.mo(t, this.a3, this.f3, this.p3 + 90.0, this.d3, this.a4, this.f4, this.p4 + 90.0, this.d4) / 180; pVarTP.x += x * pAmount; pVarTP.y += y * pAmount; }
+  getParameterNames() { return HarmonographFunc.paramNames; }
+  getParameterValues() { return [this.seed, this.time, this.a1, this.f1, this.p1, this.d1, this.a2, this.f2, this.p2, this.d2, this.a3, this.f3, this.p3, this.d3, this.a4, this.f4, this.p4, this.d4]; }
+  setParameter(pName, pValue) { if (__strEq(HarmonographFunc.PARAM_SEED, pName, true)) { this.seed = __toInt(pValue); this.rand.setSeed(this.seed); this.calcParams(); } else  if (__strEq(HarmonographFunc.PARAM_TIME, pName, true)) this.time = __toInt(pValue); else  if (__strEq(HarmonographFunc.PARAM_AMPL_X, pName, true)) this.a1 = __toInt(pValue); else  if (__strEq(HarmonographFunc.PARAM_FREQ_X, pName, true)) this.f1 = pValue; else  if (__strEq(HarmonographFunc.PARAM_PHAS_X, pName, true)) this.p1 = __toInt(pValue); else  if (__strEq(HarmonographFunc.PARAM_DAMP_X, pName, true)) this.d1 = pValue; else  if (__strEq(HarmonographFunc.PARAM_AMPL_Y, pName, true)) this.a2 = __toInt(pValue); else  if (__strEq(HarmonographFunc.PARAM_FREQ_Y, pName, true)) this.f2 = pValue; else  if (__strEq(HarmonographFunc.PARAM_PHAS_Y, pName, true)) this.p2 = __toInt(pValue); else  if (__strEq(HarmonographFunc.PARAM_DAMP_Y, pName, true)) this.d2 = pValue; else  if (__strEq(HarmonographFunc.PARAM_ROT_AMPL_X, pName, true)) this.a3 = __toInt(pValue); else  if (__strEq(HarmonographFunc.PARAM_ROT_FREQ_X, pName, true)) this.f3 = pValue; else  if (__strEq(HarmonographFunc.PARAM_ROT_PHAS_X, pName, true)) this.p3 = __toInt(pValue); else  if (__strEq(HarmonographFunc.PARAM_ROT_DAMP_X, pName, true)) this.d3 = pValue; else  if (__strEq(HarmonographFunc.PARAM_ROT_AMPL_Y, pName, true)) this.a4 = __toInt(pValue); else  if (__strEq(HarmonographFunc.PARAM_ROT_FREQ_Y, pName, true)) this.f4 = pValue; else  if (__strEq(HarmonographFunc.PARAM_ROT_PHAS_Y, pName, true)) this.p4 = __toInt(pValue); else  if (__strEq(HarmonographFunc.PARAM_ROT_DAMP_Y, pName, true)) this.d4 = pValue; else  throw new Error("HarmonographFunc"); }
+  getName() { return "harmonograph_js"; }
+  randomize() { this.seed = __toInt((JMath.random() * 1000000)); this.time = __toInt((JMath.random() * 450 + 10)); this.rand.setSeed(this.seed); this.calcParams(); }
+  static get __paramKinds() { return "iiidididididididid"; }
+}
+HarmonographFunc.serialVersionUID = 1;
+HarmonographFunc.PARAM_SEED = "seed";
+HarmonographFunc.PARAM_TIME = "time";
+HarmonographFunc.PARAM_AMPL_X = "a1";
+HarmonographFunc.PARAM_FREQ_X = "f1";
+HarmonographFunc.PARAM_PHAS_X = "p1";
+HarmonographFunc.PARAM_DAMP_X = "d1";
+HarmonographFunc.PARAM_AMPL_Y = "a2";
+HarmonographFunc.PARAM_FREQ_Y = "f2";
+HarmonographFunc.PARAM_PHAS_Y = "p2";
+HarmonographFunc.PARAM_DAMP_Y = "d2";
+HarmonographFunc.PARAM_ROT_AMPL_X = "a3";
+HarmonographFunc.PARAM_ROT_FREQ_X = "f3";
+HarmonographFunc.PARAM_ROT_PHAS_X = "p3";
+HarmonographFunc.PARAM_ROT_DAMP_X = "d3";
+HarmonographFunc.PARAM_ROT_AMPL_Y = "a4";
+HarmonographFunc.PARAM_ROT_FREQ_Y = "f4";
+HarmonographFunc.PARAM_ROT_PHAS_Y = "p4";
+HarmonographFunc.PARAM_ROT_DAMP_Y = "d4";
+HarmonographFunc.paramNames = [HarmonographFunc.PARAM_SEED, HarmonographFunc.PARAM_TIME, HarmonographFunc.PARAM_AMPL_X, HarmonographFunc.PARAM_FREQ_X, HarmonographFunc.PARAM_PHAS_X, HarmonographFunc.PARAM_DAMP_X, HarmonographFunc.PARAM_AMPL_Y, HarmonographFunc.PARAM_FREQ_Y, HarmonographFunc.PARAM_PHAS_Y, HarmonographFunc.PARAM_DAMP_Y, HarmonographFunc.PARAM_ROT_AMPL_X, HarmonographFunc.PARAM_ROT_FREQ_X, HarmonographFunc.PARAM_ROT_PHAS_X, HarmonographFunc.PARAM_ROT_DAMP_X, HarmonographFunc.PARAM_ROT_AMPL_Y, HarmonographFunc.PARAM_ROT_FREQ_Y, HarmonographFunc.PARAM_ROT_PHAS_Y, HarmonographFunc.PARAM_ROT_DAMP_Y];
+CLASSES.HarmonographFunc = HarmonographFunc;
+
 // ---- HeartFunc.java
 // based on code from the cudaLibrary.xml compilation, created by Steven Brodhead Sr.
 class HeartFunc extends SimpleVariationFunc {
@@ -4546,6 +5499,24 @@ HenonFunc.PARAM_B = "b";
 HenonFunc.PARAM_C = "c";
 HenonFunc.paramNames = [HenonFunc.PARAM_A, HenonFunc.PARAM_B, HenonFunc.PARAM_C];
 CLASSES.HenonFunc = HenonFunc;
+
+// ---- HexModulusFunc.java
+// hex_modulus from Tatyana Zabanova converted by Brad Stefanov https://www.deviantart.com/tatasz/art/hex-modulus-plugin-801956762 */
+class HexModulusFunc extends VariationFunc {
+  constructor() { super(); this.size = 1; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let hsize = HexModulusFunc.M_SQRT3_2 / this.size; let weight = pAmount / HexModulusFunc.M_SQRT3_2; let X = pAffineTP.x * hsize; let Y = pAffineTP.y * hsize; let x = (0.57735026918962576450914878050196 * X - Y / 3.0); let z = (2.0 * Y / 3.0); let y =  -x - z; let rx = round(x); let ry = round(y); let rz = round(z); let x_diff = JMath.abs(rx - x); let y_diff = JMath.abs(ry - y); let z_diff = JMath.abs(rz - z); if ((x_diff > y_diff) & (x_diff > z_diff)) { rx =  -ry - rz; } else  if (y_diff > z_diff) { ry =  -rx - rz; } else  { rz =  -rx - ry; } let FX_h = HexModulusFunc.M_SQRT3 * rx + HexModulusFunc.M_SQRT3_2 * rz; let FY_h = 1.5 * rz; let FX = X - FX_h; let FY = Y - FY_h; pVarTP.x += FX * weight; pVarTP.y += FY * weight; if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getParameterNames() { return HexModulusFunc.paramNames; }
+  getParameterValues() { return [this.size]; }
+  setParameter(pName, pValue) { if (__strEq(HexModulusFunc.PARAM_SIZE, pName, true)) this.size = pValue; else  throw new Error("HexModulusFunc"); }
+  getName() { return "hex_modulus"; }
+  static get __paramKinds() { return "d"; }
+}
+HexModulusFunc.serialVersionUID = 1;
+HexModulusFunc.PARAM_SIZE = "size";
+HexModulusFunc.paramNames = [HexModulusFunc.PARAM_SIZE];
+HexModulusFunc.M_SQRT3_2 = 0.86602540378443864676372317075249;
+HexModulusFunc.M_SQRT3 = 1.7320508075688772935274463415059;
+CLASSES.HexModulusFunc = HexModulusFunc;
 
 // ---- HexagonalFunc.java
 class HexagonalFunc extends VariationFunc {
@@ -4673,6 +5644,27 @@ HoneycombFunc.PARAM_PULL = "pull";
 HoneycombFunc.paramNames = [HoneycombFunc.PARAM_SCALE, HoneycombFunc.PARAM_PULL];
 CLASSES.HoneycombFunc = HoneycombFunc;
 
+// ---- HopalongFunc.java
+class HopalongFunc extends VariationFunc {
+  constructor() { super(); this.a = .75; this.b = 0.50; this.c = 0.25; this.x0 = 0.0; this.y0 = 0.0; this.seed = 1; this.randomize = new Random(this.seed); }
+  init(pContext, pLayer, pXForm, pAmount) {  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let x1 = this.y0 - JMath.signum(this.x0) * JMath.sqrt(JMath.abs(this.b * this.x0 - this.c)); let y1 = this.a - this.x0; pVarTP.x += pAmount * x1; pVarTP.y += pAmount * y1; this.x0 = x1; this.y0 = y1; }
+  getName() { return "hopalong"; }
+  getParameterNames() { return HopalongFunc.paramNames; }
+  getParameterValues() { return [this.seed, this.a, this.b, this.c, this.x0, this.y0]; }
+  setParameter(pName, pValue) { if (__strEq(pName, HopalongFunc.PARAM_RANDOM, true)) { this.seed = __toInt(Tools.limitValue(pValue, 0, 10000000)); this.randomize = new Random(this.seed); this.a =  -1.0 + 2.0 * this.randomize.nextDouble(); this.b =  -1.0 + 2.0 * this.randomize.nextDouble(); this.c =  -1.0 + 2.0 * this.randomize.nextDouble(); this.x0 =  -1.0 + 2.0 * this.randomize.nextDouble(); this.y0 =  -1.0 + 2.0 * this.randomize.nextDouble(); } else  if (__strEq(pName, HopalongFunc.PARAM_A, true)) { this.a = Tools.limitValue(pValue,  -1.0, 1.0); } else  if (__strEq(pName, HopalongFunc.PARAM_B, true)) { this.b = Tools.limitValue(pValue,  -1.0, 1.0); } else  if (__strEq(pName, HopalongFunc.PARAM_C, true)) { this.c = Tools.limitValue(pValue,  -1.0, 1.0); } else  if (__strEq(pName, HopalongFunc.PARAM_STARTX, true)) { this.x0 = pValue; } else  if (__strEq(pName, HopalongFunc.PARAM_STARTY, true)) { this.y0 = pValue; } else  throw new Error("HopalongFunc"); }
+  static get __paramKinds() { return "iddddd"; }
+}
+HopalongFunc.serialVersionUID = 1;
+HopalongFunc.PARAM_RANDOM = "random";
+HopalongFunc.PARAM_A = "a";
+HopalongFunc.PARAM_B = "b";
+HopalongFunc.PARAM_C = "c";
+HopalongFunc.PARAM_STARTX = "startx";
+HopalongFunc.PARAM_STARTY = "starty";
+HopalongFunc.paramNames = [HopalongFunc.PARAM_RANDOM, HopalongFunc.PARAM_A, HopalongFunc.PARAM_B, HopalongFunc.PARAM_C, HopalongFunc.PARAM_STARTX, HopalongFunc.PARAM_STARTY];
+CLASSES.HopalongFunc = HopalongFunc;
+
 // ---- HorseshoeFunc.java
 // based on code from the cudaLibrary.xml compilation, created by Steven Brodhead Sr.
 class HorseshoeFunc extends SimpleVariationFunc {
@@ -4705,6 +5697,70 @@ Hourglass3DFunc.PARAM_LIMIT = "limit";
 Hourglass3DFunc.PARAM_ZERO = "zero";
 Hourglass3DFunc.paramNames = [Hourglass3DFunc.PARAM_KX, Hourglass3DFunc.PARAM_KY, Hourglass3DFunc.PARAM_KZ, Hourglass3DFunc.PARAM_MAXHEIGHT, Hourglass3DFunc.PARAM_LIMIT, Hourglass3DFunc.PARAM_ZERO];
 CLASSES.Hourglass3DFunc = Hourglass3DFunc;
+
+// ---- HtreeFunc.java
+// @author Jesus Sosa
+// http://introcs.cs.princeton.edu/java/23recursion/Htree.java.html
+// specified by the minimum capacity argument.
+// determine sign based on orientation of endpoint2 relative to endpoint1
+class HtreeFunc extends VariationFunc {
+  constructor() { super(); this.nl = 0; this.level = 2; this.size = 2; this.line_thickness_param = 0.5; this.line_thickness = 0; this.show_lines_param = 1; this.show_points_param = 0; this.line_fraction = 0; this.point_fraction = 0; this.line_threshold = 0; this.point_threshold = 0; this.point_half_threshold = 0; this.point_thickness_param = 3.0; this.point_thickness = 0; this.xpoints = new HtreeFunc$DynamicArray(1000); this.ypoints = new HtreeFunc$DynamicArray(1000); this.endpoint1 = new HtreeFunc$DoublePoint2D(); this.endpoint2 = new HtreeFunc$DoublePoint2D(); }
+  drawH(x, y, size) { let x0 = x - size / 2; let x1 = x + size / 2; let y0 = y - size / 2; let y1 = y + size / 2; this.xpoints.add(x0); this.ypoints.add(y0); this.xpoints.add(x0); this.ypoints.add(y1); this.xpoints.add(x1); this.ypoints.add(y0); this.xpoints.add(x1); this.ypoints.add(y1); this.xpoints.add(x0); this.ypoints.add(y); this.xpoints.add(x1); this.ypoints.add(y); }
+  draw(n, x, y, size) { if (n === 0) return ; this.drawH(x, y, size); let x0 = x - size / 2; let x1 = x + size / 2; let y0 = y - size / 2; let y1 = y + size / 2; this.draw(n - 1, x0, y0, size / 2); this.draw(n - 1, x0, y1, size / 2); this.draw(n - 1, x1, y0, size / 2); this.draw(n - 1, x1, y1, size / 2); }
+  init(pContext, pLayer, pXForm, pAmount) { this.line_thickness = this.line_thickness_param / 100; let show_sum = this.show_lines_param + this.show_points_param; this.line_fraction = this.show_lines_param / show_sum; this.point_fraction = this.show_points_param / show_sum; this.line_threshold = this.line_fraction; this.point_threshold = this.line_fraction + this.point_fraction; this.point_half_threshold = this.line_fraction + (this.point_fraction / 2); this.line_thickness = this.line_thickness_param / 100; this.point_thickness = this.point_thickness_param / 100; }
+  getPointT(result) { result.x = this.xpoints.get(this.nl); result.y = this.ypoints.get(this.nl); this.nl++; if (this.nl >= this.xpoints.size()) this.nl = 0; }
+  plotLine(pContext, x1, y1, x2, y2) { let ydiff = y2 - y1; let xdiff = x2 - x1; let m = 0; if (xdiff === 0) m = 10000; else  m = ydiff / xdiff; let line_length = MathLib.sqrt((xdiff * xdiff) + (ydiff * ydiff)); let xout = 0, yout = 0; let xoffset = 0, yoffset = 0; let d = pContext.random() * line_length; xoffset = d / MathLib.sqrt(1 + m * m); if (x2 < x1) { xoffset =  -1 * xoffset; } yoffset = JMath.abs(m * xoffset); if (y2 < y1) { yoffset =  -1 * yoffset; } if (this.line_thickness !== 0) { xoffset += ((pContext.random() - 0.5) * this.line_thickness); yoffset += ((pContext.random() - 0.5) * this.line_thickness); } xout = x1 + xoffset; yout = y1 + yoffset; let value = new HtreeFunc$DoublePoint2D(); value.x = xout; value.y = yout; return value; }
+  plotPoint(pContext, x1, y1) { let xout = 0, yout = 0; let xoffset = 0, yoffset = 0; if (this.point_thickness !== 0) { let roffset = pContext.random() * this.point_thickness; let rangle = (pContext.random() * M_2PI); xoffset = roffset * cos(rangle); yoffset = roffset * sin(rangle); } else  { xoffset = 0; yoffset = 0; } xout = x1 + xoffset; yout = y1 + yoffset; let value = new HtreeFunc$DoublePoint2D(); value.x = xout; value.y = yout; return value; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let x1 = 0.0; let y1 = 0.0; let x2 = 0.0; let y2 = 0.0; let out = new HtreeFunc$DoublePoint2D(); this.getPointT(this.endpoint1); x1 = this.endpoint1.x; y1 = this.endpoint1.y; this.getPointT(this.endpoint2); x2 = this.endpoint2.x; y2 = this.endpoint2.y; let rnd = pContext.random(); if (rnd < this.line_threshold) out = this.plotLine(pContext, x1, y1, x2, y2); else  if (rnd <= this.point_threshold) out = this.plotPoint(pContext, x1, y1); pVarTP.x += pAmount * out.x; pVarTP.y += pAmount * out.y; if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getParameterNames() { return HtreeFunc.paramNames; }
+  getParameterValues() { return [this.level, this.size, this.show_lines_param, this.line_thickness_param, this.show_points_param, this.point_thickness_param]; }
+  setParameter(pName, pValue) { if (__strEq(HtreeFunc.PARAM_LEVEL, pName, true)) { this.level = this.limitIntVal(Tools.FTOI(pValue), 1, 10); this.nl = 0; this.xpoints.clear(); this.ypoints.clear(); this.draw(this.level, 0.0, 0.0, this.size); } else  if (__strEq(HtreeFunc.PARAM_SIZE, pName, true)) { this.size = pValue; this.nl = 0; this.xpoints.clear(); this.ypoints.clear(); this.draw(this.level, 0.0, 0.0, this.size); } else  if (__strEq(HtreeFunc.PARAM_SHOW_LINES, pName, true)) this.show_lines_param = __toInt(pValue); else  if (__strEq(HtreeFunc.PARAM_LINE_THICKNESS, pName, true)) this.line_thickness_param = pValue; else  if (__strEq(HtreeFunc.PARAM_SHOW_POINTS, pName, true)) this.show_points_param = __toInt(pValue); else  if (__strEq(HtreeFunc.PARAM_POINT_THICKNESS, pName, true)) this.point_thickness_param = pValue; else  throw new Error("HtreeFunc"); }
+  getName() { return "htree_js"; }
+  static get __paramKinds() { return "iddddd"; }
+}
+HtreeFunc.serialVersionUID = 1;
+HtreeFunc.PARAM_LEVEL = "level";
+HtreeFunc.PARAM_SIZE = "size";
+HtreeFunc.PARAM_SHOW_LINES = "show_lines";
+HtreeFunc.PARAM_LINE_THICKNESS = "line_thickness";
+HtreeFunc.PARAM_SHOW_POINTS = "show_points";
+HtreeFunc.PARAM_POINT_THICKNESS = "point_thickness";
+HtreeFunc.paramNames = [HtreeFunc.PARAM_LEVEL, HtreeFunc.PARAM_SIZE, HtreeFunc.PARAM_SHOW_LINES, HtreeFunc.PARAM_LINE_THICKNESS, HtreeFunc.PARAM_SHOW_POINTS, HtreeFunc.PARAM_POINT_THICKNESS];
+class HtreeFunc$DynamicArray {
+  constructor(...__a) { this.data = null; this.f$size = 0; if (__a.length === 0) {  this.data = new Float64Array(16); this.f$size = 0; } else if (__a.length === 1) { let capacity = __a[0]; if (capacity < 16) capacity = 16; this.data = new Float64Array(capacity); this.f$size = 0; } }
+  ensureCapacity(minCapacity) { let oldCapacity = this.data.length; if (minCapacity > oldCapacity) { let newCapacity = (Math.imul(oldCapacity, 2)); if (newCapacity < minCapacity) newCapacity = minCapacity; this.data = Arrays.copyOf(this.data, newCapacity); } }
+  size() { return this.f$size; }
+  isEmpty() { return this.f$size === 0; }
+  rangeCheck(index) { if (index >= this.f$size || index < 0) throw new Error("HtreeFunc$DynamicArray"); }
+  get(index) { this.rangeCheck(index); return this.data[index]; }
+  add(element) { this.ensureCapacity(this.f$size + 1); this.data[this.f$size++] = element; return true; }
+  clear() { this.f$size = 0; }
+  set(index, element) { this.rangeCheck(index); let oldValue = this.data[index]; this.data[index] = element; return oldValue; }
+  capacity() { return this.data.length; }
+}
+class HtreeFunc$DoublePoint2D {
+  constructor() { this.x = 0; this.y = 0; }
+}
+CLASSES.HtreeFunc = HtreeFunc;
+
+// ---- HyperbolicEllipseFunc.java
+class HyperbolicEllipseFunc extends VariationFunc {
+  constructor() { super(); this.a = 1.0; }
+  Eval(x, y) { let p = null; let xt = 0, yt = 0; xt = ((JMath.exp(x) - JMath.exp( -x)) / 2) * JMath.cos(this.a * y); yt = ((JMath.exp(x) + JMath.exp( -x)) / 2) * JMath.sin(this.a * y); p = new HyperbolicEllipseFunc$XY(xt, yt); return (p); }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let u = 0; let v = 0; u = pAffineTP.x; v = pAffineTP.y; let p = this.Eval(u, v); pVarTP.x = p.x * pAmount; pVarTP.y = p.y * pAmount; }
+  getName() { return "hyperbolicellipse"; }
+  getParameterNames() { return HyperbolicEllipseFunc.paramNames; }
+  getParameterValues() { return [this.a]; }
+  setParameter(pName, pValue) { if (__strEq(pName, HyperbolicEllipseFunc.PARAM_A, true)) { this.a = pValue; } else  throw new Error("HyperbolicEllipseFunc"); }
+  static get __paramKinds() { return "d"; }
+}
+HyperbolicEllipseFunc.serialVersionUID = 1;
+HyperbolicEllipseFunc.PARAM_A = "a";
+HyperbolicEllipseFunc.paramNames = [HyperbolicEllipseFunc.PARAM_A];
+class HyperbolicEllipseFunc$XY {
+  constructor(x, y) { this.x = 0; this.y = 0; this.x = x; this.y = y; }
+}
+CLASSES.HyperbolicEllipseFunc = HyperbolicEllipseFunc;
 
 // ---- HyperbolicFunc.java
 // based on code from the cudaLibrary.xml compilation, created by Steven Brodhead Sr
@@ -5219,6 +6275,52 @@ IsobarFunc.PARAM_SPIN = "spin";
 IsobarFunc.paramNames = [IsobarFunc.PARAM_FREQ, IsobarFunc.PARAM_AMP, IsobarFunc.PARAM_SPIN];
 CLASSES.IsobarFunc = IsobarFunc;
 
+// ---- JacCnFunc.java
+// Jacobi-elliptic-CN by dark-beam, http://dark-beam.deviantart.com/art/Jacobi-elliptic-sn-cn-and-dn-Apoplugins-460783612
+// for(i=0; i<13; i++){ original
+class JacCnFunc extends VariationFunc {
+  constructor() { super(); this.k = 0.5; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let NumX = 0, NumY = 0, Denom = 0; let jac_x = new JacCnFunc$Jacobi_elliptic_result(); JacCnFunc.Jacobi_elliptic(pAffineTP.x, this.k, jac_x); let jac_y = new JacCnFunc$Jacobi_elliptic_result(); JacCnFunc.Jacobi_elliptic(pAffineTP.y, 1.0 - this.k, jac_y); NumX = jac_x.cn * jac_y.cn; NumY =  -jac_x.dn * jac_x.sn * jac_y.dn * jac_y.sn; Denom = sqr(jac_x.sn) * sqr(jac_y.sn) * this.k + sqr(jac_y.cn); Denom = pAmount / (SMALL_EPSILON + Denom); pVarTP.x += Denom * NumX; pVarTP.y += Denom * NumY; if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getParameterNames() { return JacCnFunc.paramNames; }
+  getParameterValues() { return [this.k]; }
+  setParameter(pName, pValue) { if (__strEq(JacCnFunc.PARAM_K, pName, true)) this.k = this.limitVal(pValue,  -1.0, 1.0); else  throw new Error("JacCnFunc"); }
+  getName() { return "jac_cn"; }
+  static Jacobi_elliptic(uu, emmc, res) { res.clear(); let CA = 0.0003; let a = 0, b = 0, c = 0.0, d = 0.0, em = new Float64Array(13), en = new Float64Array(13); let bo = 0; let l = 0; let ii = 0; let i = 0; let emc = emmc; let u = uu; if (emc !== 0.0) { bo = 0; if (emc < 0.0) bo = 1; if (bo !== 0) { d = 1.0 - emc; emc =  -emc / d; d = sqrt(d); u = d * u; } a = 1.0; res.dn = 1.0; for (i = 0; i < 8; i++) { l = i; em[i] = a; emc = sqrt(emc); en[i] = emc; c = 0.5 * (a + emc); if (fabs(a - emc) <= CA * a) break; emc = a * emc; a = c; } u = c * u; res.sn = sin(u); res.cn = cos(u); if (res.sn !== 0.0) { a = res.cn / res.sn; c = a * c; for (ii = l; ii >= 0;  --ii) { b = em[ii]; a = c * a; c = res.dn * c; res.dn = (en[ii] + a) / (b + a); a = c / b; } a = 1.0 / sqrt(c * c + 1.0); if (res.sn < 0.0) (res.sn) =  -a; else  res.sn = a; res.cn = c * (res.sn); } if (bo !== 0) { a = res.dn; res.dn = res.cn; res.cn = a; res.sn = (res.sn) / d; } } else  { res.cn = 1.0 / cosh(u); res.dn = res.cn; (res.sn) = tanh(u); } }
+  static get __paramKinds() { return "d"; }
+}
+JacCnFunc.serialVersionUID = 1;
+JacCnFunc.PARAM_K = "k";
+JacCnFunc.paramNames = [JacCnFunc.PARAM_K];
+class JacCnFunc$Jacobi_elliptic_result {
+  constructor() { this.sn = 0; this.cn = 0; this.dn = 0; }
+  clear() { this.sn = this.cn = this.dn = 0.0; }
+}
+CLASSES.JacCnFunc = JacCnFunc;
+
+// ---- JacElkFunc.java
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+class JacElkFunc extends VariationFunc {
+  constructor() { super(); this.k = 0.5; this.EPS = 1.0e-20; }
+  intpow(X, p) { let ipret = 1.0; let mulf = X; let i = 0; let pwr = __toInt((p * JMath.signum(p))); if (p < 0) mulf = 1.0 / (1E-8 + JMath.abs(mulf)); for (i = 1; i <= pwr; i++) { ipret *= mulf; } return ipret; }
+  nonz(nz) { if (JMath.abs(nz) <= this.EPS) { return this.EPS * JMath.signum(nz); } return nz; }
+  safe_acot(angle) { if (JMath.abs(angle) <= this.EPS) { return 0.0; } return JMath.atan2(1.0, angle); }
+  safe_cot(angle) { let sinA = 0, cosA = 0; sinA = JMath.sin(angle); cosA = JMath.cos(angle); return cosA / this.nonz(sinA); }
+  safe_tan(angle) { let sinA = 0, cosA = 0; sinA = JMath.sin(angle); cosA = JMath.cos(angle); return sinA / this.nonz(cosA); }
+  safe_sqrt(ssq) { return JMath.signum(ssq) * JMath.sqrt(JMath.abs(ssq)); }
+  safe_sqrt2(ssq) { return JMath.sqrt(JMath.abs(ssq)); }
+  RF(X, Y, Z) { let result = 0; let A = 0; let lamda = 0; let dx = 0; let dy = 0; let dz = 0; let MinError = 1E-5; let MaxIt = 25; let ItC = 0; do  { lamda = JMath.sqrt(X * Y) + JMath.sqrt(Y * Z) + JMath.sqrt(Z * X); X = (X + lamda) / 4.; Y = (Y + lamda) / 4.; Z = (Z + lamda) / 4.; A = (X + Y + Z) / 3.; dx = (1. - X / A); dy = (1. - Y / A); dz = (1. - Z / A); ItC++; if (ItC >= MaxIt) break; } while (JMath.max(JMath.max(JMath.abs(dx), JMath.abs(dy)), JMath.abs(dz)) > MinError) ; let E2 = 0; let E3 = 0; E2 = dx * dy + dy * dz + dz * dx; E3 = dy * dx * dz; result = 1.0 - (1. / 10.) * E2 + (1. / 14.) * E3 + (1. / 24.) * this.intpow(E2, 2) - (3. / 44.) * E2 * E3 - (5. / 208.) * this.intpow(E2, 3) + (3. / 104.) * this.intpow(E3, 2) + (1. / 16.) * this.intpow(E2, 2) * E3; result *= (1.0 / JMath.sqrt(A)); return result; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let e_phi = 0, e_psi = 0; let result = 0.0; let sinA = 0, cosA = 0; let phi = 0, psi = 0; phi = pAffineTP.x; psi = pAffineTP.y; let cotphi = this.safe_cot(phi); let cotphi2 = sqr(cotphi); let b =  -(cotphi2 + this.k * sqr(JMath.sinh(psi) / (this.EPS + JMath.sin(phi))) - 1. + this.k); b = b / 2; let c =  -(1. - this.k) * cotphi2; c = this.safe_sqrt2(sqr(b) - c); let X1 = JMath.max( -b + c,  -b - c); let mu = this.safe_sqrt2((X1 / this.nonz(cotphi2) - 1.0) / this.nonz(this.k)); mu = JMath.signum(psi) * mu; let lambda = JMath.signum(phi) * this.safe_sqrt2(X1); sinA = JMath.signum(lambda) / JMath.sqrt(sqr(lambda) + 1.0); cosA = lambda * sinA; e_phi = sinA * this.RF(sqr(cosA), 1.0 - this.k * sqr(sinA), 1.0); cosA = 1.0 / JMath.sqrt(sqr(mu) + 1.0); sinA = mu * cosA; e_psi = sinA * this.RF(sqr(cosA), 1.0 - (1. - this.k) * sqr(sinA), 1.0); pVarTP.x += pAmount * e_phi; pVarTP.y += pAmount * e_psi; if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getParameterNames() { return JacElkFunc.paramNames; }
+  getParameterValues() { return [this.k]; }
+  setParameter(pName, pValue) { if (__strEq(JacElkFunc.PARAM_K, pName, true)) this.k = this.limitVal(pValue,  -1.0, 1.0); else  throw new Error("JacElkFunc"); }
+  getName() { return "jac_elk"; }
+  static get __paramKinds() { return "d"; }
+}
+JacElkFunc.serialVersionUID = 1;
+JacElkFunc.PARAM_K = "k";
+JacElkFunc.paramNames = [JacElkFunc.PARAM_K];
+CLASSES.JacElkFunc = JacElkFunc;
+
 // ---- JapaneseMapleLeafFunc.java
 // japanese maple leaf formula by Hamid Naderi Yeganeh: https://blogs.scientificamerican.com/guest-blog/how-to-draw-with-math/
 class JapaneseMapleLeafFunc extends VariationFunc {
@@ -5468,6 +6570,25 @@ JuliaNFunc.PARAM_DIST = "dist";
 JuliaNFunc.paramNames = [JuliaNFunc.PARAM_POWER, JuliaNFunc.PARAM_DIST];
 CLASSES.JuliaNFunc = JuliaNFunc;
 
+// ---- JuliaOutsideFunc.java
+// julia_outside by Whittaker Courtney
+class JuliaOutsideFunc extends VariationFunc {
+  constructor() { super(); this.re_div = 1.0; this.im_div = 0.0; this.mode = 0; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let z = new Complex(pAffineTP.x, pAffineTP.y); let z2 = new Complex(pAffineTP.x, pAffineTP.y); let z3 = new Complex(this.re_div, this.im_div); if (this.mode === 0 || this.mode === 2) { z.Sqrt(); } z.Inc(); if (this.mode === 0 || this.mode === 2) { z.Sqr(); } if (this.mode === 0 || this.mode === 2) { z2.Sqrt(); } z2.Dec(); if (this.mode === 0 || this.mode === 2) { z2.Sqr(); } z.Div(z2); if (this.mode === 0 || this.mode === 1) { z.Sqrt(); } z.Div(z3); if (this.mode === 0 || this.mode === 1) { if (pContext.random() < 0.5) { pVarTP.x += pAmount * z.re; pVarTP.y += pAmount * z.im; } else  { pVarTP.x += pAmount * -z.re; pVarTP.y += pAmount * -z.im; } } else  { pVarTP.x += pAmount * z.re; pVarTP.y += pAmount * z.im; } if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getParameterNames() { return JuliaOutsideFunc.paramNames; }
+  getParameterValues() { return [this.re_div, this.im_div, this.mode]; }
+  setParameter(pName, pValue) { if (__strEq(JuliaOutsideFunc.PARAM_RE_DIV, pName, true)) this.re_div = pValue; else  if (__strEq(JuliaOutsideFunc.PARAM_IM_DIV, pName, true)) this.im_div = pValue; else  if (__strEq(pName, JuliaOutsideFunc.PARAM_MODE, true)) { this.mode = __toInt(Tools.limitValue(pValue, 0, 2)); } else  throw new Error("JuliaOutsideFunc"); }
+  getName() { return "julia_outside"; }
+  randomize() { this.re_div = JMath.random() * 5.0 - 2.5; this.im_div = JMath.random() * 5.0 - 2.5; this.mode = __toInt((JMath.random() * 3.0)); }
+  static get __paramKinds() { return "ddi"; }
+}
+JuliaOutsideFunc.serialVersionUID = 1;
+JuliaOutsideFunc.PARAM_RE_DIV = "re_div";
+JuliaOutsideFunc.PARAM_IM_DIV = "im_div";
+JuliaOutsideFunc.PARAM_MODE = "mode";
+JuliaOutsideFunc.paramNames = [JuliaOutsideFunc.PARAM_RE_DIV, JuliaOutsideFunc.PARAM_IM_DIV, JuliaOutsideFunc.PARAM_MODE];
+CLASSES.JuliaOutsideFunc = JuliaOutsideFunc;
+
 // ---- JuliaQFunc.java
 // juliaq by Zueuk, http://zueuk.deviantart.com/art/juliaq-Apophysis-plugins-340813357
 class JuliaQFunc extends VariationFunc {
@@ -5542,6 +6663,85 @@ JuliaScopeFunc.PARAM_DIST = "dist";
 JuliaScopeFunc.paramNames = [JuliaScopeFunc.PARAM_POWER, JuliaScopeFunc.PARAM_DIST];
 CLASSES.JuliaScopeFunc = JuliaScopeFunc;
 
+// ---- KIFS3DFunc.java
+// Set the value of the parameter identified by pName
+// Apply Transformation Sequence based on transform_order
+// --- Calculate Final Color based on color_mode --- (Unchanged)
+// Calculate distance from the plane (plane defined by normal n and distance d: n.p - d = 0)
+class KIFS3DFunc extends VariationFunc {
+  constructor() { super(); this.max_iter = 7; this.bailout_radius = 1.1; this.kifs_scale_x = 1.4; this.kifs_scale_y = 1.4; this.kifs_scale_z =  -1.0; this.scale_pivot_type = 0; this.center_x = 0.0; this.center_y = 0.0; this.center_z = 0.0; this.offset_x =  -1.0; this.offset_y =  -1.0; this.offset_z = 1.0; this.mirror_fold = 0; this.fold_type = KIFS3DFunc.FOLD_TYPE_ABS_XYZ; this.fold_plane1_nx = 1.0; this.fold_plane1_ny = 0.0; this.fold_plane1_nz = 0.0; this.fold_plane1_dist = 0.0; this.fold_plane1_intensity = 1.0; this.edge_x = 0.0; this.edge_y = 0.0; this.edge_z = 0.0; this.rot_x = 5.0; this.rot_y = 5.0; this.rot_z = 5.0; this.rot_order = KIFS3DFunc.ROT_ORDER_XYZ; this.rot_center_type = KIFS3DFunc.ROT_CENTER_ORIGIN; this.transform_order = KIFS3DFunc.TRANSFORM_ORDER_FOLD_ROT_SCALE; this.post_symmetry = 7; this.color_mode = KIFS3DFunc.COLOR_MODE_ITER; this.color_scale = 1.0; this.bailout_sq = 0; this.rot_x_rad = 0; this.rot_y_rad = 0; this.rot_z_rad = 0; this.fold_norm1_len_sq = 0;  }
+  getParameterNames() { return KIFS3DFunc.paramNames; }
+  getParameterValues() { return [this.max_iter, this.bailout_radius, this.kifs_scale_x, this.kifs_scale_y, this.kifs_scale_z, this.scale_pivot_type, this.center_x, this.center_y, this.center_z, this.offset_x, this.offset_y, this.offset_z, this.mirror_fold, this.fold_type, this.fold_plane1_nx, this.fold_plane1_ny, this.fold_plane1_nz, this.fold_plane1_dist, this.fold_plane1_intensity, this.edge_x, this.edge_y, this.edge_z, this.rot_x, this.rot_y, this.rot_z, this.rot_order, this.rot_center_type, this.transform_order, this.post_symmetry, this.color_mode, this.color_scale]; }
+  setParameter(pName, pValue) { if (__strEq(KIFS3DFunc.PARAM_MAX_ITER, pName, true)) this.max_iter = __toInt(pValue); else  if (__strEq(KIFS3DFunc.PARAM_BAILOUT_RADIUS, pName, true)) this.bailout_radius = pValue; else  if (__strEq(KIFS3DFunc.PARAM_KIFS_SCALE_X, pName, true)) this.kifs_scale_x = pValue; else  if (__strEq(KIFS3DFunc.PARAM_KIFS_SCALE_Y, pName, true)) this.kifs_scale_y = pValue; else  if (__strEq(KIFS3DFunc.PARAM_KIFS_SCALE_Z, pName, true)) this.kifs_scale_z = pValue; else  if (__strEq(KIFS3DFunc.PARAM_SCALE_PIVOT_TYPE, pName, true)) this.scale_pivot_type = this.limitIntVal(Tools.FTOI(pValue), 0, 1); else  if (__strEq(KIFS3DFunc.PARAM_CENTER_X, pName, true)) this.center_x = pValue; else  if (__strEq(KIFS3DFunc.PARAM_CENTER_Y, pName, true)) this.center_y = pValue; else  if (__strEq(KIFS3DFunc.PARAM_CENTER_Z, pName, true)) this.center_z = pValue; else  if (__strEq(KIFS3DFunc.PARAM_OFFSET_X, pName, true)) this.offset_x = pValue; else  if (__strEq(KIFS3DFunc.PARAM_OFFSET_Y, pName, true)) this.offset_y = pValue; else  if (__strEq(KIFS3DFunc.PARAM_OFFSET_Z, pName, true)) this.offset_z = pValue; else  if (__strEq(KIFS3DFunc.PARAM_MIRROR_FOLD, pName, true)) this.mirror_fold = this.limitIntVal(Tools.FTOI(pValue), 0, 1); else  if (__strEq(KIFS3DFunc.PARAM_FOLD_TYPE, pName, true)) this.fold_type = this.limitIntVal(Tools.FTOI(pValue), 0, 4); else  if (__strEq(KIFS3DFunc.PARAM_FOLD_PLANE1_NX, pName, true)) this.fold_plane1_nx = pValue; else  if (__strEq(KIFS3DFunc.PARAM_FOLD_PLANE1_NY, pName, true)) this.fold_plane1_ny = pValue; else  if (__strEq(KIFS3DFunc.PARAM_FOLD_PLANE1_NZ, pName, true)) this.fold_plane1_nz = pValue; else  if (__strEq(KIFS3DFunc.PARAM_FOLD_PLANE1_DIST, pName, true)) this.fold_plane1_dist = pValue; else  if (__strEq(KIFS3DFunc.PARAM_FOLD_PLANE1_INTENSITY, pName, true)) this.fold_plane1_intensity = pValue > 0 ? pValue : 0; else  if (__strEq(KIFS3DFunc.PARAM_EDGE_X, pName, true)) this.edge_x = pValue; else  if (__strEq(KIFS3DFunc.PARAM_EDGE_Y, pName, true)) this.edge_y = pValue; else  if (__strEq(KIFS3DFunc.PARAM_EDGE_Z, pName, true)) this.edge_z = pValue; else  if (__strEq(KIFS3DFunc.PARAM_ROT_X, pName, true)) this.rot_x = pValue; else  if (__strEq(KIFS3DFunc.PARAM_ROT_Y, pName, true)) this.rot_y = pValue; else  if (__strEq(KIFS3DFunc.PARAM_ROT_Z, pName, true)) this.rot_z = pValue; else  if (__strEq(KIFS3DFunc.PARAM_ROT_ORDER, pName, true)) this.rot_order = this.limitIntVal(Tools.FTOI(pValue), 0, 1); else  if (__strEq(KIFS3DFunc.PARAM_ROT_CENTER_TYPE, pName, true)) this.rot_center_type = this.limitIntVal(Tools.FTOI(pValue), 0, 2); else  if (__strEq(KIFS3DFunc.PARAM_TRANSFORM_ORDER, pName, true)) this.transform_order = this.limitIntVal(Tools.FTOI(pValue), 0, 2); else  if (__strEq(KIFS3DFunc.PARAM_POST_SYMMETRY, pName, true)) this.post_symmetry = this.limitIntVal(Tools.FTOI(pValue), 0, 7); else  if (__strEq(KIFS3DFunc.PARAM_COLOR_MODE, pName, true)) this.color_mode = this.limitIntVal(Tools.FTOI(pValue), 0, 5); else  if (__strEq(KIFS3DFunc.PARAM_COLOR_SCALE, pName, true)) this.color_scale = pValue; else  throw new Error("KIFS3DFunc"); }
+  randomize() { this.max_iter = __toInt((JMath.random() * 20 + 3)); this.bailout_radius = JMath.random() * 1.3 + 0.2; this.kifs_scale_x = JMath.random() * 4.0 - 2.0; this.kifs_scale_y = JMath.random() * 4.0 - 2.0; this.kifs_scale_z = JMath.random() * 4.0 - 2.0; this.scale_pivot_type = __toInt((JMath.random() * 2)); this.center_x = JMath.random() * 4.0 - 2.0; this.center_y = JMath.random() * 4.0 - 2.0; this.center_z = JMath.random() * 4.0 - 2.0; this.offset_x = JMath.random() * 4.0 - 2.0; this.offset_x = JMath.random() * 4.0 - 2.0; this.offset_x = JMath.random() * 4.0 - 2.0; this.mirror_fold = __toInt((JMath.random() * 2)); this.fold_type = __toInt((JMath.random() * 5)); this.fold_plane1_nx = JMath.random() * 4.0 - 2.0; this.fold_plane1_ny = JMath.random() * 4.0 - 2.0; this.fold_plane1_nz = JMath.random() * 4.0 - 2.0; this.fold_plane1_dist = JMath.random() * 2.0; this.fold_plane1_intensity = JMath.random() * 2.0; this.edge_x = JMath.random() * 4.0 - 2.0; this.edge_y = JMath.random() * 4.0 - 2.0; this.rot_x = JMath.random() * 360.0 - 180.0; this.rot_y = JMath.random() * 360.0 - 180.0; this.rot_z = JMath.random() * 360.0 - 180.0; this.rot_order = __toInt((JMath.random() * 2)); this.rot_center_type = __toInt((JMath.random() * 3)); this.transform_order = __toInt((JMath.random() * 3)); let ps1 = (JMath.random() < 0.75) ? 1 : 0; let ps2 = (JMath.random() < 0.75) ? 2 : 0; let ps3 = (JMath.random() < 0.75) ? 4 : 0; this.post_symmetry = ps1 + ps2 + ps3; this.color_mode = __toInt((JMath.random() * 6)); this.color_scale = JMath.random() * 6.0 - 3.0; }
+  init(pContext, pLayer, pXForm, pAmount) { this.bailout_sq = this.bailout_radius * this.bailout_radius; if (this.bailout_sq <= 0) this.bailout_sq = 1e-6; this.rot_x_rad = JMath.toRadians(this.rot_x); this.rot_y_rad = JMath.toRadians(this.rot_y); this.rot_z_rad = JMath.toRadians(this.rot_z); this.fold_norm1_len_sq = this.fold_plane1_nx * this.fold_plane1_nx + this.fold_plane1_ny * this.fold_plane1_ny + this.fold_plane1_nz * this.fold_plane1_nz; if (this.fold_plane1_intensity < 0) this.fold_plane1_intensity = 0; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let x = pAffineTP.x; let y = pAffineTP.y; let z = pAffineTP.z; let iter_color = 0.0; let escaped = false; for (let i = 0; i < this.max_iter; i++) { let cur_x = x; let cur_y = y; let cur_z = z; let folded = null, rotated = null, scaled = null; let rotPivotX = 0.0, rotPivotY = 0.0, rotPivotZ = 0.0; if (this.rot_center_type === KIFS3DFunc.ROT_CENTER_CENTER_PARAM) { rotPivotX = this.center_x; rotPivotY = this.center_y; rotPivotZ = this.center_z; } else  if (this.rot_center_type === KIFS3DFunc.ROT_CENTER_OFFSET_PARAM) { rotPivotX = this.offset_x; rotPivotY = this.offset_y; rotPivotZ = this.offset_z; } if (this.transform_order === KIFS3DFunc.TRANSFORM_ORDER_FOLD_ROT_SCALE) { folded = this.applyFolding(pContext, cur_x, cur_y, cur_z); rotated = this.applyRotation(folded.x, folded.y, folded.z, rotPivotX, rotPivotY, rotPivotZ); scaled = this.applyScaleTranslate(rotated.x, rotated.y, rotated.z); x = scaled.x; y = scaled.y; z = scaled.z; } else  if (this.transform_order === KIFS3DFunc.TRANSFORM_ORDER_ROT_FOLD_SCALE) { rotated = this.applyRotation(cur_x, cur_y, cur_z, rotPivotX, rotPivotY, rotPivotZ); folded = this.applyFolding(pContext, rotated.x, rotated.y, rotated.z); scaled = this.applyScaleTranslate(folded.x, folded.y, folded.z); x = scaled.x; y = scaled.y; z = scaled.z; } else  if (this.transform_order === KIFS3DFunc.TRANSFORM_ORDER_SCALE_FOLD_ROT) { scaled = this.applyScaleTranslate(cur_x, cur_y, cur_z); folded = this.applyFolding(pContext, scaled.x, scaled.y, scaled.z); rotated = this.applyRotation(folded.x, folded.y, folded.z, rotPivotX, rotPivotY, rotPivotZ); x = rotated.x; y = rotated.y; z = rotated.z; } let r_sq = x * x + y * y + z * z; if (r_sq > this.bailout_sq) { iter_color = i / this.max_iter; escaped = true; break; } } if ( !escaped) { iter_color = 1.0; } if (this.post_symmetry > KIFS3DFunc.POST_SYM_NONE) { let signX = (pContext.random() < 0.5) ?  -1.0 : 1.0; let signY = (pContext.random() < 0.5) ?  -1.0 : 1.0; let signZ = (pContext.random() < 0.5) ?  -1.0 : 1.0; if ((this.post_symmetry & KIFS3DFunc.POST_SYM_X) !== 0) { x *= signX; } if ((this.post_symmetry & KIFS3DFunc.POST_SYM_Y) !== 0) { y *= signY; } if ((this.post_symmetry & KIFS3DFunc.POST_SYM_Z) !== 0) { z *= signZ; } } let color_value = 0.0; let temp_val = 0.0; switch (this.color_mode) { case KIFS3DFunc.COLOR_MODE_FINAL_R: temp_val = JMath.sqrt(x * x + y * y + z * z) * this.color_scale; color_value = temp_val - JMath.floor(temp_val); break; case KIFS3DFunc.COLOR_MODE_FINAL_XY_ANGLE: temp_val = JMath.atan2(y, x); color_value = ((temp_val + JMath.PI) / (2.0 * JMath.PI)) * this.color_scale; color_value = color_value - JMath.floor(color_value); break; case KIFS3DFunc.COLOR_MODE_FINAL_X: temp_val = x * this.color_scale; color_value = temp_val - JMath.floor(temp_val); break; case KIFS3DFunc.COLOR_MODE_FINAL_Y: temp_val = y * this.color_scale; color_value = temp_val - JMath.floor(temp_val); break; case KIFS3DFunc.COLOR_MODE_FINAL_Z: temp_val = z * this.color_scale; color_value = temp_val - JMath.floor(temp_val); break; case KIFS3DFunc.COLOR_MODE_ITER: default: color_value = iter_color; break; } let finalX = x * pAmount; let finalY = y * pAmount; let finalZ = z * pAmount; pVarTP.x += finalX; pVarTP.y += finalY; pVarTP.z += finalZ; pVarTP.color = color_value; }
+  applyFolding(pContext, x, y, z) { if (this.mirror_fold <= 0) { switch (this.fold_type) { case KIFS3DFunc.FOLD_TYPE_ABS_XYZ: return new KIFS3DFunc$Point3D(JMath.abs(x), JMath.abs(y), JMath.abs(z)); case KIFS3DFunc.FOLD_TYPE_DIAG_XY_POS: if (x + y < 0.0) { return new KIFS3DFunc$Point3D( -y,  -x, z); } return new KIFS3DFunc$Point3D(x, y, z); case KIFS3DFunc.FOLD_TYPE_CUSTOM1: if (this.fold_norm1_len_sq > 1e-9) { let dot_p_n_minus_d = x * this.fold_plane1_nx + y * this.fold_plane1_ny + z * this.fold_plane1_nz - this.fold_plane1_dist; if (dot_p_n_minus_d < 0.0) { let scale_factor = (1.0 + this.fold_plane1_intensity) * dot_p_n_minus_d / this.fold_norm1_len_sq; return new KIFS3DFunc$Point3D(x - scale_factor * this.fold_plane1_nx, y - scale_factor * this.fold_plane1_ny, z - scale_factor * this.fold_plane1_nz); } } return new KIFS3DFunc$Point3D(x, y, z); case KIFS3DFunc.FOLD_TYPE_EDGE: let foldedX = (this.edge_x !== 0.0) ? this.edge_x - JMath.abs(this.edge_x - x) : x; let foldedY = (this.edge_y !== 0.0) ? this.edge_y - JMath.abs(this.edge_y - y) : y; let foldedZ = (this.edge_z !== 0.0) ? this.edge_z - JMath.abs(this.edge_z - z) : z; return new KIFS3DFunc$Point3D(foldedX, foldedY, foldedZ); case KIFS3DFunc.FOLD_TYPE_NONE: default: return new KIFS3DFunc$Point3D(x, y, z); } } else  { let signa = (pContext.random() < 0.5) ?  -1.0 : 1.0; let signb = (pContext.random() < 0.5) ?  -1.0 : 1.0; let signc = (pContext.random() < 0.5) ?  -1.0 : 1.0; switch (this.fold_type) { case KIFS3DFunc.FOLD_TYPE_ABS_XYZ: return new KIFS3DFunc$Point3D(x * signa, y * signb, z * signc); case KIFS3DFunc.FOLD_TYPE_DIAG_XY_POS: if (signa < 0.0) { return new KIFS3DFunc$Point3D( -y,  -x, z); } return new KIFS3DFunc$Point3D(x, y, z); case KIFS3DFunc.FOLD_TYPE_CUSTOM1: if (this.fold_norm1_len_sq > 1e-9) { let dot_p_n_minus_d = x * this.fold_plane1_nx + y * this.fold_plane1_ny + z * this.fold_plane1_nz - this.fold_plane1_dist; if (signa < 0.0) { let scale_factor = (1.0 + this.fold_plane1_intensity) * dot_p_n_minus_d / this.fold_norm1_len_sq; return new KIFS3DFunc$Point3D(x - scale_factor * this.fold_plane1_nx, y - scale_factor * this.fold_plane1_ny, z - scale_factor * this.fold_plane1_nz); } } return new KIFS3DFunc$Point3D(x, y, z); case KIFS3DFunc.FOLD_TYPE_EDGE: let foldedX = (this.edge_x !== 0.0) ? this.edge_x - signa * JMath.abs(this.edge_x - x) : x; let foldedY = (this.edge_y !== 0.0) ? this.edge_y - signb * JMath.abs(this.edge_y - y) : y; let foldedZ = (this.edge_z !== 0.0) ? this.edge_z - signc * JMath.abs(this.edge_z - z) : z; return new KIFS3DFunc$Point3D(foldedX, foldedY, foldedZ); case KIFS3DFunc.FOLD_TYPE_NONE: default: return new KIFS3DFunc$Point3D(x, y, z); } } }
+  applyRotation(x, y, z, pivotX, pivotY, pivotZ) { if (this.rot_x_rad === 0.0 && this.rot_y_rad === 0.0 && this.rot_z_rad === 0.0) { return new KIFS3DFunc$Point3D(x, y, z); } let tx = x - pivotX; let ty = y - pivotY; let tz = z - pivotZ; let cosX = JMath.cos(this.rot_x_rad); let sinX = JMath.sin(this.rot_x_rad); let cosY = JMath.cos(this.rot_y_rad); let sinY = JMath.sin(this.rot_y_rad); let cosZ = JMath.cos(this.rot_z_rad); let sinZ = JMath.sin(this.rot_z_rad); let rx = tx, ry = ty, rz = tz; let temp_x = 0, temp_y = 0, temp_z = 0; if (this.rot_order === KIFS3DFunc.ROT_ORDER_XYZ) { temp_x = rx * cosZ - ry * sinZ; temp_y = rx * sinZ + ry * cosZ; rx = temp_x; ry = temp_y; temp_x = rx * cosY + rz * sinY; temp_z =  -rx * sinY + rz * cosY; rx = temp_x; rz = temp_z; temp_y = ry * cosX - rz * sinX; temp_z = ry * sinX + rz * cosX; ry = temp_y; rz = temp_z; } else  if (this.rot_order === KIFS3DFunc.ROT_ORDER_ZYX) { temp_y = ry * cosX - rz * sinX; temp_z = ry * sinX + rz * cosX; ry = temp_y; rz = temp_z; temp_x = rx * cosY + rz * sinY; temp_z =  -rx * sinY + rz * cosY; rx = temp_x; rz = temp_z; temp_x = rx * cosZ - ry * sinZ; temp_y = rx * sinZ + ry * cosZ; rx = temp_x; ry = temp_y; } rx += pivotX; ry += pivotY; rz += pivotZ; return new KIFS3DFunc$Point3D(rx, ry, rz); }
+  applyScaleTranslate(x, y, z) { let pivotX = this.center_x, pivotY = this.center_y, pivotZ = this.center_z; let pivotIsOffset = false; if (this.scale_pivot_type === 1) { pivotX = this.offset_x; pivotY = this.offset_y; pivotZ = this.offset_z; pivotIsOffset = true; } let sx = this.kifs_scale_x * (x - pivotX) + pivotX; let sy = this.kifs_scale_y * (y - pivotY) + pivotY; let sz = this.kifs_scale_z * (z - pivotZ) + pivotZ; if ( !pivotIsOffset) { sx += this.offset_x; sy += this.offset_y; sz += this.offset_z; } return new KIFS3DFunc$Point3D(sx, sy, sz); }
+  getName() { return "kifs3d"; }
+  static get __paramKinds() { return "iddddiddddddiidddddddddddiiiiid"; }
+}
+KIFS3DFunc.PARAM_MAX_ITER = "max_iter";
+KIFS3DFunc.PARAM_BAILOUT_RADIUS = "bailout_radius";
+KIFS3DFunc.PARAM_KIFS_SCALE_X = "kifs_scale_x";
+KIFS3DFunc.PARAM_KIFS_SCALE_Y = "kifs_scale_y";
+KIFS3DFunc.PARAM_KIFS_SCALE_Z = "kifs_scale_z";
+KIFS3DFunc.PARAM_SCALE_PIVOT_TYPE = "scale_pivot";
+KIFS3DFunc.PARAM_CENTER_X = "center_x";
+KIFS3DFunc.PARAM_CENTER_Y = "center_y";
+KIFS3DFunc.PARAM_CENTER_Z = "center_z";
+KIFS3DFunc.PARAM_OFFSET_X = "offset_x";
+KIFS3DFunc.PARAM_OFFSET_Y = "offset_y";
+KIFS3DFunc.PARAM_OFFSET_Z = "offset_z";
+KIFS3DFunc.PARAM_MIRROR_FOLD = "mirror_fold";
+KIFS3DFunc.PARAM_FOLD_TYPE = "fold_type";
+KIFS3DFunc.PARAM_FOLD_PLANE1_NX = "fold_plane1_nx";
+KIFS3DFunc.PARAM_FOLD_PLANE1_NY = "fold_plane1_ny";
+KIFS3DFunc.PARAM_FOLD_PLANE1_NZ = "fold_plane1_nz";
+KIFS3DFunc.PARAM_FOLD_PLANE1_DIST = "fold_plane1_dist";
+KIFS3DFunc.PARAM_FOLD_PLANE1_INTENSITY = "fold_plane1_intensity";
+KIFS3DFunc.PARAM_EDGE_X = "edge_x";
+KIFS3DFunc.PARAM_EDGE_Y = "edge_y";
+KIFS3DFunc.PARAM_EDGE_Z = "edge_z";
+KIFS3DFunc.PARAM_ROT_X = "rot_x";
+KIFS3DFunc.PARAM_ROT_Y = "rot_y";
+KIFS3DFunc.PARAM_ROT_Z = "rot_z";
+KIFS3DFunc.PARAM_ROT_ORDER = "rot_order";
+KIFS3DFunc.PARAM_ROT_CENTER_TYPE = "rot_pivot";
+KIFS3DFunc.PARAM_TRANSFORM_ORDER = "transform_order";
+KIFS3DFunc.PARAM_POST_SYMMETRY = "post_symmetry";
+KIFS3DFunc.PARAM_COLOR_MODE = "color_mode";
+KIFS3DFunc.PARAM_COLOR_SCALE = "color_scale";
+KIFS3DFunc.paramNames = [KIFS3DFunc.PARAM_MAX_ITER, KIFS3DFunc.PARAM_BAILOUT_RADIUS, KIFS3DFunc.PARAM_KIFS_SCALE_X, KIFS3DFunc.PARAM_KIFS_SCALE_Y, KIFS3DFunc.PARAM_KIFS_SCALE_Z, KIFS3DFunc.PARAM_SCALE_PIVOT_TYPE, KIFS3DFunc.PARAM_CENTER_X, KIFS3DFunc.PARAM_CENTER_Y, KIFS3DFunc.PARAM_CENTER_Z, KIFS3DFunc.PARAM_OFFSET_X, KIFS3DFunc.PARAM_OFFSET_Y, KIFS3DFunc.PARAM_OFFSET_Z, KIFS3DFunc.PARAM_MIRROR_FOLD, KIFS3DFunc.PARAM_FOLD_TYPE, KIFS3DFunc.PARAM_FOLD_PLANE1_NX, KIFS3DFunc.PARAM_FOLD_PLANE1_NY, KIFS3DFunc.PARAM_FOLD_PLANE1_NZ, KIFS3DFunc.PARAM_FOLD_PLANE1_DIST, KIFS3DFunc.PARAM_FOLD_PLANE1_INTENSITY, KIFS3DFunc.PARAM_EDGE_X, KIFS3DFunc.PARAM_EDGE_Y, KIFS3DFunc.PARAM_EDGE_Z, KIFS3DFunc.PARAM_ROT_X, KIFS3DFunc.PARAM_ROT_Y, KIFS3DFunc.PARAM_ROT_Z, KIFS3DFunc.PARAM_ROT_ORDER, KIFS3DFunc.PARAM_ROT_CENTER_TYPE, KIFS3DFunc.PARAM_TRANSFORM_ORDER, KIFS3DFunc.PARAM_POST_SYMMETRY, KIFS3DFunc.PARAM_COLOR_MODE, KIFS3DFunc.PARAM_COLOR_SCALE];
+KIFS3DFunc.FOLD_TYPE_NONE = 0;
+KIFS3DFunc.FOLD_TYPE_ABS_XYZ = 1;
+KIFS3DFunc.FOLD_TYPE_DIAG_XY_POS = 2;
+KIFS3DFunc.FOLD_TYPE_CUSTOM1 = 3;
+KIFS3DFunc.FOLD_TYPE_EDGE = 4;
+KIFS3DFunc.ROT_ORDER_XYZ = 0;
+KIFS3DFunc.ROT_ORDER_ZYX = 1;
+KIFS3DFunc.ROT_CENTER_ORIGIN = 0;
+KIFS3DFunc.ROT_CENTER_CENTER_PARAM = 1;
+KIFS3DFunc.ROT_CENTER_OFFSET_PARAM = 2;
+KIFS3DFunc.TRANSFORM_ORDER_FOLD_ROT_SCALE = 0;
+KIFS3DFunc.TRANSFORM_ORDER_ROT_FOLD_SCALE = 1;
+KIFS3DFunc.TRANSFORM_ORDER_SCALE_FOLD_ROT = 2;
+KIFS3DFunc.POST_SYM_NONE = 0;
+KIFS3DFunc.POST_SYM_X = 1;
+KIFS3DFunc.POST_SYM_Y = 2;
+KIFS3DFunc.POST_SYM_Z = 4;
+KIFS3DFunc.COLOR_MODE_ITER = 0;
+KIFS3DFunc.COLOR_MODE_FINAL_R = 1;
+KIFS3DFunc.COLOR_MODE_FINAL_XY_ANGLE = 2;
+KIFS3DFunc.COLOR_MODE_FINAL_X = 3;
+KIFS3DFunc.COLOR_MODE_FINAL_Y = 4;
+KIFS3DFunc.COLOR_MODE_FINAL_Z = 5;
+class KIFS3DFunc$Point3D {
+  constructor(x, y, z) { this.x = 0; this.y = 0; this.z = 0; this.x = x; this.y = y; this.z = z; }
+}
+CLASSES.KIFS3DFunc = KIFS3DFunc;
+
 // ---- KaleidoscopeFunc.java
 // Kaleidoscope by Will Evans, http://eevans1.deviantart.com/art/kaleidoscope-plugin-122185469  */
 // based on code from the cudaLibrary.xml compilation, created by Steven Brodhead Sr.
@@ -5596,6 +6796,54 @@ KleinFunc.PARAM_INNER_RADIUS = "inner_radius";
 KleinFunc.PARAM_TWIST = "twist";
 KleinFunc.paramNames = [KleinFunc.PARAM_INNER_RADIUS, KleinFunc.PARAM_TWIST];
 CLASSES.KleinFunc = KleinFunc;
+
+// ---- KochFunc.java
+// @author Jesus Sosa
+// http://introcs.cs.princeton.edu/java/32class/Koch.java.html
+// specified by the minimum capacity argument.
+// determine sign based on orientation of endpoint2 relative to endpoint1
+class KochFunc extends VariationFunc {
+  constructor() { super(); this.level = 2; this.show_lines_param = 1; this.line_thickness_param = 0.5; this.line_thickness = 0; this.show_points_param = 0; this.point_thickness_param = 3.0; this.point_thickness = 0; this.line_fraction = 0; this.point_fraction = 0; this.line_threshold = 0; this.point_threshold = 0; this.turtle = null; this.endpoint1 = new KochFunc$DoublePoint2D(); this.endpoint2 = new KochFunc$DoublePoint2D(); }
+  koch(n, step, turtle) { if (n === 0) { turtle.goForward(step); return ; } this.koch(n - 1, step, turtle); turtle.turnLeft(60.0); this.koch(n - 1, step, turtle); turtle.turnLeft( -120.0); this.koch(n - 1, step, turtle); turtle.turnLeft(60.0); this.koch(n - 1, step, turtle); }
+  init(pContext, pLayer, pXForm, pAmount) { this.line_thickness = this.line_thickness_param / 100; let show_sum = this.show_lines_param + this.show_points_param; this.line_fraction = this.show_lines_param / show_sum; this.point_fraction = this.show_points_param / show_sum; this.line_threshold = this.line_fraction; this.point_threshold = this.line_fraction + this.point_fraction; this.line_thickness = this.line_thickness_param / 100; this.point_thickness = this.point_thickness_param / 100; }
+  plotLine(pContext, x1, y1, x2, y2) { let ydiff = y2 - y1; let xdiff = x2 - x1; let m = 0; if (xdiff === 0) m = 10000; else  m = ydiff / xdiff; let line_length = MathLib.sqrt((xdiff * xdiff) + (ydiff * ydiff)); let xout = 0, yout = 0; let xoffset = 0, yoffset = 0; let d = pContext.random() * line_length; xoffset = d / MathLib.sqrt(1 + m * m); if (x2 < x1) { xoffset =  -1 * xoffset; } yoffset = JMath.abs(m * xoffset); if (y2 < y1) { yoffset =  -1 * yoffset; } if (this.line_thickness !== 0) { xoffset += ((pContext.random() - 0.5) * this.line_thickness); yoffset += ((pContext.random() - 0.5) * this.line_thickness); } xout = x1 + xoffset; yout = y1 + yoffset; let value = new KochFunc$DoublePoint2D(); value.x = xout; value.y = yout; return value; }
+  plotPoint(pContext, x1, y1, x2, y2) { let xout = 0, yout = 0; let xoffset = 0, yoffset = 0; if (this.point_thickness !== 0) { let roffset = pContext.random() * this.point_thickness; let rangle = (pContext.random() * M_2PI); xoffset = roffset * cos(rangle); yoffset = roffset * sin(rangle); } else  { xoffset = 0; yoffset = 0; } xout = x1 + xoffset; yout = y1 + yoffset; let value = new KochFunc$DoublePoint2D(); value.x = xout; value.y = yout; return value; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let x1 = 0.0; let y1 = 0.0; let x2 = 0.0; let y2 = 0.0; let out = new KochFunc$DoublePoint2D(); this.turtle.getPoint(this.endpoint1); x1 = this.endpoint1.x; y1 = this.endpoint1.y; this.turtle.getPoint(this.endpoint2); x2 = this.endpoint2.x; y2 = this.endpoint2.y; let rnd = pContext.random(); if (rnd < this.line_threshold) out = this.plotLine(pContext, x1, y1, x2, y2); else  if (rnd <= this.point_threshold) out = this.plotPoint(pContext, x1, y1, x2, y2); pVarTP.x += pAmount * out.x; pVarTP.y += pAmount * out.y; if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getParameterNames() { return KochFunc.paramNames; }
+  getParameterValues() { return [this.level, this.show_lines_param, this.line_thickness_param, this.show_points_param, this.point_thickness_param]; }
+  setParameter(pName, pValue) { if (__strEq(KochFunc.PARAM_LEVEL, pName, true)) { this.level = this.limitIntVal(Tools.FTOI(pValue), 1, 7); this.turtle = new KochFunc$Turtle(0.0, 0.0, 0.0); this.koch(this.level, 0.5, this.turtle); } else  if (__strEq(KochFunc.PARAM_SHOW_LINES, pName, true)) this.show_lines_param = __toInt(pValue); else  if (__strEq(KochFunc.PARAM_LINE_THICKNESS, pName, true)) this.line_thickness_param = pValue; else  if (__strEq(KochFunc.PARAM_SHOW_POINTS, pName, true)) this.show_points_param = __toInt(pValue); else  if (__strEq(KochFunc.PARAM_POINT_THICKNESS, pName, true)) this.point_thickness_param = pValue; else  throw new Error("KochFunc"); }
+  getName() { return "koch_js"; }
+  static get __paramKinds() { return "iidid"; }
+}
+KochFunc.serialVersionUID = 1;
+KochFunc.PARAM_LEVEL = "level";
+KochFunc.PARAM_SHOW_LINES = "show_lines";
+KochFunc.PARAM_LINE_THICKNESS = "line_thickness";
+KochFunc.PARAM_SHOW_POINTS = "show_points";
+KochFunc.PARAM_POINT_THICKNESS = "point_thickness";
+KochFunc.paramNames = [KochFunc.PARAM_LEVEL, KochFunc.PARAM_SHOW_LINES, KochFunc.PARAM_LINE_THICKNESS, KochFunc.PARAM_SHOW_POINTS, KochFunc.PARAM_POINT_THICKNESS];
+class KochFunc$DynamicArray {
+  constructor(...__a) { this.data = null; this.f$size = 0; if (__a.length === 0) {  this.data = new Float64Array(16); this.f$size = 0; } else if (__a.length === 1) { let capacity = __a[0]; if (capacity < 16) capacity = 16; this.data = new Float64Array(capacity); this.f$size = 0; } }
+  ensureCapacity(minCapacity) { let oldCapacity = this.data.length; if (minCapacity > oldCapacity) { let newCapacity = (Math.imul(oldCapacity, 2)); if (newCapacity < minCapacity) newCapacity = minCapacity; this.data = Arrays.copyOf(this.data, newCapacity); } }
+  size() { return this.f$size; }
+  isEmpty() { return this.f$size === 0; }
+  rangeCheck(index) { if (index >= this.f$size || index < 0) throw new Error("KochFunc$DynamicArray"); }
+  get(index) { this.rangeCheck(index); return this.data[index]; }
+  add(element) { this.ensureCapacity(this.f$size + 1); this.data[this.f$size++] = element; return true; }
+  clear() { this.f$size = 0; }
+  set(index, element) { this.rangeCheck(index); let oldValue = this.data[index]; this.data[index] = element; return oldValue; }
+  capacity() { return this.data.length; }
+}
+class KochFunc$Turtle {
+  constructor(x0, y0, a0) { this.tx = 0; this.ty = 0; this.tangle = 0; this.idx = 0; this.xpoints = new KochFunc$DynamicArray(1000); this.ypoints = new KochFunc$DynamicArray(1000); this.tx = x0; this.ty = y0; this.tangle = a0; }
+  turnLeft(delta) { this.tangle += delta; }
+  goForward(step) { let oldx = this.tx; let oldy = this.ty; this.tx += step * MathLib.cos(JMath.toRadians(this.tangle)); this.ty += step * MathLib.sin(JMath.toRadians(this.tangle)); this.xpoints.add(oldx); this.ypoints.add(oldy); this.xpoints.add(this.tx); this.ypoints.add(this.ty); }
+  getPoint(result) { result.x = this.xpoints.get(this.idx); result.y = this.ypoints.get(this.idx); this.idx++; if (this.idx >= this.xpoints.size()) this.idx = 0; }
+}
+class KochFunc$DoublePoint2D {
+  constructor() { this.x = 0; this.y = 0; }
+}
+CLASSES.KochFunc = KochFunc;
 
 // ---- LabyrinthFunc.java
 class LabyrinthFunc extends VariationFunc {
@@ -6052,6 +7300,24 @@ class Loonie_3DFunc extends SimpleVariationFunc {
 Loonie_3DFunc.serialVersionUID = 1;
 CLASSES.Loonie_3DFunc = Loonie_3DFunc;
 
+// ---- LoqFunc.java
+// Loq by zephyrtronium http://zephyrtronium.deviantart.com/art/Quaternion-Apo-Plugin-Pack-165451482 */
+class LoqFunc extends VariationFunc {
+  constructor() { super(); this.base = M_E; this.denom = 0; }
+  init(pContext, pLayer, pXForm, pAmount) { this.denom = 0.5 * pAmount / log(this.base); }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let abs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z); let C = pAmount * atan2(abs_v, pAffineTP.x) / abs_v; pVarTP.x += log(sqr(pAffineTP.x) + sqr(abs_v)) * this.denom; pVarTP.y += C * pAffineTP.y; pVarTP.z += C * pAffineTP.z; }
+  getParameterNames() { return LoqFunc.paramNames; }
+  getParameterValues() { return [this.base]; }
+  setParameter(pName, pValue) { if (__strEq(LoqFunc.PARAM_BASE, pName, true)) this.base = pValue; else  throw new Error("LoqFunc"); }
+  getName() { return "loq"; }
+  randomize() { this.base = JMath.random() * 9.0 + 1.25; if (JMath.random() < 0.5) this.base = 1 / this.base; }
+  static get __paramKinds() { return "d"; }
+}
+LoqFunc.serialVersionUID = 1;
+LoqFunc.PARAM_BASE = "base";
+LoqFunc.paramNames = [LoqFunc.PARAM_BASE];
+CLASSES.LoqFunc = LoqFunc;
+
 // ---- LorenzFunc.java
 // http://paulbourke.net/fractals/lorenz/
 class LorenzFunc extends VariationFunc {
@@ -6132,6 +7398,35 @@ MacMillanFunc.PARAM_STARTX = "startx";
 MacMillanFunc.PARAM_STARTY = "starty";
 MacMillanFunc.paramNames = [MacMillanFunc.PARAM_A, MacMillanFunc.PARAM_B, MacMillanFunc.PARAM_STARTX, MacMillanFunc.PARAM_STARTY];
 CLASSES.MacMillanFunc = MacMillanFunc;
+
+// ---- Mandelbox2DFunc.java
+// Apply color based on selected mode
+class Mandelbox2DFunc extends VariationFunc {
+  constructor() { super(); this.mandelboxMode = 0; this.iterations = 10; this.scale =  -1.5; this.foldLimit = 1.0; this.minRadius = 0.5; this.fixedRadius = 1.0; this.rotation = 0.0; this.juliaMode = 0; this.juliaX = 0.4; this.juliaY = 0.6; this.coloringMode = 0; this.colorSpeed = 0.5; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let x = pAffineTP.x; let y = pAffineTP.y; let cx = 0, cy = 0; if (this.juliaMode === 1) { cx = this.juliaX; cy = this.juliaY; } else  { cx = x; cy = y; } let minRadius2 = this.minRadius * this.minRadius; let fixedRadius2 = this.fixedRadius * this.fixedRadius; let rotRad = JMath.toRadians(this.rotation); let cos_r = JMath.cos(rotRad); let sin_r = JMath.sin(rotRad); let blendedColor = pAffineTP.color; for (let i = 0; i < this.iterations; i++) { if (this.coloringMode === 2) { let targetColor = (JMath.atan2(y, x) / (2.0 * JMath.PI)) + 0.5; blendedColor += (targetColor - blendedColor) * this.colorSpeed; } if (this.mandelboxMode === 0) { if (x > this.foldLimit) x = (2.0 * this.foldLimit) - x; else  if (x <  -this.foldLimit) x = ( -2.0 * this.foldLimit) - x; if (y > this.foldLimit) y = (2.0 * this.foldLimit) - y; else  if (y <  -this.foldLimit) y = ( -2.0 * this.foldLimit) - y; let r2 = x * x + y * y; if (r2 < minRadius2) { let f = fixedRadius2 / minRadius2; x *= f; y *= f; } x *= this.scale; y *= this.scale; if (this.rotation !== 0.0) { let xn = x * cos_r - y * sin_r; y = x * sin_r + y * cos_r; x = xn; } x += cx; y += cy; } else  if (this.mandelboxMode === 1) { x *= this.scale; y *= this.scale; x += cx; y += cy; if (this.rotation !== 0.0) { let xn = x * cos_r - y * sin_r; y = x * sin_r + y * cos_r; x = xn; } if (x > this.foldLimit) x = (2.0 * this.foldLimit) - x; else  if (x <  -this.foldLimit) x = ( -2.0 * this.foldLimit) - x; if (y > this.foldLimit) y = (2.0 * this.foldLimit) - y; else  if (y <  -this.foldLimit) y = ( -2.0 * this.foldLimit) - y; let r2 = x * x + y * y; if (r2 < minRadius2) { let f = fixedRadius2 / r2; x *= f; y *= f; } } else  { if (x > this.foldLimit) x = (2.0 * this.foldLimit) - x; else  if (x <  -this.foldLimit) x = ( -2.0 * this.foldLimit) - x; if (y > this.foldLimit) y = (2.0 * this.foldLimit) - y; else  if (y <  -this.foldLimit) y = ( -2.0 * this.foldLimit) - y; x += cx; y += cy; x *= this.scale; y *= this.scale; if (this.rotation !== 0.0) { let xn = x * cos_r - y * sin_r; y = x * sin_r + y * cos_r; x = xn; } let r2 = x * x + y * y; if (r2 < minRadius2) { let f = fixedRadius2 / r2; x *= f; y *= f; } } } pVarTP.x += x * pAmount; pVarTP.y += y * pAmount; if (this.coloringMode === 1) { pVarTP.color = (JMath.atan2(y, x) / (2.0 * JMath.PI)) + 0.5; } else  if (this.coloringMode === 2) { pVarTP.color = blendedColor; } if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAffineTP.z * pAmount; } }
+  getName() { return "mandelbox2D"; }
+  getParameterNames() { return Mandelbox2DFunc.paramNames; }
+  getParameterValues() { return [this.mandelboxMode, this.iterations, this.scale, this.foldLimit, this.minRadius, this.fixedRadius, this.rotation, this.juliaMode, this.juliaX, this.juliaY, this.coloringMode, this.colorSpeed]; }
+  getParameterAlternativeNames() { return ["mode", "iters", "mb_scale", "mb_fold_limit", "mb_min_radius", "mb_fixed_radius", "mb_rotation", "mb_julia_mode", "mb_julia_x", "mb_julia_y", "color_mode", "color_speed"]; }
+  setParameter(pName, pValue) { if (__strEq(Mandelbox2DFunc.PARAM_MANDELBOX_MODE, pName, true)) { this.mandelboxMode = this.limitIntVal(Tools.FTOI(pValue), 0, 2); } else  if (__strEq(Mandelbox2DFunc.PARAM_ITERATIONS, pName, true)) { this.iterations = JMath.max(0, __toInt(pValue)); } else  if (__strEq(Mandelbox2DFunc.PARAM_SCALE, pName, true)) { this.scale = pValue; } else  if (__strEq(Mandelbox2DFunc.PARAM_FOLD_LIMIT, pName, true)) { this.foldLimit = pValue; } else  if (__strEq(Mandelbox2DFunc.PARAM_MIN_RADIUS, pName, true)) { this.minRadius = pValue; } else  if (__strEq(Mandelbox2DFunc.PARAM_FIXED_RADIUS, pName, true)) { this.fixedRadius = pValue; } else  if (__strEq(Mandelbox2DFunc.PARAM_ROTATION, pName, true)) { this.rotation = pValue; } else  if (__strEq(Mandelbox2DFunc.PARAM_JULIA_MODE, pName, true)) { this.juliaMode = this.limitIntVal(Tools.FTOI(pValue), 0, 1); } else  if (__strEq(Mandelbox2DFunc.PARAM_JULIA_X, pName, true)) { this.juliaX = pValue; } else  if (__strEq(Mandelbox2DFunc.PARAM_JULIA_Y, pName, true)) { this.juliaY = pValue; } else  if (__strEq(Mandelbox2DFunc.PARAM_COLORING_MODE, pName, true)) { this.coloringMode = this.limitIntVal(Tools.FTOI(pValue), 0, 2); } else  if (__strEq(Mandelbox2DFunc.PARAM_COLOR_SPEED, pName, true)) { this.colorSpeed = pValue; } else  { throw new Error("Mandelbox2DFunc"); } }
+  randomize() { this.mandelboxMode = __toInt((JMath.random() * 3)); this.iterations = __toInt((JMath.random() * 25)); this.foldLimit = JMath.random() * 2.0 + 0.5; if (this.mandelboxMode === 0) { this.scale = JMath.random() * 4.5 - 3.0; this.fixedRadius = JMath.random() * 5.0 + 0.1; } else  if (this.mandelboxMode === 1) { this.scale = JMath.random() * 3.0 - 1.0; this.fixedRadius = JMath.random() * 1.5 + 0.1; } else  { this.scale = JMath.random() * 3.0 - 1.5; this.fixedRadius = JMath.random() * 2.0 + 0.1; } if (JMath.random() < 0.2) this.minRadius = JMath.random() * 5.0; else  this.minRadius = this.fixedRadius + JMath.random() - 0.25; if (JMath.random() < 0.3) this.rotation = JMath.random() * 360.0 - 180.0; else  this.rotation = JMath.random() * 180.0 - 90.0; this.juliaMode = __toInt((JMath.random() * 2)); this.juliaX = JMath.random() * 5.0 - 2.5; this.juliaY = JMath.random() * 5.0 - 2.5; this.coloringMode = __toInt((JMath.random() * 3)); this.colorSpeed = JMath.random(); }
+  static get __paramKinds() { return "iidddddiddid"; }
+}
+Mandelbox2DFunc.serialVersionUID = 11;
+Mandelbox2DFunc.PARAM_MANDELBOX_MODE = "mandelboxMode";
+Mandelbox2DFunc.PARAM_ITERATIONS = "iterations";
+Mandelbox2DFunc.PARAM_SCALE = "scale";
+Mandelbox2DFunc.PARAM_FOLD_LIMIT = "foldLimit";
+Mandelbox2DFunc.PARAM_MIN_RADIUS = "minRadius";
+Mandelbox2DFunc.PARAM_FIXED_RADIUS = "fixedRadius";
+Mandelbox2DFunc.PARAM_ROTATION = "rotation";
+Mandelbox2DFunc.PARAM_JULIA_MODE = "juliaMode";
+Mandelbox2DFunc.PARAM_JULIA_X = "juliaX";
+Mandelbox2DFunc.PARAM_JULIA_Y = "juliaY";
+Mandelbox2DFunc.PARAM_COLORING_MODE = "coloringMode";
+Mandelbox2DFunc.PARAM_COLOR_SPEED = "colorSpeed";
+Mandelbox2DFunc.paramNames = [Mandelbox2DFunc.PARAM_MANDELBOX_MODE, Mandelbox2DFunc.PARAM_ITERATIONS, Mandelbox2DFunc.PARAM_SCALE, Mandelbox2DFunc.PARAM_FOLD_LIMIT, Mandelbox2DFunc.PARAM_MIN_RADIUS, Mandelbox2DFunc.PARAM_FIXED_RADIUS, Mandelbox2DFunc.PARAM_ROTATION, Mandelbox2DFunc.PARAM_JULIA_MODE, Mandelbox2DFunc.PARAM_JULIA_X, Mandelbox2DFunc.PARAM_JULIA_Y, Mandelbox2DFunc.PARAM_COLORING_MODE, Mandelbox2DFunc.PARAM_COLOR_SPEED];
+CLASSES.Mandelbox2DFunc = Mandelbox2DFunc;
 
 // ---- MapleLeafFunc.java
 // maple leaf formula by Hamid Naderi Yeganeh: https://blogs.scientificamerican.com/guest-blog/how-to-draw-with-math/
@@ -6435,6 +7730,38 @@ MobiqNFunc.PARAM_SPACE_TYPE = "spaceType";
 MobiqNFunc.paramNames = [MobiqNFunc.PARAM_AT, MobiqNFunc.PARAM_AX, MobiqNFunc.PARAM_AY, MobiqNFunc.PARAM_AZ, MobiqNFunc.PARAM_BT, MobiqNFunc.PARAM_BX, MobiqNFunc.PARAM_BY, MobiqNFunc.PARAM_BZ, MobiqNFunc.PARAM_CT, MobiqNFunc.PARAM_CX, MobiqNFunc.PARAM_CY, MobiqNFunc.PARAM_CZ, MobiqNFunc.PARAM_DT, MobiqNFunc.PARAM_DX, MobiqNFunc.PARAM_DY, MobiqNFunc.PARAM_DZ, MobiqNFunc.PARAM_POWER, MobiqNFunc.PARAM_DIST, MobiqNFunc.PARAM_COLOR_MODE, MobiqNFunc.PARAM_ITERATIONS, MobiqNFunc.PARAM_SPACE_TYPE];
 CLASSES.MobiqNFunc = MobiqNFunc;
 
+// ---- MobiusDragon3DFunc.java
+// mobius_dragon_3D by Whittaker Courtney with built-in offsets and variables etc.
+// Log_tile by Zy0rg implemented into JWildfire by Brad Stefanov
+// converted to a post variation by Whittaker Courtney
+class MobiusDragon3DFunc extends VariationFunc {
+  constructor() { super(); this.re = 1.0; this.im = 0.0; this.x_spread = 1.0; this.y_spread = 0.0; this.z_spread = 0.0; this.x_add = 0.0; this.y_add = 0.0; this.log_spread = 2.71828; this.line_enable = 1; this.line_weight = 0.125; this.line_color_shift = 0.1; this.mag_color = 1; this.mag_color_scale = 0.5; this.iterations = 1; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let zc = pVarTP.color; let random = pContext.random(); let x1 = pAffineTP.x; let y1 = pAffineTP.y; let z1 = pAffineTP.z; let spreadx =  -this.x_spread; let spready =  -this.y_spread; let spreadz =  -this.z_spread; let z = new Complex(pAffineTP.x, pAffineTP.y + 1.0); let z2 = new Complex(this.re, this.im); for (let i = 0; i < this.iterations; i++) { z.re = pAffineTP.x; z.im = pAffineTP.y + 1.0; z.Div(z2); let r1 = pAmount / (z.re * z.re + z.im * z.im + z1 * z1); z.re = z.re * r1; z.im =  -z.im * r1; pVarTP.z =  -z1 * r1; z.Scale(pAmount); pAffineTP.x = z.re; pAffineTP.y = z.im + 1.0; if (this.line_enable === 1) { if (random < this.line_weight) { z.re = pContext.random() * spreadx; z.im = 0.0; pVarTP.z = 0.0; pVarTP.color += this.line_color_shift; } } } if (pContext.random() < 0.5) spreadx = this.x_spread; if (pContext.random() < 0.5) spready = this.y_spread; if (pContext.random() < 0.5) spreadz = this.z_spread; if (random < 0.5) { z.re = pAmount * this.x_add + (z.re + spreadx * round(log(pContext.random()) / log(this.log_spread))); z.im = pAmount * (this.y_add + (z.im + spready * round(log(pContext.random()) / log(this.log_spread)))) + 1.0; pVarTP.z = pAmount * (pVarTP.z + spreadz * round(log(pContext.random()) / log(this.log_spread))); } else  { z.re = pAmount * ( -z.re + spreadx * round(log(pContext.random()) / log(this.log_spread))); z.im = pAmount * ( -2 - (z.im + spready * round(log(pContext.random()) / log(this.log_spread)))) + 1.0; pVarTP.z = pAmount * ( -pVarTP.z + spreadz * round(log(pContext.random()) / log(this.log_spread))); } let mag = sqrt(z.re * z.re + z.im * z.im + z1 * z1) * (this.mag_color_scale / 6); if (this.mag_color === 1) { zc += tanh(mag); } pVarTP.x = z.re; pVarTP.y = z.im; pVarTP.color = zc; if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getParameterNames() { return MobiusDragon3DFunc.paramNames; }
+  getParameterValues() { return [this.re, this.im, this.x_spread, this.y_spread, this.z_spread, this.x_add, this.y_add, this.log_spread, this.line_enable, this.line_weight, this.line_color_shift, this.mag_color, this.mag_color_scale, this.iterations]; }
+  setParameter(pName, pValue) { if (__strEq(MobiusDragon3DFunc.PARAM_RE, pName, true)) this.re = pValue; else  if (__strEq(MobiusDragon3DFunc.PARAM_IM, pName, true)) this.im = pValue; else  if (__strEq(MobiusDragon3DFunc.PARAM_X_SPREAD, pName, true)) this.x_spread = pValue; else  if (__strEq(MobiusDragon3DFunc.PARAM_Y_SPREAD, pName, true)) this.y_spread = pValue; else  if (__strEq(MobiusDragon3DFunc.PARAM_Z_SPREAD, pName, true)) this.z_spread = pValue; else  if (__strEq(MobiusDragon3DFunc.PARAM_X_ADD, pName, true)) this.x_add = pValue; else  if (__strEq(MobiusDragon3DFunc.PARAM_Y_ADD, pName, true)) this.y_add = pValue; else  if (__strEq(MobiusDragon3DFunc.PARAM_LOG_SPREAD, pName, true)) this.log_spread = pValue; else  if (__strEq(MobiusDragon3DFunc.PARAM_LINE_ENABLE, pName, true)) this.line_enable = this.limitIntVal(Tools.FTOI(pValue), 0, 1); else  if (__strEq(MobiusDragon3DFunc.PARAM_LINE_WEIGHT, pName, true)) this.line_weight = pValue; else  if (__strEq(MobiusDragon3DFunc.PARAM_LINE_COLOR_SHIFT, pName, true)) this.line_color_shift = pValue; else  if (__strEq(MobiusDragon3DFunc.PARAM_MAG_COLOR, pName, true)) this.mag_color = this.limitIntVal(Tools.FTOI(pValue), 0, 1); else  if (__strEq(MobiusDragon3DFunc.PARAM_MAG_COLOR_SCALE, pName, true)) this.mag_color_scale = pValue; else  if (__strEq(MobiusDragon3DFunc.PARAM_ITERATIONS, pName, true)) this.iterations = this.limitIntVal(Tools.FTOI(pValue), 0, 24); else  throw new Error("MobiusDragon3DFunc"); }
+  randomize() { this.re = JMath.random() * 4.0 - 2.0; this.im = JMath.random() * 4.0 - 2.0; this.x_spread = (JMath.random() < 0.8) ? sqrt(__toInt((JMath.random() * 6 + 1))) : JMath.random() * 2.5; this.y_spread = (JMath.random() < 0.7) ? __toInt((JMath.random() * 5)) : JMath.random() * 10.0; this.z_spread = (JMath.random() < 0.5) ? 0.0 : JMath.random() * 3.0; this.x_add = JMath.random(); this.y_add = JMath.random() * 1.5 - 1.0; this.log_spread = (JMath.random() < 0.75) ? 2.71828 : JMath.random() * 3.0 + 1.0; this.line_enable = __toInt((JMath.random() * 2)); this.line_weight = JMath.random() * 0.25; this.line_color_shift = JMath.random(); this.mag_color = __toInt((JMath.random() * 2)); this.mag_color_scale = JMath.random() * 2.0; this.iterations = __toInt((JMath.random() * ((JMath.random() < 0.8) ? 0 : 10) + 1)); }
+  getName() { return "mobius_dragon_3D"; }
+  static get __paramKinds() { return "ddddddddiddidi"; }
+}
+MobiusDragon3DFunc.serialVersionUID = 1;
+MobiusDragon3DFunc.PARAM_RE = "re";
+MobiusDragon3DFunc.PARAM_IM = "im";
+MobiusDragon3DFunc.PARAM_X_SPREAD = "x_spread";
+MobiusDragon3DFunc.PARAM_Y_SPREAD = "y_spread";
+MobiusDragon3DFunc.PARAM_Z_SPREAD = "z_spread";
+MobiusDragon3DFunc.PARAM_X_ADD = "x_add";
+MobiusDragon3DFunc.PARAM_Y_ADD = "y_add";
+MobiusDragon3DFunc.PARAM_LOG_SPREAD = "log_spread";
+MobiusDragon3DFunc.PARAM_LINE_ENABLE = "line_enable";
+MobiusDragon3DFunc.PARAM_LINE_WEIGHT = "line_weight";
+MobiusDragon3DFunc.PARAM_LINE_COLOR_SHIFT = "line_color_shift";
+MobiusDragon3DFunc.PARAM_MAG_COLOR = "mag_color";
+MobiusDragon3DFunc.PARAM_MAG_COLOR_SCALE = "mag_color_scale";
+MobiusDragon3DFunc.PARAM_ITERATIONS = "iterations";
+MobiusDragon3DFunc.paramNames = [MobiusDragon3DFunc.PARAM_RE, MobiusDragon3DFunc.PARAM_IM, MobiusDragon3DFunc.PARAM_X_SPREAD, MobiusDragon3DFunc.PARAM_Y_SPREAD, MobiusDragon3DFunc.PARAM_Z_SPREAD, MobiusDragon3DFunc.PARAM_X_ADD, MobiusDragon3DFunc.PARAM_Y_ADD, MobiusDragon3DFunc.PARAM_LOG_SPREAD, MobiusDragon3DFunc.PARAM_LINE_ENABLE, MobiusDragon3DFunc.PARAM_LINE_WEIGHT, MobiusDragon3DFunc.PARAM_LINE_COLOR_SHIFT, MobiusDragon3DFunc.PARAM_MAG_COLOR, MobiusDragon3DFunc.PARAM_MAG_COLOR_SCALE, MobiusDragon3DFunc.PARAM_ITERATIONS];
+CLASSES.MobiusDragon3DFunc = MobiusDragon3DFunc;
+
 // ---- MobiusFunc.java
 // Mobius, by eralex
 // based on code from the cudaLibrary.xml compilation, created by Steven Brodhead Sr.
@@ -6541,6 +7868,32 @@ ModulusFunc.PARAM_Y = "y";
 ModulusFunc.paramNames = [ModulusFunc.PARAM_X, ModulusFunc.PARAM_Y];
 CLASSES.ModulusFunc = ModulusFunc;
 
+// ---- MultiIFSFunc.java
+// IFS and assigns color based on several simple and iterative modes.
+// @author Gemini, based on user-provided IFS definitions from ifstile.com
+class MultiIFSFunc extends VariationFunc {
+  constructor() { super(); this.ifs_type = 0; this.coloringMode = 0; this.colorSpeed = 0.5; this.color1 = 0.0; this.color2 = 0.25; this.color3 = 0.5; this.color4 = 0.75; }
+  fract(x) { return x - JMath.floor(x); }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let x = pAffineTP.x; let y = pAffineTP.y; let nx = 0.0, ny = 0.0; let newColor = 0.0; let rand = pContext.random(); switch (this.ifs_type) { case 1: if (rand < 0.25) { nx = 0.5 * x; ny = 0.5 * y; newColor = this.color1; } else  if (rand < 0.5) { nx =  -0.25 * x - MultiIFSFunc.S3D2 * y + 0.25; ny = MultiIFSFunc.S3D2 * x - 0.25 * y + MultiIFSFunc.S3D2; newColor = this.color2; } else  if (rand < 0.75) { nx =  -0.25 * x + MultiIFSFunc.S3D2 * y - 0.5; ny =  -MultiIFSFunc.S3D2 * x - 0.25 * y; newColor = this.color3; } else  { nx =  -0.5 * x - 0.25; ny =  -0.5 * y + MultiIFSFunc.S3D2; newColor = this.color4; } break; case 2: if (rand < 0.25) { nx = 0.5 * x; ny = 0.5 * y; newColor = this.color1; } else  if (rand < 0.5) { nx = 0.5 * x - 0.5; ny = 0.5 * y + 0.5; newColor = this.color2; } else  if (rand < 0.75) { nx =  -0.5 * x + 0.5; ny = 0.5 * y + 0.5; newColor = this.color3; } else  { nx = 0.5 * y + 0.5; ny =  -0.5 * x + 0.5; newColor = this.color4; } break; case 3: if (rand < 0.25) { nx = 0.5 * x; ny = 0.5 * y; newColor = this.color1; } else  if (rand < 0.5) { nx =  -0.5 * x + 0.5; ny = 0.5 * y; newColor = this.color2; } else  if (rand < 0.75) { nx =  -0.25 * x - MultiIFSFunc.S3D2 * y + 0.25; ny =  -MultiIFSFunc.S3D2 * x + 0.25 * y + MultiIFSFunc.S3D2; newColor = this.color3; } else  { nx =  -0.25 * x + MultiIFSFunc.S3D2 * y + 0.25; ny =  -MultiIFSFunc.S3D2 * x - 0.25 * y + MultiIFSFunc.S3D2; newColor = this.color4; } break; case 4: if (rand < 0.25) { nx = 0.5 * x; ny = 0.5 * y; newColor = this.color1; } else  if (rand < 0.5) { nx = 0.5 * x + 0.5; ny = 0.5 * y; newColor = this.color2; } else  if (rand < 0.75) { nx = 0.5 * x; ny = 0.5 * y + 0.5; newColor = this.color3; } else  { nx = 0.5 * y + 0.5; ny =  -0.5 * x + 1.0; newColor = this.color4; } break; case 5: if (rand < 0.25) { nx = (0.25 * x) + ( -0.4330127018922193 * y) + 0; ny = (0.4330127018922193 * x) + (0.25 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.25 * x) + (0.4330127018922193 * y) - 0.5; ny = ( -0.4330127018922193 * x) + ( -0.25 * y) + 0; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.25 * x) + (0.4330127018922193 * y) + 0.25; ny = ( -0.4330127018922193 * x) + ( -0.25 * y) - 0.4330127018922193; newColor = this.color3; } else  { nx = ( -0.25 * x) + (0.4330127018922193 * y) + 0.25; ny = ( -0.4330127018922193 * x) + ( -0.25 * y) + 0.4330127018922193; newColor = this.color4; } break; case 6: if (rand < 0.25) { nx = ( -0.5 * x) + (0 * y) + 0; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) + 0.25; ny = ( -0.4330127018922194 * x) + (0.25 * y) - 0.4330127018922194; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) - 0.5; ny = (0.4330127018922194 * x) + ( -0.25 * y) - 0.8660254037844387; newColor = this.color3; } else  { nx = (0.5 * x) + (0 * y) + 1.0; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color4; } break; case 7: if (rand < 0.25) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0 * x) + ( -0.5 * y) + 0; ny = (0.5 * x) + (0 * y) - 0.5; newColor = this.color2; } else  if (rand < 0.75) { nx = (0 * x) + (0.5 * y) + 0; ny = (0.5 * x) + (0 * y) - 0.5; newColor = this.color3; } else  { nx = (0.5 * x) + (0 * y) - 0.5; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color4; } break; case 8: if (rand < 0.25) { nx = ( -0.5 * x) + (0 * y) + 0; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0.5 * x) + (0 * y) - 0.25; ny = (0 * x) + ( -0.5 * y) + 0.4330127018922194; newColor = this.color2; } else  if (rand < 0.75) { nx = (0.25 * x) + ( -0.4330127018922193 * y) + 0.25; ny = (0.4330127018922194 * x) + (0.25 * y) + 0.4330127018922194; newColor = this.color3; } else  { nx = (0.25 * x) + ( -0.4330127018922193 * y) + 0.25; ny = (0.4330127018922194 * x) + (0.25 * y) - 0.4330127018922194; newColor = this.color4; } break; case 9: if (rand < 0.25) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.25 * x) + (0.4330127018922193 * y) - 0.5; ny = ( -0.4330127018922194 * x) + ( -0.25 * y) + 0; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.25 * x) + (0.4330127018922193 * y) - 0.25; ny = (0.4330127018922194 * x) + (0.25 * y) + 0.4330127018922194; newColor = this.color3; } else  { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) - 0.25; ny = ( -0.4330127018922194 * x) + ( -0.25 * y) + 0.4330127018922194; newColor = this.color4; } break; case 10: if (rand < 0.25) { nx = ( -0.5 * x) + (0 * y) + 0; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0.5 * x) + (0 * y) - 1; ny = (0 * x) + ( -0.5 * y) - 1.5; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.5 * x) + (0 * y) + 0; ny = (0 * x) + ( -0.5 * y) - 1; newColor = this.color3; } else  { nx = (0.5 * x) + (0 * y) - 1; ny = (0 * x) + (0.5 * y) - 1.5; newColor = this.color4; } break; case 11: if (rand < 0.25) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.5 * x) + (0 * y) + 0.5; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) + 0.25; ny = ( -0.4330127018922194 * x) + (0.25 * y) + 0.4330127018922194; newColor = this.color3; } else  { nx = ( -0.25 * x) + (0.4330127018922193 * y) + 0.25; ny = ( -0.4330127018922194 * x) + ( -0.25 * y) + 0.4330127018922194; newColor = this.color4; } break; case 12: if (rand < 0.25) { nx = (0 * x) + (0.5 * y) + 0; ny = (0.5 * x) + (0 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0 * x) + (0.5 * y) + 0; ny = (0.5 * x) + (0 * y) - 0.5; newColor = this.color2; } else  if (rand < 0.75) { nx = (0 * x) + (0.5 * y) + 0; ny = ( -0.5 * x) + (0 * y) - 0.5; newColor = this.color3; } else  { nx = (0 * x) + ( -0.5 * y) - 1; ny = ( -0.5 * x) + (0 * y) - 1; newColor = this.color4; } break; case 13: if (rand < 0.25) { nx = ( -0.5 * x) + (0 * y) + 0; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) + 0.5; ny = ( -0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color2; } else  if (rand < 0.75) { nx = (0.5 * x) + (0 * y) + 0.5; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color3; } else  { nx = ( -0.25 * x) + (0.4330127018922193 * y) + 0.5; ny = (0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color4; } break; case 14: if (rand < 0.25) { nx = (0 * x) + ( -0.5 * y) + 0; ny = ( -0.5 * x) + (0 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0 * x) + ( -0.5 * y) + 0; ny = (0.5 * x) + (0 * y) + 0.5; newColor = this.color2; } else  if (rand < 0.75) { nx = (0 * x) + ( -0.5 * y) - 0.5; ny = ( -0.5 * x) + (0 * y) + 0; newColor = this.color3; } else  { nx = (0 * x) + (0.5 * y) - 0.5; ny = (0.5 * x) + (0 * y) + 0.5; newColor = this.color4; } break; case 15: if (rand < 0.25) { nx = (0 * x) + ( -0.5 * y) + 0; ny = ( -0.5 * x) + (0 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0.5 * x) + (0 * y) - 1; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color2; } else  if (rand < 0.75) { nx = (0 * x) + (0.5 * y) - 1.5; ny = (0.5 * x) + (0 * y) + 0.5; newColor = this.color3; } else  { nx = (0 * x) + ( -0.5 * y) - 0.5; ny = ( -0.5 * x) + (0 * y) + 0.5; newColor = this.color4; } break; case 16: if (rand < 0.25) { nx = ( -0.5 * x) + (0 * y) + 0; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0 * x) + (0.5 * y) + 0.5; ny = ( -0.5 * x) + (0 * y) - 0.5; newColor = this.color2; } else  if (rand < 0.75) { nx = (0 * x) + (0.5 * y) + 2; ny = ( -0.5 * x) + (0 * y) - 0.5; newColor = this.color3; } else  { nx = (0.5 * x) + (0 * y) + 1; ny = (0 * x) + ( -0.5 * y) - 1.5; newColor = this.color4; } break; case 17: if (rand < 0.25) { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) + 0; ny = ( -0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) + 0.5; ny = ( -0.4330127018922194 * x) + (0.25 * y) - 0.8660254037844387; newColor = this.color2; } else  if (rand < 0.75) { nx = (0.25 * x) + (0.4330127018922193 * y) + 0.25; ny = (0.4330127018922194 * x) + ( -0.25 * y) - 1.299038105676658; newColor = this.color3; } else  { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) + 1.25; ny = ( -0.4330127018922194 * x) + (0.25 * y) + 0.4330127018922194; newColor = this.color4; } break; case 18: if (rand < 0.25) { nx = (0 * x) + ( -0.5 * y) + 0; ny = ( -0.5 * x) + (0 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + ( -0.5 * y) - 0.5; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.5 * x) + (0 * y) + 0.5; ny = (0 * x) + (0.5 * y) - 0.5; newColor = this.color3; } else  { nx = (0 * x) + ( -0.5 * y) + 0; ny = ( -0.5 * x) + (0 * y) - 0.5; newColor = this.color4; } break; case 19: if (rand < 0.25) { nx = (0 * x) + (0.5 * y) + 0; ny = (0.5 * x) + (0 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.5 * x) + (0 * y) + 0.5; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color2; } else  if (rand < 0.75) { nx = (0 * x) + (0.5 * y) + 0.5; ny = (0.5 * x) + (0 * y) + 0; newColor = this.color3; } else  { nx = (0 * x) + ( -0.5 * y) + 0.5; ny = ( -0.5 * x) + (0 * y) + 0.5; newColor = this.color4; } break; case 20: if (rand < 0.25) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0 * x) + (0.5 * y) + 0.5; ny = (0.5 * x) + (0 * y) + 0; newColor = this.color2; } else  if (rand < 0.75) { nx = (0 * x) + ( -0.5 * y) + 0.5; ny = ( -0.5 * x) + (0 * y) + 0.5; newColor = this.color3; } else  { nx = ( -0.5 * x) + (0 * y) + 0.5; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color4; } break; case 21: if (rand < 0.25) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.5 * x) + (0 * y) - 0.5; ny = (0 * x) + ( -0.5 * y) + 0.5; newColor = this.color2; } else  if (rand < 0.75) { nx = (0 * x) + (0.5 * y) - 0.5; ny = (0.5 * x) + (0 * y) + 1; newColor = this.color3; } else  { nx = ( -0.5 * x) + (0 * y) - 0.5; ny = (0 * x) + ( -0.5 * y) + 1; newColor = this.color4; } break; case 22: if (rand < 0.25) { nx = (0 * x) + (0.5 * y) + 0; ny = (0.5 * x) + (0 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0.5 * x) + (0 * y) - 0.5; ny = (0 * x) + ( -0.5 * y) - 0.5; newColor = this.color2; } else  if (rand < 0.75) { nx = (0.5 * x) + (0 * y) - 0.5; ny = (0 * x) + ( -0.5 * y) - 1; newColor = this.color3; } else  { nx = (0 * x) + (0.5 * y) - 1.5; ny = (0.5 * x) + (0 * y) + 0; newColor = this.color4; } break; case 23: if (rand < 0.25) { nx = (0 * x) + (0.5 * y) + 0; ny = (0.5 * x) + (0 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.5 * x) + (0 * y) - 0.5; ny = (0 * x) + ( -0.5 * y) - 0.5; newColor = this.color2; } else  if (rand < 0.75) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + ( -0.5 * y) - 1; newColor = this.color3; } else  { nx = (0 * x) + ( -0.5 * y) - 0.5; ny = (0.5 * x) + (0 * y) - 0.5; newColor = this.color4; } break; case 24: if (rand < 0.25) { nx = (0.25 * x) + (0.4330127018922193 * y) + 0; ny = (0.4330127018922194 * x) + ( -0.25 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0.25 * x) + (0.4330127018922193 * y) + 0.5; ny = (0.4330127018922194 * x) + ( -0.25 * y) - 0.8660254037844387; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) + 1.5; ny = ( -0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color3; } else  { nx = (0.25 * x) + (0.4330127018922193 * y) + 1.5; ny = (0.4330127018922194 * x) + ( -0.25 * y) + 0; newColor = this.color4; } break; case 25: if (rand < 0.25) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0.25 * x) + (0.4330127018922193 * y) - 0.25; ny = ( -0.4330127018922194 * x) + (0.25 * y) + 0.4330127018922194; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.5 * x) + (0 * y) + 0.5; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color3; } else  { nx = ( -0.25 * x) + (0.4330127018922193 * y) + 0.25; ny = ( -0.4330127018922194 * x) + ( -0.25 * y) + 0.4330127018922194; newColor = this.color4; } break; case 26: if (rand < 0.25) { nx = (0.25 * x) + ( -0.4330127018922193 * y) + 0; ny = (0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) + 0.25; ny = (0.4330127018922194 * x) + ( -0.25 * y) - 0.4330127018922194; newColor = this.color2; } else  if (rand < 0.75) { nx = (0.5 * x) + (0 * y) + 0.25; ny = (0 * x) + ( -0.5 * y) - 0.4330127018922194; newColor = this.color3; } else  { nx = (0.5 * x) + (0 * y) + 0.25; ny = (0 * x) + (0.5 * y) - 0.4330127018922194; newColor = this.color4; } break; case 27: if (rand < 0.25) { nx = (0.25 * x) + (0.4330127018922193 * y) + 0; ny = ( -0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0.25 * x) + ( -0.4330127018922193 * y) + 0.5; ny = (0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.5 * x) + (0 * y) - 0.5; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color3; } else  { nx = ( -0.5 * x) + (0 * y) + 0.25; ny = (0 * x) + ( -0.5 * y) + 0.4330127018922194; newColor = this.color4; } break; case 28: if (rand < 0.25) { nx = (0.25 * x) + (0.4330127018922193 * y) + 0; ny = ( -0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0.5 * x) + (0 * y) + 0.25; ny = (0 * x) + ( -0.5 * y) + 0.4330127018922194; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.25 * x) + (0.4330127018922193 * y) + 0.25; ny = (0.4330127018922194 * x) + (0.25 * y) - 0.4330127018922194; newColor = this.color3; } else  { nx = ( -0.5 * x) + (0 * y) - 0.75; ny = (0 * x) + ( -0.5 * y) + 0.4330127018922194; newColor = this.color4; } break; case 29: if (rand < 0.25) { nx = ( -0.5 * x) + (0 * y) + 0; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0 * x) + (0.5 * y) + 0.5; ny = ( -0.5 * x) + (0 * y) + 0.5; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.5 * x) + (0 * y) + 1.5; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color3; } else  { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + (0.5 * y) - 0.5; newColor = this.color4; } break; case 30: if (rand < 0.25) { nx = ( -0.5 * x) + (0 * y) + 0; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0.5 * x) + (0 * y) - 0.25; ny = (0 * x) + (0.5 * y) + 1.299038105676658; newColor = this.color2; } else  if (rand < 0.75) { nx = (0.25 * x) + (0.4330127018922193 * y) - 0.75; ny = (0.4330127018922194 * x) + ( -0.25 * y) - 0.4330127018922194; newColor = this.color3; } else  { nx = (0.25 * x) + (0.4330127018922193 * y) - 0.25; ny = (0.4330127018922194 * x) + ( -0.25 * y) + 1.299038105676658; newColor = this.color4; } break; case 31: if (rand < 0.25) { nx = (0 * x) + ( -0.5 * y) + 0; ny = (0.5 * x) + (0 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0 * x) + (0.5 * y) - 0.5; ny = ( -0.5 * x) + (0 * y) + 2; newColor = this.color2; } else  if (rand < 0.75) { nx = (0 * x) + (0.5 * y) - 1; ny = ( -0.5 * x) + (0 * y) + 1; newColor = this.color3; } else  { nx = (0 * x) + (0.5 * y) - 1.5; ny = ( -0.5 * x) + (0 * y) + 0; newColor = this.color4; } break; case 32: if (rand < 0.25) { nx = ( -0.5 * x) + (0 * y) + 0; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0 * x) + (0.5 * y) + 0.5; ny = (0.5 * x) + (0 * y) - 1; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.5 * x) + (0 * y) + 1.5; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color3; } else  { nx = (0 * x) + ( -0.5 * y) + 0.5; ny = ( -0.5 * x) + (0 * y) - 0.5; newColor = this.color4; } break; case 33: if (rand < 0.25) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.25 * x) + (0.4330127018922193 * y) + 0.5; ny = (0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.5 * x) + (0 * y) + 0.5; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color3; } else  { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) + 0.5; ny = (0.4330127018922194 * x) + ( -0.25 * y) + 0; newColor = this.color4; } break; case 34: if (rand < 0.25) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0.5 * x) + (0 * y) - 1.5; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.5 * x) + (0 * y) - 1.5; ny = (0 * x) + (0.5 * y) - 0.5; newColor = this.color3; } else  { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + ( -0.5 * y) + 1.5; newColor = this.color4; } break; case 35: if (rand < 0.25) { nx = ( -0.5 * x) + (0 * y) + 0; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0.5 * x) + (0 * y) - 1; ny = (0 * x) + ( -0.5 * y) - 1.5; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.5 * x) + (0 * y) + 0; ny = (0 * x) + ( -0.5 * y) - 1; newColor = this.color3; } else  { nx = (0.5 * x) + (0 * y) - 1; ny = (0 * x) + (0.5 * y) - 1.5; newColor = this.color4; } break; case 36: if (rand < 0.25) { nx = (0.25 * x) + ( -0.4330127018922193 * y) + 0; ny = (0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.5 * x) + (0 * y) + 0.5; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.5 * x) + (0 * y) + 1.25; ny = (0 * x) + ( -0.5 * y) - 1.299038105676658; newColor = this.color3; } else  { nx = (0.25 * x) + (0.4330127018922193 * y) + 0.25; ny = ( -0.4330127018922194 * x) + (0.25 * y) + 0.4330127018922194; newColor = this.color4; } break; case 37: if (rand < 0.25) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0.25 * x) + (0.4330127018922193 * y) - 0.25; ny = ( -0.4330127018922194 * x) + (0.25 * y) + 0.4330127018922194; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.5 * x) + (0 * y) + 0.5; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color3; } else  { nx = ( -0.25 * x) + (0.4330127018922193 * y) + 0.25; ny = ( -0.4330127018922194 * x) + ( -0.25 * y) + 0.4330127018922194; newColor = this.color4; } break; case 38: if (rand < 0.25) { nx = ( -0.25 * x) + (0.4330127018922193 * y) + 0; ny = (0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0.25 * x) + ( -0.4330127018922193 * y) + 0.5; ny = (0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.5 * x) + (0 * y) - 0.5; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color3; } else  { nx = ( -0.5 * x) + (0 * y) + 0.25; ny = (0 * x) + ( -0.5 * y) + 0.4330127018922194; newColor = this.color4; } break; case 39: if (rand < 0.25) { nx = ( -0.5 * x) + (0 * y) + 0; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0 * x) + ( -0.5 * y) - 0.5; ny = (0.5 * x) + (0 * y) - 1; newColor = this.color2; } else  if (rand < 0.75) { nx = (0 * x) + (0.5 * y) + 0.5; ny = ( -0.5 * x) + (0 * y) + 0.5; newColor = this.color3; } else  { nx = ( -0.5 * x) + (0 * y) + 1.5; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color4; } break; case 40: if (rand < 0.25) { nx = (0 * x) + ( -0.5 * y) + 0; ny = ( -0.5 * x) + (0 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0.5 * x) + (0 * y) - 1; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color2; } else  if (rand < 0.75) { nx = (0 * x) + (0.5 * y) - 1.5; ny = (0.5 * x) + (0 * y) + 0.5; newColor = this.color3; } else  { nx = (0 * x) + ( -0.5 * y) - 0.5; ny = ( -0.5 * x) + (0 * y) + 0.5; newColor = this.color4; } break; case 41: if (rand < 0.25) { nx = (0 * x) + ( -0.5 * y) + 0; ny = ( -0.5 * x) + (0 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0 * x) + ( -0.5 * y) + 0; ny = (0.5 * x) + (0 * y) + 0.5; newColor = this.color2; } else  if (rand < 0.75) { nx = (0 * x) + ( -0.5 * y) - 0.5; ny = ( -0.5 * x) + (0 * y) + 0; newColor = this.color3; } else  { nx = (0 * x) + (0.5 * y) - 0.5; ny = (0.5 * x) + (0 * y) + 0.5; newColor = this.color4; } break; case 42: if (rand < 0.25) { nx = (0.25 * x) + (0.4330127018922193 * y) + 0; ny = ( -0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0.5 * x) + (0 * y) + 0.25; ny = (0 * x) + ( -0.5 * y) + 0.4330127018922194; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.25 * x) + (0.4330127018922193 * y) + 0.25; ny = (0.4330127018922194 * x) + (0.25 * y) - 0.4330127018922194; newColor = this.color3; } else  { nx = ( -0.5 * x) + (0 * y) - 0.75; ny = (0 * x) + ( -0.5 * y) + 0.4330127018922194; newColor = this.color4; } break; case 43: if (rand < 0.25) { nx = (0.25 * x) + (0.4330127018922193 * y) + 0; ny = ( -0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0.25 * x) + ( -0.4330127018922193 * y) + 0.5; ny = (0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.5 * x) + (0 * y) - 0.5; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color3; } else  { nx = ( -0.5 * x) + (0 * y) + 0.25; ny = (0 * x) + ( -0.5 * y) + 0.4330127018922194; newColor = this.color4; } break; case 44: if (rand < 0.25) { nx = ( -0.5 * x) + (0 * y) + 0; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) + 0.25; ny = ( -0.4330127018922194 * x) + (0.25 * y) - 0.4330127018922194; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.25 * x) + (0.4330127018922193 * y) + 0.25; ny = ( -0.4330127018922194 * x) + ( -0.25 * y) - 0.4330127018922194; newColor = this.color3; } else  { nx = (0.5 * x) + (0 * y) - 0.5; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color4; } break; case 45: if (rand < 0.25) { nx = ( -0.5 * x) + (0 * y) + 0; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0 * x) + (0.5 * y) + 0.5; ny = ( -0.5 * x) + (0 * y) - 0.5; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.5 * x) + (0 * y) - 0.5; ny = (0 * x) + (0.5 * y) - 0.5; newColor = this.color3; } else  { nx = ( -0.5 * x) + (0 * y) + 0; ny = (0 * x) + ( -0.5 * y) - 1; newColor = this.color4; } break; case 46: if (rand < 0.25) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0.5 * x) + (0 * y) - 1.5; ny = (0 * x) + (0.5 * y) - 0.5; newColor = this.color2; } else  if (rand < 0.75) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + (0.5 * y) - 2; newColor = this.color3; } else  { nx = (0.5 * x) + (0 * y) + 0.5; ny = (0 * x) + (0.5 * y) - 0.5; newColor = this.color4; } break; case 47: if (rand < 0.25) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.5 * x) + (0 * y) - 1; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color2; } else  if (rand < 0.75) { nx = (0 * x) + (0.5 * y) - 0.5; ny = ( -0.5 * x) + (0 * y) - 0.5; newColor = this.color3; } else  { nx = ( -0.5 * x) + (0 * y) - 0.5; ny = (0 * x) + ( -0.5 * y) - 0.5; newColor = this.color4; } break; case 48: if (rand < 0.25) { nx = ( -0.25 * x) + (0.4330127018922193 * y) + 0; ny = (0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.25 * x) + (0.4330127018922193 * y) - 0.75; ny = (0.4330127018922194 * x) + (0.25 * y) + 0.4330127018922194; newColor = this.color2; } else  if (rand < 0.75) { nx = (0.5 * x) + (0 * y) - 0.5; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color3; } else  { nx = (0.25 * x) + ( -0.4330127018922193 * y) - 0.5; ny = (0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color4; } break; case 49: if (rand < 0.25) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.5 * x) + (0 * y) - 0.5; ny = (0 * x) + ( -0.5 * y) + 0.5; newColor = this.color2; } else  if (rand < 0.75) { nx = (0 * x) + (0.5 * y) - 0.5; ny = (0.5 * x) + (0 * y) + 1; newColor = this.color3; } else  { nx = ( -0.5 * x) + (0 * y) - 0.5; ny = (0 * x) + ( -0.5 * y) + 1; newColor = this.color4; } break; case 50: if (rand < 0.25) { nx = ( -0.25 * x) + (0.4330127018922193 * y) + 0; ny = (0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) - 0.25; ny = ( -0.4330127018922194 * x) + (0.25 * y) + 0.4330127018922194; newColor = this.color2; } else  if (rand < 0.75) { nx = (0.25 * x) + (0.4330127018922193 * y) - 0.25; ny = ( -0.4330127018922194 * x) + (0.25 * y) + 0.4330127018922194; newColor = this.color3; } else  { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) + 0.5; ny = ( -0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color4; } break; case 51: if (rand < 0.25) { nx = (0.25 * x) + (0.4330127018922193 * y) + 0; ny = (0.4330127018922194 * x) + ( -0.25 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0.5 * x) + (0 * y) - 0.25; ny = (0 * x) + ( -0.5 * y) - 0.4330127018922194; newColor = this.color2; } else  if (rand < 0.75) { nx = (0.25 * x) + (0.4330127018922193 * y) - 0.25; ny = (0.4330127018922194 * x) + ( -0.25 * y) - 0.4330127018922194; newColor = this.color3; } else  { nx = (0.25 * x) + ( -0.4330127018922193 * y) - 0.25; ny = ( -0.4330127018922194 * x) + ( -0.25 * y) - 0.4330127018922194; newColor = this.color4; } break; case 52: if (rand < 0.25) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.25 * x) + (0.4330127018922193 * y) - 0.25; ny = (0.4330127018922194 * x) + (0.25 * y) - 0.4330127018922194; newColor = this.color2; } else  if (rand < 0.75) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + ( -0.5 * y) - 0.8660254037844387; newColor = this.color3; } else  { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) + 0.25; ny = ( -0.4330127018922194 * x) + (0.25 * y) - 0.4330127018922194; newColor = this.color4; } break; case 53: if (rand < 0.25) { nx = ( -0.25 * x) + (0.4330127018922193 * y) + 0; ny = (0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.25 * x) + (0.4330127018922193 * y) - 0.75; ny = (0.4330127018922194 * x) + (0.25 * y) + 0.4330127018922194; newColor = this.color2; } else  if (rand < 0.75) { nx = (0.5 * x) + (0 * y) - 0.5; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color3; } else  { nx = (0.25 * x) + ( -0.4330127018922193 * y) - 0.5; ny = (0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color4; } break; case 54: if (rand < 0.25) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) + 0.5; ny = ( -0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color2; } else  if (rand < 0.75) { nx = (0.5 * x) + (0 * y) + 0.5; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color3; } else  { nx = ( -0.25 * x) + (0.4330127018922193 * y) + 0.5; ny = (0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color4; } break; case 55: if (rand < 0.25) { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) + 0; ny = ( -0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.25 * x) + (0.4330127018922193 * y) - 0.5; ny = (0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.25 * x) + (0.4330127018922193 * y) + 0.25; ny = (0.4330127018922194 * x) + (0.25 * y) + 0.4330127018922194; newColor = this.color3; } else  { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) + 0.25; ny = ( -0.4330127018922194 * x) + (0.25 * y) + 0.4330127018922194; newColor = this.color4; } break; case 56: if (rand < 0.25) { nx = ( -0.25 * x) + (0.4330127018922193 * y) + 0; ny = ( -0.4330127018922194 * x) + ( -0.25 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0.25 * x) + (0.4330127018922193 * y) + 0.75; ny = ( -0.4330127018922194 * x) + (0.25 * y) + 0.4330127018922194; newColor = this.color2; } else  if (rand < 0.75) { nx = (0.25 * x) + (0.4330127018922193 * y) - 0.25; ny = ( -0.4330127018922194 * x) + (0.25 * y) - 0.4330127018922194; newColor = this.color3; } else  { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) + 0.5; ny = (0.4330127018922194 * x) + ( -0.25 * y) + 0; newColor = this.color4; } break; case 57: if (rand < 0.25) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.25 * x) + (0.4330127018922193 * y) - 0.5; ny = (0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) - 0.25; ny = ( -0.4330127018922194 * x) + (0.25 * y) - 0.4330127018922194; newColor = this.color3; } else  { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) - 0.5; ny = (0.4330127018922194 * x) + ( -0.25 * y) + 0; newColor = this.color4; } break; case 58: if (rand < 0.25) { nx = ( -0.5 * x) + (0 * y) + 0; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0 * x) + (0.5 * y) + 0.5; ny = ( -0.5 * x) + (0 * y) - 0.5; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.5 * x) + (0 * y) - 0.5; ny = (0 * x) + (0.5 * y) - 0.5; newColor = this.color3; } else  { nx = ( -0.5 * x) + (0 * y) + 0; ny = (0 * x) + ( -0.5 * y) - 1; newColor = this.color4; } break; case 59: if (rand < 0.25) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0.5 * x) + (0 * y) - 1.5; ny = (0 * x) + (0.5 * y) - 0.5; newColor = this.color2; } else  if (rand < 0.75) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + (0.5 * y) - 2; newColor = this.color3; } else  { nx = (0.5 * x) + (0 * y) + 0.5; ny = (0 * x) + (0.5 * y) - 0.5; newColor = this.color4; } break; case 60: if (rand < 0.25) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.5 * x) + (0 * y) - 1; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color2; } else  if (rand < 0.75) { nx = (0 * x) + (0.5 * y) - 0.5; ny = ( -0.5 * x) + (0 * y) - 0.5; newColor = this.color3; } else  { nx = ( -0.5 * x) + (0 * y) - 0.5; ny = (0 * x) + ( -0.5 * y) - 0.5; newColor = this.color4; } break; case 61: if (rand < 0.25) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) - 0.5; ny = (0.4330127018922194 * x) + ( -0.25 * y) + 0; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.5 * x) + (0 * y) - 0.25; ny = (0 * x) + (0.5 * y) - 0.4330127018922194; newColor = this.color3; } else  { nx = ( -0.25 * x) + (0.4330127018922193 * y) - 0.25; ny = ( -0.4330127018922194 * x) + ( -0.25 * y) - 0.4330127018922194; newColor = this.color4; } break; case 62: if (rand < 0.25) { nx = (0 * x) + (0.5 * y) + 0; ny = (0.5 * x) + (0 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0 * x) + ( -0.5 * y) - 1; ny = ( -0.5 * x) + (0 * y) - 1.5; newColor = this.color2; } else  if (rand < 0.75) { nx = (0 * x) + (0.5 * y) + 0; ny = ( -0.5 * x) + (0 * y) - 0.5; newColor = this.color3; } else  { nx = (0 * x) + (0.5 * y) + 0; ny = ( -0.5 * x) + (0 * y) - 1; newColor = this.color4; } break; case 63: if (rand < 0.25) { nx = (0 * x) + (0.5 * y) + 0; ny = (0.5 * x) + (0 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0 * x) + (0.5 * y) + 0; ny = (0.5 * x) + (0 * y) - 1; newColor = this.color2; } else  if (rand < 0.75) { nx = (0 * x) + (0.5 * y) + 0; ny = ( -0.5 * x) + (0 * y) - 0.5; newColor = this.color3; } else  { nx = (0 * x) + ( -0.5 * y) - 1; ny = (0.5 * x) + (0 * y) - 0.5; newColor = this.color4; } break; case 64: if (rand < 0.25) { nx = (0 * x) + ( -0.5 * y) + 0; ny = ( -0.5 * x) + (0 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0 * x) + (0.5 * y) + 1.5; ny = ( -0.5 * x) + (0 * y) + 0; newColor = this.color2; } else  if (rand < 0.75) { nx = (0 * x) + (0.5 * y) + 0.5; ny = ( -0.5 * x) + (0 * y) + 0; newColor = this.color3; } else  { nx = (0 * x) + (0.5 * y) + 1; ny = (0.5 * x) + (0 * y) - 1; newColor = this.color4; } break; case 65: if (rand < 0.25) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.25 * x) + (0.4330127018922193 * y) - 0.5; ny = ( -0.4330127018922194 * x) + ( -0.25 * y) + 0; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.25 * x) + (0.4330127018922193 * y) - 0.25; ny = (0.4330127018922194 * x) + (0.25 * y) + 0.4330127018922194; newColor = this.color3; } else  { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) - 0.25; ny = ( -0.4330127018922194 * x) + ( -0.25 * y) + 0.4330127018922194; newColor = this.color4; } break; case 66: if (rand < 0.25) { nx = ( -0.5 * x) + (0 * y) + 0; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0.5 * x) + (0 * y) + 0.25; ny = (0 * x) + ( -0.5 * y) + 0.4330127018922194; newColor = this.color2; } else  if (rand < 0.75) { nx = (0.25 * x) + ( -0.4330127018922193 * y) + 0.25; ny = (0.4330127018922194 * x) + (0.25 * y) + 0.4330127018922194; newColor = this.color3; } else  { nx = (0.25 * x) + ( -0.4330127018922193 * y) + 0.25; ny = (0.4330127018922194 * x) + (0.25 * y) - 0.4330127018922194; newColor = this.color4; } break; case 67: if (rand < 0.25) { nx = (0.25 * x) + ( -0.4330127018922193 * y) + 0; ny = (0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.25 * x) + (0.4330127018922193 * y) + 0.5; ny = ( -0.4330127018922194 * x) + ( -0.25 * y) + 0; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.5 * x) + (0 * y) + 0.5; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color3; } else  { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) + 0.5; ny = ( -0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color4; } break; case 68: if (rand < 0.25) { nx = (0.25 * x) + (0.4330127018922193 * y) + 0; ny = ( -0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) + 0.25; ny = (0.4330127018922194 * x) + ( -0.25 * y) + 0.4330127018922194; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) + 0.25; ny = ( -0.4330127018922194 * x) + (0.25 * y) + 0.4330127018922194; newColor = this.color3; } else  { nx = ( -0.5 * x) + (0 * y) + 0.25; ny = (0 * x) + ( -0.5 * y) + 0.4330127018922194; newColor = this.color4; } break; case 69: if (rand < 0.25) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + ( -0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.25 * x) + (0.4330127018922193 * y) - 0.5; ny = (0.4330127018922194 * x) + (0.25 * y) + 0; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) - 0.25; ny = ( -0.4330127018922194 * x) + (0.25 * y) - 0.4330127018922194; newColor = this.color3; } else  { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) - 0.5; ny = (0.4330127018922194 * x) + ( -0.25 * y) + 0; newColor = this.color4; } break; case 70: if (rand < 0.25) { nx = ( -0.5 * x) + (0 * y) + 0; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0 * x) + (0.5 * y) + 0.5; ny = ( -0.5 * x) + (0 * y) - 0.5; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.5 * x) + (0 * y) - 0.5; ny = (0 * x) + (0.5 * y) - 0.5; newColor = this.color3; } else  { nx = ( -0.5 * x) + (0 * y) + 0; ny = (0 * x) + ( -0.5 * y) - 1; newColor = this.color4; } break; case 71: if (rand < 0.25) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = (0.5 * x) + (0 * y) - 1.5; ny = (0 * x) + (0.5 * y) - 0.5; newColor = this.color2; } else  if (rand < 0.75) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + (0.5 * y) - 2; newColor = this.color3; } else  { nx = (0.5 * x) + (0 * y) + 0.5; ny = (0 * x) + (0.5 * y) - 0.5; newColor = this.color4; } break; case 72: if (rand < 0.25) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.5 * x) + (0 * y) - 1; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color2; } else  if (rand < 0.75) { nx = (0 * x) + (0.5 * y) - 0.5; ny = ( -0.5 * x) + (0 * y) - 0.5; newColor = this.color3; } else  { nx = ( -0.5 * x) + (0 * y) - 0.5; ny = (0 * x) + ( -0.5 * y) - 0.5; newColor = this.color4; } break; case 73: if (rand < 0.25) { nx = (0.5 * x) + (0 * y) + 0; ny = (0 * x) + (0.5 * y) + 0; newColor = this.color1; } else  if (rand < 0.5) { nx = ( -0.25 * x) + ( -0.4330127018922193 * y) - 0.5; ny = (0.4330127018922194 * x) + ( -0.25 * y) + 0; newColor = this.color2; } else  if (rand < 0.75) { nx = ( -0.5 * x) + (0 * y) - 0.25; ny = (0 * x) + (0.5 * y) - 0.4330127018922194; newColor = this.color3; } else  { nx = ( -0.25 * x) + (0.4330127018922193 * y) - 0.25; ny = ( -0.4330127018922194 * x) + ( -0.25 * y) - 0.4330127018922194; newColor = this.color4; } break; case 0: default: if (rand < 0.25) { nx = 0.5 * x; ny = 0.5 * y; newColor = this.color1; } else  if (rand < 0.5) { nx = 0.5 * x - 0.5; ny = 0.5 * y - 0.5; newColor = this.color2; } else  if (rand < 0.75) { nx = 0.5 * x - 0.5; ny = 0.5 * y; newColor = this.color3; } else  { nx = 0.5 * x; ny = 0.5 * y - 0.5; newColor = this.color4; } break; } let oldColor = pAffineTP.color; switch (this.coloringMode) { case 1: pVarTP.color = oldColor + (newColor - oldColor) * this.colorSpeed; break; case 0: default: pVarTP.color = newColor; break; } pVarTP.x += nx * pAmount; pVarTP.y += ny * pAmount; if ( !pContext.isPreserveZCoordinate()) { pVarTP.z += pAffineTP.z * pAmount; } }
+  getName() { return "multi_ifs"; }
+  getParameterNames() { return MultiIFSFunc.paramNames; }
+  getParameterValues() { return [this.ifs_type, this.coloringMode, this.colorSpeed, this.color1, this.color2, this.color3, this.color4]; }
+  setParameter(pName, pValue) { if (__strEq(MultiIFSFunc.PARAM_IFS_TYPE, pName, true)) this.ifs_type = this.limitIntVal(Tools.FTOI(pValue), 0, 73); else  if (__strEq(MultiIFSFunc.PARAM_COLORING_MODE, pName, true)) this.coloringMode = this.limitIntVal(Tools.FTOI(pValue), 0, 1); else  if (__strEq(MultiIFSFunc.PARAM_COLOR_SPEED, pName, true)) this.colorSpeed = pValue; else  if (__strEq(MultiIFSFunc.PARAM_COLOR_1, pName, true)) this.color1 = pValue; else  if (__strEq(MultiIFSFunc.PARAM_COLOR_2, pName, true)) this.color2 = pValue; else  if (__strEq(MultiIFSFunc.PARAM_COLOR_3, pName, true)) this.color3 = pValue; else  if (__strEq(MultiIFSFunc.PARAM_COLOR_4, pName, true)) this.color4 = pValue; else  throw new Error("MultiIFSFunc"); }
+  randomize() { this.ifs_type = __toInt((JMath.random() * 74)); this.coloringMode = __toInt((JMath.random() * 2)); this.colorSpeed = JMath.random() * 2.0; this.color1 = JMath.random(); this.color2 = JMath.random(); this.color3 = JMath.random(); this.color4 = JMath.random(); }
+  static get __paramKinds() { return "iiddddd"; }
+}
+MultiIFSFunc.serialVersionUID = 1;
+MultiIFSFunc.PARAM_IFS_TYPE = "ifs_type";
+MultiIFSFunc.PARAM_COLORING_MODE = "coloring_mode";
+MultiIFSFunc.PARAM_COLOR_SPEED = "color_speed";
+MultiIFSFunc.PARAM_COLOR_1 = "color1";
+MultiIFSFunc.PARAM_COLOR_2 = "color2";
+MultiIFSFunc.PARAM_COLOR_3 = "color3";
+MultiIFSFunc.PARAM_COLOR_4 = "color4";
+MultiIFSFunc.paramNames = [MultiIFSFunc.PARAM_IFS_TYPE, MultiIFSFunc.PARAM_COLORING_MODE, MultiIFSFunc.PARAM_COLOR_SPEED, MultiIFSFunc.PARAM_COLOR_1, MultiIFSFunc.PARAM_COLOR_2, MultiIFSFunc.PARAM_COLOR_3, MultiIFSFunc.PARAM_COLOR_4];
+MultiIFSFunc.S3D2 = 0.4330127018922193;
+CLASSES.MultiIFSFunc = MultiIFSFunc;
+
 // ---- Murl2Func.java
 // Original function written in C by Peter Sdobnov (Zueuk).
 // Transcribed into Java by Nic Anderson (chronologicaldot)
@@ -6598,7 +7951,6 @@ CLASSES.MushroomFunc = MushroomFunc;
 
 // ---- NBlurFunc.java
 // nBlur by FractalDesire, http://fractaldesire.deviantart.com/art/nBlur-plugin-190401515
-class NBlurFunc$RandXYData { constructor() { this.serialVersionUID = 1; this.x = 0; this.y = 0; this.lenXY = 0; this.lenOuterEdges = 0; this.lenInnerEdges = 0; } }
 class NBlurFunc extends VariationFunc {
   constructor() { super(); this.numEdges = 3; this.numStripes = 0; this.ratioStripes = 1.0; this.ratioHole = 0.0; this.circumCircle = 0; this.adjustToLinear = 1; this.equalBlur = 1; this.exactCalc = 0; this.highlightEdges = 1.0; this._randXYData = new NBlurFunc$RandXYData(); this._midAngle = 0; this._angStripes = 0; this._angStart = 0; this._tan90_m_2 = 0; this._sina = 0; this._cosa = 0; this._hasStripes = 0; this._negStripes = 0; this._speedCalc1 = 0; this._speedCalc2 = 0; this._maxStripes = 0; this._arc_tan1 = 0; this._arc_tan2 = 0; this._nb_ratioComplement = 0; }
   transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { if (this.adjustToLinear === TRUE) { if ((this.numEdges) % 4 === 0) { pAmount /= sqrt(2.0 - 2.0 * cos(this._midAngle * (this.numEdges / 2.0 - 1.0))) / 2.0; } else  { pAmount /= sqrt(2.0 - 2.0 * cos(this._midAngle * floor((this.numEdges / 2.0)))) / 2.0; } } this.randXY(pContext, this._randXYData); if ((this.exactCalc === TRUE) && (this.circumCircle === FALSE)) { while ((this._randXYData.lenXY < this._randXYData.lenInnerEdges) || (this._randXYData.lenXY > this._randXYData.lenOuterEdges)) this.randXY(pContext, this._randXYData); } if ((this.exactCalc === TRUE) && (this.circumCircle === TRUE)) { while (this._randXYData.lenXY < this._randXYData.lenInnerEdges) this.randXY(pContext, this._randXYData); } let xTmp = this._randXYData.x; let yTmp = this._randXYData.y; let x = this._cosa * xTmp - this._sina * yTmp; let y = this._sina * xTmp + this._cosa * yTmp; pVarTP.x += pAmount * x; pVarTP.y += pAmount * y; if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
@@ -6625,6 +7977,10 @@ NBlurFunc.PARAM_EXACTCALC = "exactCalc";
 NBlurFunc.PARAM_HIGHLIGHTEDGES = "highlightEdges";
 NBlurFunc.paramNames = [NBlurFunc.PARAM_NUMEDGES, NBlurFunc.PARAM_NUMSTRIPES, NBlurFunc.PARAM_RATIOSTRIPES, NBlurFunc.PARAM_RATIOHOLE, NBlurFunc.PARAM_CIRCUMCIRCLE, NBlurFunc.PARAM_ADJUSTTOLINEAR, NBlurFunc.PARAM_EQUALBLUR, NBlurFunc.PARAM_EXACTCALC, NBlurFunc.PARAM_HIGHLIGHTEDGES];
 NBlurFunc.RAND_MAX = 32767;
+class NBlurFunc$RandXYData {
+  constructor() { this.x = 0; this.y = 0; this.lenXY = 0; this.lenOuterEdges = 0; this.lenInnerEdges = 0; }
+}
+NBlurFunc$RandXYData.serialVersionUID = 1;
 CLASSES.NBlurFunc = NBlurFunc;
 
 // ---- NPolarFunc.java
@@ -6645,6 +8001,40 @@ NPolarFunc.PARAM_N = "n";
 NPolarFunc.paramNames = [NPolarFunc.PARAM_PARITY, NPolarFunc.PARAM_N];
 CLASSES.NPolarFunc = NPolarFunc;
 
+// ---- NaturalFoamFunc.java
+class NaturalFoamFunc extends VariationFunc {
+  constructor() { super(); this.density = 50; this.iterations = 3; this.scale = 0.8; this.spread = 1.0; this.minRadius = 0.1; this.maxRadius = 0.9; this.seed = 123; this.shapeAmount = 0.0; this.blur_radius = 0.1; this.blur_quality = 1; this.color_data = 0; this.zoom = 1.0; this.bubbles = null; this.rand = null; this.lastDensity =  -1; this.lastSeed =  -1; this.lastSpread =  -1.0; this.description = "org.jwildfire.create.tina.variation.reference.ReferenceFile natural_foam.txt"; }
+  initializeBubbles() { this.rand = new Random(this.seed); this.bubbles = __newArr(null, [this.density]); for (let i = 0; i < this.density; i++) { this.bubbles[i] = new NaturalFoamFunc$Bubble(this); this.bubbles[i].x = (2.0 * this.rand.nextDouble() - 1.0) * this.spread; this.bubbles[i].y = (2.0 * this.rand.nextDouble() - 1.0) * this.spread; this.bubbles[i].z = (2.0 * this.rand.nextDouble() - 1.0) * this.spread; this.bubbles[i].radius = this.minRadius + (this.maxRadius - this.minRadius) * this.rand.nextDouble(); } this.lastDensity = this.density; this.lastSeed = this.seed; this.lastSpread = this.spread; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { if (this.bubbles === null || this.density !== this.lastDensity || this.seed !== this.lastSeed || this.spread !== this.lastSpread) { this.initializeBubbles(); } let x = pAffineTP.x; let y = pAffineTP.y; let z = pAffineTP.z; for (let i = 0; i < this.iterations; i++) { for (let j = 0; j < this.density; j++) { let b = this.bubbles[j]; let dx = x - b.x; let dy = y - b.y; let dz = z - b.z; let distSq = dx * dx + dy * dy + dz * dz; if (distSq < b.radius * b.radius) { let dist = JMath.sqrt(distSq); if (dist > 1.0E-6) { let pushFactor = (b.radius - dist) / dist; x += dx * pushFactor * this.scale; y += dy * pushFactor * this.scale; z += dz * pushFactor * this.scale; } } } } if (this.blur_radius > 0.0 && this.blur_quality > 0) { let step_size = this.blur_radius / this.blur_quality; for (let i = 0; i < this.blur_quality; i++) { let prev_x = x; let prev_y = y; let prev_z = z; x += (this.rand.nextDouble() - 0.5) * 2.0 * step_size; y += (this.rand.nextDouble() - 0.5) * 2.0 * step_size; z += (this.rand.nextDouble() - 0.5) * 2.0 * step_size; let is_contained = false; for (let j = 0; j < this.density; j++) { let b = this.bubbles[j]; let dx = x - b.x; let dy = y - b.y; let dz = z - b.z; if ((dx * dx + dy * dy + dz * dz) < (b.radius * b.radius)) { is_contained = true; break; } } if ( !is_contained) { x = prev_x; y = prev_y; z = prev_z; } } } if (this.shapeAmount > 0.0) { let nearestBubbleIndex =  -1; let minDistanceSq = Double.MAX_VALUE; for (let j = 0; j < this.density; j++) { let b = this.bubbles[j]; let dx = x - b.x; let dy = y - b.y; let dz = z - b.z; let distSq = dx * dx + dy * dy + dz * dz; if (distSq < minDistanceSq) { minDistanceSq = distSq; nearestBubbleIndex = j; } } if (nearestBubbleIndex !==  -1) { let nearest = this.bubbles[nearestBubbleIndex]; let localX = x - nearest.x; let localY = y - nearest.y; let localZ = z - nearest.z; let localDistSq = localX * localX + localY * localY + localZ * localZ; let radiusSq = nearest.radius * nearest.radius; let inversionFactor = radiusSq / (localDistSq + 1.0E-9); let bubbleX = localX * inversionFactor + nearest.x; let bubbleY = localY * inversionFactor + nearest.y; let bubbleZ = localZ * inversionFactor + nearest.z; x = x * (1.0 - this.shapeAmount) + bubbleX * this.shapeAmount; y = y * (1.0 - this.shapeAmount) + bubbleY * this.shapeAmount; z = z * (1.0 - this.shapeAmount) + bubbleZ * this.shapeAmount; } } if (this.color_data > 0) { let colorIndex = 0.5; let nearestBubbleIndex =  -1; let minDistanceSq = Double.MAX_VALUE; for (let j = 0; j < this.density; j++) { let b = this.bubbles[j]; let dx = x - b.x; let dy = y - b.y; let dz = z - b.z; let distSq = dx * dx + dy * dy + dz * dz; if (distSq < minDistanceSq) { minDistanceSq = distSq; nearestBubbleIndex = j; } } if (nearestBubbleIndex !==  -1) { switch (this.color_data) { case 1: let nearest = this.bubbles[nearestBubbleIndex]; let radiusRange = this.maxRadius - this.minRadius; if (radiusRange > 1.0E-6) { colorIndex = (nearest.radius - this.minRadius) / radiusRange; } break; case 2: let pressureCount = 0; for (let j = 0; j < this.density; j++) { let b = this.bubbles[j]; let dx = x - b.x; let dy = y - b.y; let dz = z - b.z; if ((dx * dx + dy * dy + dz * dz) < (b.radius * b.radius)) { pressureCount++; } } if (this.density > 0) { colorIndex = pressureCount / this.density; } break; case 3: if (this.density > 1) { colorIndex = nearestBubbleIndex / (this.density - 1); } break; } } pVarTP.color = JMath.max(0.0, JMath.min(1.0, colorIndex)); } pVarTP.x += x * this.zoom * pAmount; pVarTP.y += y * this.zoom * pAmount; pVarTP.z += z * this.zoom * pAmount; }
+  getParameterNames() { return NaturalFoamFunc.paramNames; }
+  getParameterValues() { return [this.density, this.iterations, this.scale, this.spread, this.minRadius, this.maxRadius, this.seed, this.shapeAmount, this.blur_radius, this.blur_quality, this.color_data, this.zoom]; }
+  setParameter(pName, pValue) { if (__strEq(NaturalFoamFunc.PARAM_DENSITY, pName, true)) this.density = __toInt(pValue); else  if (__strEq(NaturalFoamFunc.PARAM_ITERATIONS, pName, true)) this.iterations = __toInt(pValue); else  if (__strEq(NaturalFoamFunc.PARAM_SCALE, pName, true)) this.scale = pValue; else  if (__strEq(NaturalFoamFunc.PARAM_SPREAD, pName, true)) this.spread = pValue; else  if (__strEq(NaturalFoamFunc.PARAM_MIN_RADIUS, pName, true)) this.minRadius = pValue; else  if (__strEq(NaturalFoamFunc.PARAM_MAX_RADIUS, pName, true)) this.maxRadius = pValue; else  if (__strEq(NaturalFoamFunc.PARAM_SEED, pName, true)) this.seed = __toInt(pValue); else  if (__strEq(NaturalFoamFunc.PARAM_SHAPE_AMOUNT, pName, true)) this.shapeAmount = pValue; else  if (__strEq(NaturalFoamFunc.PARAM_BLUR_RADIUS, pName, true)) this.blur_radius = pValue; else  if (__strEq(NaturalFoamFunc.PARAM_BLUR_QUALITY, pName, true)) this.blur_quality = __toInt(pValue); else  if (__strEq(NaturalFoamFunc.PARAM_COLOR_DATA, pName, true)) this.color_data = this.limitIntVal(Tools.FTOI(pValue), 0, 3); else  if (__strEq(NaturalFoamFunc.PARAM_ZOOM, pName, true)) this.zoom = pValue; else  throw new Error("NaturalFoamFunc"); }
+  getRessourceNames() { return NaturalFoamFunc.ressourceNames; }
+  randomize() { this.density = __toInt((JMath.random() * 240 + 10)); this.iterations = __toInt((JMath.random() * 15 + 1)); this.scale = JMath.random() + 0.1; this.spread = JMath.random() * 2.5 + 0.5; this.minRadius = JMath.random() + 0.1; this.maxRadius = JMath.random() * 2.0 + this.minRadius; this.seed = __toInt((JMath.random() * 1000000)); this.shapeAmount = JMath.random(); this.blur_radius = JMath.random(); this.blur_quality = __toInt((JMath.random() * 51)); this.color_data = __toInt((JMath.random() * 4)); }
+  getName() { return "natural_foam"; }
+  static get __paramKinds() { return "iiddddiddiid"; }
+}
+NaturalFoamFunc.serialVersionUID = 1;
+NaturalFoamFunc.PARAM_DENSITY = "density";
+NaturalFoamFunc.PARAM_ITERATIONS = "iterations";
+NaturalFoamFunc.PARAM_SCALE = "scale";
+NaturalFoamFunc.PARAM_SPREAD = "spread";
+NaturalFoamFunc.PARAM_MIN_RADIUS = "minRadius";
+NaturalFoamFunc.PARAM_MAX_RADIUS = "maxRadius";
+NaturalFoamFunc.PARAM_SEED = "seed";
+NaturalFoamFunc.PARAM_SHAPE_AMOUNT = "shapeAmount";
+NaturalFoamFunc.PARAM_BLUR_RADIUS = "blur_radius";
+NaturalFoamFunc.PARAM_BLUR_QUALITY = "blur_quality";
+NaturalFoamFunc.PARAM_COLOR_DATA = "color_data";
+NaturalFoamFunc.PARAM_ZOOM = "zoom";
+NaturalFoamFunc.RESSOURCE_DESCRIPTION = "description";
+NaturalFoamFunc.paramNames = [NaturalFoamFunc.PARAM_DENSITY, NaturalFoamFunc.PARAM_ITERATIONS, NaturalFoamFunc.PARAM_SCALE, NaturalFoamFunc.PARAM_SPREAD, NaturalFoamFunc.PARAM_MIN_RADIUS, NaturalFoamFunc.PARAM_MAX_RADIUS, NaturalFoamFunc.PARAM_SEED, NaturalFoamFunc.PARAM_SHAPE_AMOUNT, NaturalFoamFunc.PARAM_BLUR_RADIUS, NaturalFoamFunc.PARAM_BLUR_QUALITY, NaturalFoamFunc.PARAM_COLOR_DATA, NaturalFoamFunc.PARAM_ZOOM];
+NaturalFoamFunc.ressourceNames = [NaturalFoamFunc.RESSOURCE_DESCRIPTION];
+class NaturalFoamFunc$Bubble {
+  constructor(__o) { this.__o = __o; this.x = 0; this.y = 0; this.z = 0; this.radius = 0; }
+}
+CLASSES.NaturalFoamFunc = NaturalFoamFunc;
+
 // ---- NephroidFunc.java
 class NephroidFunc extends VariationFunc {
   constructor() { super(); this.r = 0.5; }
@@ -6659,6 +8049,48 @@ NephroidFunc.serialVersionUID = 1;
 NephroidFunc.PARAM_R = "r";
 NephroidFunc.paramNames = [NephroidFunc.PARAM_R];
 CLASSES.NephroidFunc = NephroidFunc;
+
+// ---- Neuron3DFunc.java
+// @author Gemini, inspired by an effect request by Brad Stefanov
+class Neuron3DFunc extends VariationFunc {
+  constructor() { super(); this.zoom = 10.0; this.density = 0.5; this.seed = 12345; this.radius = 0.4; this.orbColor = 0.25; this.type2_prob = 0.3; this.radius2 = 0.25; this.orbColor2 = 0.9; this.noiseFreq = 12.0; this.noiseAmp = 0.15; this.turbulence = 0.8; this.connectorThickness = 0.05; this.connectorProb = 0.6; this.connectorTexture = 0.1; this.connectorTexFreq = 5.0; this.lineColor = 0.75; this.rand = new Random(); this.perlin = null; }
+  ensureInitialized() { if (this.rand === null) { this.rand = new Random(this.seed); } if (this.perlin === null) { this.perlin = new Neuron3DFunc$PerlinNoise(this.seed); } }
+  getNeuronType(ix, iy, iz) { let cellHash = __toLong(ix) * 73856093 ^ __toLong(iy) * 19349663 ^ __toLong(iz) * 83492791 ^ this.seed; let tempRand = new Random(cellHash); if (tempRand.nextDouble() < this.density) { if (tempRand.nextDouble() < this.type2_prob) { return 2; } return 1; } return 0; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { this.ensureInitialized(); for (let i = 0; i < 20; i++) { let ix = JMath.floor((pContext.random() * 2.0 - 1.0) * this.zoom); let iy = JMath.floor((pContext.random() * 2.0 - 1.0) * this.zoom); let iz = JMath.floor((pContext.random() * 2.0 - 1.0) * this.zoom); let startType = this.getNeuronType(ix, iy, iz); if (startType === 0) { continue; } let drawConnector = pContext.random() < 0.5; if (drawConnector && this.connectorThickness > 0) { let dx = __toInt(JMath.floor(pContext.random() * 3)) - 1; let dy = __toInt(JMath.floor(pContext.random() * 3)) - 1; let dz = __toInt(JMath.floor(pContext.random() * 3)) - 1; if (dx === 0 && dy === 0 && dz === 0) continue; let nx = ix + dx; let ny = iy + dy; let nz = iz + dz; let neighborType = this.getNeuronType(nx, ny, nz); if (neighborType === 0) continue; let connHash = __toLong(ix) * 13 + __toLong(iy) * 31 + __toLong(iz) * 53 + __toLong(nx) * 71 + __toLong(ny) * 97 + __toLong(nz) * 113 + this.seed; this.rand.setSeed(connHash); if (this.rand.nextDouble() < this.connectorProb) { let startRadius = (startType === 1) ? this.radius : this.radius2; let neighborRadius = (neighborType === 1) ? this.radius : this.radius2; let centerX = ix + 0.5, centerY = iy + 0.5, centerZ = iz + 0.5; let neighborX = nx + 0.5, neighborY = ny + 0.5, neighborZ = nz + 0.5; let vecToNeighborX = neighborX - centerX; let vecToNeighborY = neighborY - centerY; let vecToNeighborZ = neighborZ - centerZ; let vecLen = JMath.sqrt(vecToNeighborX * vecToNeighborX + vecToNeighborY * vecToNeighborY + vecToNeighborZ * vecToNeighborZ); if (vecLen > 1e-9) { let normX = vecToNeighborX / vecLen; let normY = vecToNeighborY / vecLen; let normZ = vecToNeighborZ / vecLen; let startX = centerX + normX * startRadius; let startY = centerY + normY * startRadius; let startZ = centerZ + normZ * startRadius; let endX = neighborX - normX * neighborRadius; let endY = neighborY - normY * neighborRadius; let endZ = neighborZ - normZ * neighborRadius; let connVecX = endX - startX; let connVecY = endY - startY; let connVecZ = endZ - startZ; let t = pContext.random(); let pointOnLineX = startX + t * connVecX; let pointOnLineY = startY + t * connVecY; let pointOnLineZ = startZ + t * connVecZ; let r = pContext.random() * this.connectorThickness; let angle = pContext.random() * 2.0 * JMath.PI; let perp1X = 0, perp1Y = 0, perp1Z = 0; if (JMath.abs(connVecX) < 1e-6 && JMath.abs(connVecZ) < 1e-6) { perp1X = 1.0; perp1Y = 0.0; perp1Z = 0.0; } else  { perp1X =  -connVecZ; perp1Y = 0.0; perp1Z = connVecX; } let len1 = JMath.sqrt(perp1X * perp1X + perp1Y * perp1Y + perp1Z * perp1Z); perp1X /= len1; perp1Y /= len1; perp1Z /= len1; let perp2X = connVecY * perp1Z - connVecZ * perp1Y; let perp2Y = connVecZ * perp1X - connVecX * perp1Z; let perp2Z = connVecX * perp1Y - connVecY * perp1X; let len2 = JMath.sqrt(perp2X * perp2X + perp2Y * perp2Y + perp2Z * perp2Z); perp2X /= len2; perp2Y /= len2; perp2Z /= len2; let finalX = pointOnLineX + r * (JMath.cos(angle) * perp1X + JMath.sin(angle) * perp2X); let finalY = pointOnLineY + r * (JMath.cos(angle) * perp1Y + JMath.sin(angle) * perp2Y); let finalZ = pointOnLineZ + r * (JMath.cos(angle) * perp1Z + JMath.sin(angle) * perp2Z); if (this.connectorTexture > 0) { let noiseAngle = t * this.connectorTexFreq; let noise1 = this.perlin.noise(noiseAngle, connHash + 1.2, connHash + 3.4); let noise2 = this.perlin.noise(noiseAngle, connHash + 5.6, connHash + 7.8); finalX += (perp1X * noise1 + perp2X * noise2) * this.connectorTexture; finalY += (perp1Y * noise1 + perp2Y * noise2) * this.connectorTexture; finalZ += (perp1Z * noise1 + perp2Z * noise2) * this.connectorTexture; } pVarTP.x = (finalX / this.zoom) * pAmount; pVarTP.y = (finalY / this.zoom) * pAmount; pVarTP.z = (finalZ / this.zoom) * pAmount; pVarTP.color = this.lineColor; return ; } } } let currentRadius = (startType === 1) ? this.radius : this.radius2; let currentColor = (startType === 1) ? this.orbColor : this.orbColor2; let r = currentRadius * JMath.cbrt(pContext.random()); let theta = pContext.random() * 2.0 * JMath.PI; let phi = JMath.acos(2.0 * pContext.random() - 1.0); let cx = r * JMath.sin(phi) * JMath.cos(theta); let cy = r * JMath.sin(phi) * JMath.sin(theta); let cz = r * JMath.cos(phi); let dist = JMath.sqrt(cx * cx + cy * cy + cz * cz); let freq = cx * this.noiseFreq; let qx = cx + this.turbulence * this.perlin.noise(freq, cy * this.noiseFreq, cz * this.noiseFreq); let qy = cy + this.turbulence * this.perlin.noise(freq + 5.2, cy * this.noiseFreq + 1.3, cz * this.noiseFreq); let qz = cz + this.turbulence * this.perlin.noise(freq + 8.7, cy * this.noiseFreq + 3.4, cz * this.noiseFreq + 4.6); let noise = this.perlin.noise(qx * this.noiseFreq, qy * this.noiseFreq, qz * this.noiseFreq); let newDist = dist + (noise * this.noiseAmp); if (dist > 1e-9) { let scale = newDist / dist; let finalX = ix + 0.5 + cx * scale; let finalY = iy + 0.5 + cy * scale; let finalZ = iz + 0.5 + cz * scale; pVarTP.x = (finalX / this.zoom) * pAmount; pVarTP.y = (finalY / this.zoom) * pAmount; pVarTP.z = (finalZ / this.zoom) * pAmount; pVarTP.color = currentColor; return ; } } pVarTP.x = 0.0; pVarTP.y = 0.0; pVarTP.z = 0.0; }
+  getParameterNames() { return Neuron3DFunc.paramNames; }
+  getParameterValues() { return [this.zoom, this.density, this.seed, this.radius, this.orbColor, this.type2_prob, this.radius2, this.orbColor2, this.noiseFreq, this.noiseAmp, this.turbulence, this.connectorThickness, this.connectorProb, this.connectorTexture, this.connectorTexFreq, this.lineColor]; }
+  getParameterAlternativeNames() { return ["n3d_zoom", "n3d_density", "n3d_seed", "n3d_radius", "n3d_orb_color", "n3d_type2_prob", "n3d_radius2", "n3d_orb_color2", "n3d_noise_freq", "n3d_noise_amp", "n3d_turbulence", "n3d_conn_thick", "n3d_conn_prob", "n3d_conn_tex", "n3d_conn_tex_freq", "n3d_line_color"]; }
+  clamp(value, min, max) { return JMath.max(min, JMath.min(max, value)); }
+  setParameter(pName, pValue) { this.ensureInitialized(); if (__strEq(Neuron3DFunc.PARAM_ZOOM, pName, true)) this.zoom = pValue; else  if (__strEq(Neuron3DFunc.PARAM_DENSITY, pName, true)) this.density = this.clamp(pValue, 0.0, 1.0); else  if (__strEq(Neuron3DFunc.PARAM_SEED, pName, true)) { this.seed = __toInt(pValue); this.perlin = new Neuron3DFunc$PerlinNoise(this.seed); } else  if (__strEq(Neuron3DFunc.PARAM_RADIUS, pName, true)) this.radius = pValue; else  if (__strEq(Neuron3DFunc.PARAM_ORB_COLOR, pName, true)) this.orbColor = this.clamp(pValue, 0.0, 1.0); else  if (__strEq(Neuron3DFunc.PARAM_TYPE2_PROB, pName, true)) this.type2_prob = this.clamp(pValue, 0.0, 1.0); else  if (__strEq(Neuron3DFunc.PARAM_RADIUS2, pName, true)) this.radius2 = pValue; else  if (__strEq(Neuron3DFunc.PARAM_ORB_COLOR2, pName, true)) this.orbColor2 = this.clamp(pValue, 0.0, 1.0); else  if (__strEq(Neuron3DFunc.PARAM_NOISE_FREQ, pName, true)) this.noiseFreq = pValue; else  if (__strEq(Neuron3DFunc.PARAM_NOISE_AMP, pName, true)) this.noiseAmp = pValue; else  if (__strEq(Neuron3DFunc.PARAM_TURBULENCE, pName, true)) this.turbulence = pValue; else  if (__strEq(Neuron3DFunc.PARAM_CONNECTOR_THICKNESS, pName, true)) this.connectorThickness = pValue; else  if (__strEq(Neuron3DFunc.PARAM_CONNECTOR_PROB, pName, true)) this.connectorProb = this.clamp(pValue, 0.0, 1.0); else  if (__strEq(Neuron3DFunc.PARAM_CONNECTOR_TEXTURE, pName, true)) this.connectorTexture = pValue; else  if (__strEq(Neuron3DFunc.PARAM_CONNECTOR_TEX_FREQ, pName, true)) this.connectorTexFreq = pValue; else  if (__strEq(Neuron3DFunc.PARAM_LINE_COLOR, pName, true)) this.lineColor = this.clamp(pValue, 0.0, 1.0); else  throw new Error("Neuron3DFunc"); }
+  getName() { return "neuron3D"; }
+  static get __paramKinds() { return "dddddddddddddddd"; }
+}
+Neuron3DFunc.serialVersionUID = 12;
+Neuron3DFunc.PARAM_ZOOM = "zoom";
+Neuron3DFunc.PARAM_DENSITY = "density";
+Neuron3DFunc.PARAM_SEED = "seed";
+Neuron3DFunc.PARAM_RADIUS = "radius";
+Neuron3DFunc.PARAM_ORB_COLOR = "orbColor";
+Neuron3DFunc.PARAM_TYPE2_PROB = "type2_prob";
+Neuron3DFunc.PARAM_RADIUS2 = "radius2";
+Neuron3DFunc.PARAM_ORB_COLOR2 = "orbColor2";
+Neuron3DFunc.PARAM_NOISE_FREQ = "noiseFreq";
+Neuron3DFunc.PARAM_NOISE_AMP = "noiseAmp";
+Neuron3DFunc.PARAM_TURBULENCE = "turbulence";
+Neuron3DFunc.PARAM_CONNECTOR_THICKNESS = "connectorThickness";
+Neuron3DFunc.PARAM_CONNECTOR_PROB = "connectorProb";
+Neuron3DFunc.PARAM_CONNECTOR_TEXTURE = "connectorTexture";
+Neuron3DFunc.PARAM_CONNECTOR_TEX_FREQ = "connectorTexFreq";
+Neuron3DFunc.PARAM_LINE_COLOR = "lineColor";
+Neuron3DFunc.paramNames = [Neuron3DFunc.PARAM_ZOOM, Neuron3DFunc.PARAM_DENSITY, Neuron3DFunc.PARAM_SEED, Neuron3DFunc.PARAM_RADIUS, Neuron3DFunc.PARAM_ORB_COLOR, Neuron3DFunc.PARAM_TYPE2_PROB, Neuron3DFunc.PARAM_RADIUS2, Neuron3DFunc.PARAM_ORB_COLOR2, Neuron3DFunc.PARAM_NOISE_FREQ, Neuron3DFunc.PARAM_NOISE_AMP, Neuron3DFunc.PARAM_TURBULENCE, Neuron3DFunc.PARAM_CONNECTOR_THICKNESS, Neuron3DFunc.PARAM_CONNECTOR_PROB, Neuron3DFunc.PARAM_CONNECTOR_TEXTURE, Neuron3DFunc.PARAM_CONNECTOR_TEX_FREQ, Neuron3DFunc.PARAM_LINE_COLOR];
+class Neuron3DFunc$PerlinNoise {
+  constructor(seed) { this.p = new Int32Array(512); let rand = new Random(seed); let permutation = new Int32Array(256); for (let i = 0; i < 256; i++) { permutation[i] = i; } for (let i = 255; i > 0; i--) { let index = rand.nextInt(i + 1); let temp = permutation[index]; permutation[index] = permutation[i]; permutation[i] = temp; } for (let i = 0; i < 256; i++) { this.p[i] = this.p[i + 256] = permutation[i]; } }
+  noise(x, y, z) { let X = __toInt(JMath.floor(x)) & 255, Y = __toInt(JMath.floor(y)) & 255, Z = __toInt(JMath.floor(z)) & 255; x -= JMath.floor(x); y -= JMath.floor(y); z -= JMath.floor(z); let u = Neuron3DFunc$PerlinNoise.fade(x), v = Neuron3DFunc$PerlinNoise.fade(y), w = Neuron3DFunc$PerlinNoise.fade(z); let A = this.p[X] + Y, AA = this.p[A] + Z, AB = this.p[A + 1] + Z; let B = this.p[X + 1] + Y, BA = this.p[B] + Z, BB = this.p[B + 1] + Z; return Neuron3DFunc$PerlinNoise.lerp(w, Neuron3DFunc$PerlinNoise.lerp(v, Neuron3DFunc$PerlinNoise.lerp(u, Neuron3DFunc$PerlinNoise.grad(this.p[AA], x, y, z), Neuron3DFunc$PerlinNoise.grad(this.p[BA], x - 1, y, z)), Neuron3DFunc$PerlinNoise.lerp(u, Neuron3DFunc$PerlinNoise.grad(this.p[AB], x, y - 1, z), Neuron3DFunc$PerlinNoise.grad(this.p[BB], x - 1, y - 1, z))), Neuron3DFunc$PerlinNoise.lerp(v, Neuron3DFunc$PerlinNoise.lerp(u, Neuron3DFunc$PerlinNoise.grad(this.p[AA + 1], x, y, z - 1), Neuron3DFunc$PerlinNoise.grad(this.p[BA + 1], x - 1, y, z - 1)), Neuron3DFunc$PerlinNoise.lerp(u, Neuron3DFunc$PerlinNoise.grad(this.p[AB + 1], x, y - 1, z - 1), Neuron3DFunc$PerlinNoise.grad(this.p[BB + 1], x - 1, y - 1, z - 1)))); }
+  static fade(t) { return t * t * t * (t * (t * 6 - 15) + 10); }
+  static lerp(t, a, b) { return a + t * (b - a); }
+  static grad(hash, x, y, z) { let h = hash & 15; let u = h < 8 ? x : y; let v = h < 4 ? y : h === 12 || h === 14 ? x : z; return ((h & 1) === 0 ? u :  -u) + ((h & 2) === 0 ? v :  -v); }
+}
+CLASSES.Neuron3DFunc = Neuron3DFunc;
 
 // ---- NgonFunc.java
 // ngon by Joel Faber (09/06) */
@@ -6726,6 +8158,40 @@ OctagonFunc.PARAM_Z = "z";
 OctagonFunc.PARAM_MODE = "mode";
 OctagonFunc.paramNames = [OctagonFunc.PARAM_X, OctagonFunc.PARAM_Y, OctagonFunc.PARAM_Z, OctagonFunc.PARAM_MODE];
 CLASSES.OctagonFunc = OctagonFunc;
+
+// ---- OctapolFunc.java
+// Octapol, originally written by Georg K. (http://xyrus02.deviantart.com) */
+class OctapolFunc extends VariationFunc {
+  constructor() { super(); this.polarweight = 0.0; this.radius = 1.0; this.s = 0.5; this.t = 0.5; this._XY = new OctapolFunc$Double2(this); this._r = new OctapolFunc$MutableDouble(this); this._u = new OctapolFunc$MutableDouble(this); this._v = new OctapolFunc$MutableDouble(this); this._a = 0; this._rad = 0; this._ax = 0; this._bx = 0; this._cx = 0; this._dx = 0; this._ex = 0; this._fx = 0; this._gx = 0; this._hx = 0; this._ix = 0; this._jx = 0; this._kx = 0; this._lx = 0; this._ay = 0; this._by = 0; this._cy = 0; this._dy = 0; this._ey = 0; this._fy = 0; this._gy = 0; this._hy = 0; this._iy = 0; this._jy = 0; this._ky = 0; this._ly = 0; this._A = new OctapolFunc$Double2(this); this._B = new OctapolFunc$Double2(this); this._C = new OctapolFunc$Double2(this); this._D = new OctapolFunc$Double2(this); this._E = new OctapolFunc$Double2(this); this._F = new OctapolFunc$Double2(this); this._G = new OctapolFunc$Double2(this); this._H = new OctapolFunc$Double2(this); this._I = new OctapolFunc$Double2(this); this._J = new OctapolFunc$Double2(this); this._K = new OctapolFunc$Double2(this); this._L = new OctapolFunc$Double2(this); this._v0 = new OctapolFunc$Double2(this); this._v1 = new OctapolFunc$Double2(this); this._v2 = new OctapolFunc$Double2(this); }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let x = pAffineTP.x * 0.15, y = pAffineTP.y * 0.15, z = pAffineTP.z, x2 = 0, y2 = 0; this._r.value = this._u.value = this._v.value = 0; this._XY.setXy(x, y); if ((this._rad > 0) && this.hits_circle_around_origin(this._rad, this._XY, this._r)) { let rd = MathLib.log(MathLib.sqr(this._r.value / this._rad)); let phi = MathLib.atan2(y, x); pVarTP.x += pAmount * this.lerp(x, phi, rd * this.polarweight); pVarTP.y += pAmount * this.lerp(y, this._r.value, rd * this.polarweight); } else  if (this.hits_square_around_origin(this._a, this._XY)) { if (this.hits_rect(this._H, this._K, this._XY) || this.hits_rect(this._J, this._D, this._XY) || this.hits_rect(this._A, this._J, this._XY) || this.hits_rect(this._K, this._E, this._XY) || this.hits_triangle(this._I, this._A, this._H, this._XY, this._u, this._v) || this.hits_triangle(this._J, this._B, this._C, this._XY, this._u, this._v) || this.hits_triangle(this._L, this._D, this._E, this._XY, this._u, this._v) || this.hits_triangle(this._K, this._F, this._G, this._XY, this._u, this._v)) { pVarTP.x += pAmount * x; pVarTP.y += pAmount * y; } else  pVarTP.x = pVarTP.y = 0; } else  pVarTP.x = pVarTP.y = 0; pVarTP.x += pAmount * x; pVarTP.y += pAmount * y; pVarTP.z += pAmount * z; }
+  getParameterNames() { return OctapolFunc.paramNames; }
+  getParameterValues() { return [this.polarweight, this.radius, this.s, this.t]; }
+  setParameter(pName, pValue) { if (__strEq(OctapolFunc.PARAM_POLARWEIGHT, pName, true)) this.polarweight = pValue; else  if (__strEq(OctapolFunc.PARAM_RADIUS, pName, true)) this.radius = pValue; else  if (__strEq(OctapolFunc.PARAM_S, pName, true)) this.s = pValue; else  if (__strEq(OctapolFunc.PARAM_T, pName, true)) this.t = pValue; else  throw new Error("OctapolFunc"); }
+  getName() { return "octapol"; }
+  init(pContext, pLayer, pXForm, pAmount) { this._a = this.s * 0.5 + this.t; this._rad = OctapolFunc.DENOM_SQRT2 * this.s * MathLib.fabs(this.radius); this._ax =  -0.5 * this.s; this._ay = 0.5 * this.s + this.t; this._bx = 0.5 * this.s; this._by = 0.5 * this.s + this.t; this._cx = this.t; this._cy = 0.5 * this.s; this._dx = this.t; this._dy =  -0.5 * this.s; this._ex = 0.5 * this.s; this._ey =  -0.5 * this.s - this.t; this._fx =  -0.5 * this.s; this._fy =  -0.5 * this.s - this.t; this._gx =  -this.t; this._gy =  -0.5 * this.s; this._hx =  -this.t; this._hy = 0.5 * this.s; this._ix =  -0.5 * this.s; this._iy = 0.5 * this.s; this._jx = 0.5 * this.s; this._jy = 0.5 * this.s; this._kx =  -0.5 * this.s; this._ky =  -0.5 * this.s; this._lx = 0.5 * this.s; this._ly =  -0.5 * this.s; this._A.setXy(this._ax, this._ay); this._B.setXy(this._bx, this._by); this._C.setXy(this._cx, this._cy); this._D.setXy(this._dx, this._dy); this._E.setXy(this._ex, this._ey); this._F.setXy(this._fx, this._fy); this._G.setXy(this._gx, this._gy); this._H.setXy(this._hx, this._hy); this._I.setXy(this._ix, this._iy); this._J.setXy(this._jx, this._jy); this._K.setXy(this._kx, this._ky); this._L.setXy(this._lx, this._ly); }
+  dot(a, b) { return a.x * b.x + a.y * b.y; }
+  lerp(a, b, p) { return a + p * (b - a); }
+  hits_rect(tl, br, p) { return (p.x >= tl.x && p.y >= tl.y && p.x <= br.x && p.y <= br.y); }
+  hits_triangle(a, b, c, p, u, v) { this._v0.setXy(c.x - a.x, c.y - a.y); this._v1.setXy(b.x - a.x, b.y - a.y); this._v2.setXy(p.x - a.x, p.y - a.y); let d00 = this.dot(this._v0, this._v0); let d01 = this.dot(this._v0, this._v1); let d02 = this.dot(this._v0, this._v2); let d11 = this.dot(this._v1, this._v1); let d12 = this.dot(this._v1, this._v2); let denom = (d00 * d11 - d01 * d01); if (denom !== 0) { u.value = (d11 * d02 - d01 * d12) / denom; v.value = (d00 * d12 - d01 * d02) / denom; } else  { u.value = v.value = 0; } return ((u.value + v.value) < 1.0) && (u.value > 0) && (v.value > 0); }
+  hits_square_around_origin(a, p) { return (MathLib.fabs(p.x) <= a && MathLib.fabs(p.y) <= a); }
+  hits_circle_around_origin(radius, p, r) { if (radius === 0.0) return true; r.value = MathLib.sqrt(MathLib.sqr(p.x) + MathLib.sqr(p.y)); return (r.value <= radius); }
+  static get __paramKinds() { return "dddd"; }
+}
+OctapolFunc.serialVersionUID = 1;
+OctapolFunc.PARAM_POLARWEIGHT = "polarweight";
+OctapolFunc.PARAM_RADIUS = "radius";
+OctapolFunc.PARAM_S = "s";
+OctapolFunc.PARAM_T = "t";
+OctapolFunc.paramNames = [OctapolFunc.PARAM_POLARWEIGHT, OctapolFunc.PARAM_RADIUS, OctapolFunc.PARAM_S, OctapolFunc.PARAM_T];
+OctapolFunc.DENOM_SQRT2 = 0.707106781;
+class OctapolFunc$Double2 {
+  constructor(__o, ...__a) { this.__o = __o; this.x = 0; this.y = 0; if (__a.length === 0) {   } else if (__a.length === 2) { let x = __a[0]; let y = __a[1]; this.x = x; this.y = y; } }
+  setXy(x, y) { this.x = x; this.y = y; }
+}
+class OctapolFunc$MutableDouble {
+  constructor(__o) { this.__o = __o; this.value = 0; }
+}
+CLASSES.OctapolFunc = OctapolFunc;
 
 // ---- Onion2Func.java
 // @author Nicolaus Anderson
@@ -7279,6 +8745,23 @@ PleatFunc.PARAM_DEPTH = "depth";
 PleatFunc.paramNames = [PleatFunc.PARAM_WIDTH, PleatFunc.PARAM_DEPTH];
 CLASSES.PleatFunc = PleatFunc;
 
+// ---- PlusRecipFunc.java
+// author DarkBeam. Implemented by DarkBeam 2019
+class PlusRecipFunc extends VariationFunc {
+  constructor() { super(); this.ar = 4.0; this.ai = 0.0; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let z = new Complex(pAffineTP.x, pAffineTP.y); let k = new Complex(z); let a = new Complex(this.ar, this.ai); let aa = sqrt(a.Mag2eps()); k.Sqr(); k.Sub(a); k.Sqrt(); k.Add(z); z.Copy(k); z.Sqr(); if (sqrt(z.Mag2eps()) < aa) { k.Conj(); a.Scale( -1.0 / aa); k.Mul(a); } if (k.re < 0) { k.Neg(); } k.Scale(pAmount); pVarTP.x += k.re; pVarTP.y += k.im; if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getParameterNames() { return PlusRecipFunc.paramNames; }
+  getParameterValues() { return [this.ar, this.ai]; }
+  setParameter(pName, pValue) { if (__strEq(PlusRecipFunc.PARAM_AR, pName, true)) this.ar = pValue; else  if (__strEq(PlusRecipFunc.PARAM_AI, pName, true)) this.ai = pValue; else  throw new Error("PlusRecipFunc"); }
+  getName() { return "plusrecip"; }
+  static get __paramKinds() { return "dd"; }
+}
+PlusRecipFunc.serialVersionUID = 1;
+PlusRecipFunc.PARAM_AR = "ar";
+PlusRecipFunc.PARAM_AI = "ai";
+PlusRecipFunc.paramNames = [PlusRecipFunc.PARAM_AR, PlusRecipFunc.PARAM_AI];
+CLASSES.PlusRecipFunc = PlusRecipFunc;
+
 // ---- Poincare3DFunc.java
 // poincare3D by Zueuk, http://zueuk.deviantart.com/art/3D-Hyperbolic-tiling-plugins-169047926 */
 class Poincare3DFunc extends VariationFunc {
@@ -7679,6 +9162,17 @@ class PostFalloff2Func extends Falloff2Func {
 PostFalloff2Func.serialVersionUID = 1;
 CLASSES.PostFalloff2Func = PostFalloff2Func;
 
+// ---- PostFalloff3Func.java
+class PostFalloff3Func extends AbstractFalloff3Func {
+  constructor() { super();  }
+  getName() { return "post_falloff3"; }
+  applyVOut(pAffineTP, pVarTP, pVOut, pWeight) { pVarTP.x = pVOut.x * pWeight; pVarTP.y = pVOut.y * pWeight; pVarTP.z = pVOut.z * pWeight; }
+  fillVIn(pAffineTP, pVarTP, pVIn) { pVIn.x = pVarTP.x; pVIn.y = pVarTP.y; pVIn.z = pVarTP.z; pVIn.c = pVarTP.color; }
+  getPriority() { return 1; }
+}
+PostFalloff3Func.serialVersionUID = 1;
+CLASSES.PostFalloff3Func = PostFalloff3Func;
+
 // ---- PostFlattenFunc.java
 class PostFlattenFunc extends SimpleVariationFunc {
   constructor() { super();  }
@@ -8003,6 +9497,39 @@ class PostSpinZFunc extends SimpleVariationFunc {
 PostSpinZFunc.serialVersionUID = 1;
 CLASSES.PostSpinZFunc = PostSpinZFunc;
 
+// ---- PostTrigFunc.java
+// post_trig by Whittaker Courtney
+class PostTrigFunc extends VariationFunc {
+  constructor() { super(); this.reciprocalpow = 1.0; this.dividepow = 0.0; this.sqrtpow = 0.0; this.exppow = 0.0; this.logpow = 0.0; this.asinhpow = 0.0; this.acoshpow = 0.0; this.atanhpow = 0.0; this.asinpow = 0.0; this.acospow = 0.0; this.atanpow = 0.0; this.sinpow = 0.0; this.cospow = 0.0; this.tanpow = 0.0; this.sinhpow = 0.0; this.coshpow = 0.0; this.tanhpow = 0.0; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let xx = 0.0, yy = 0.0; let xr = pVarTP.x, yr = pVarTP.y; if (this.reciprocalpow !== 0) { let z = new Complex(xr, yr); z.Recip(); z.Scale(pAmount); xr = this.reciprocalpow * z.re; yr = this.reciprocalpow * z.im; } if (this.dividepow !== 0) { let z = new Complex(xr, yr); let z2 = new Complex(xr, yr); z2.Dec(); z.Inc(); z.Div(z2); z.Log(); z.Scale(pAmount * M_2_PI); xr = this.dividepow * z.re; yr = this.dividepow * z.im; } if (this.sqrtpow !== 0) { let z = new Complex(xr, yr); z.Sqrt(); z.Scale(pAmount); if (pContext.random() < 0.5) { xr = this.sqrtpow * z.re; yr = this.sqrtpow * z.im; } else  { xr = this.sqrtpow * -z.re; yr = this.sqrtpow * -z.im; } } if (this.exppow !== 0) { let z = new Complex(xr, yr); z.Exp(); z.Scale(pAmount); xr = this.exppow * z.re; yr = this.exppow * z.im; } if (this.logpow !== 0) { let z = new Complex(xr, yr); z.Log(); z.Scale(pAmount); xr = this.logpow * z.re; yr = this.logpow * z.im; } if (this.asinhpow !== 0) { let z = new Complex(xr, yr); z.AsinH(); z.Scale(pAmount * M_2_PI); xx += this.asinhpow * z.re; yy += this.asinhpow * z.im; } if (this.acoshpow !== 0) { let z = new Complex(xr, yr); z.AcosH(); z.Scale(pAmount * M_2_PI); if (pContext.random() < 0.5) { xx += this.acoshpow * z.re; yy += this.acoshpow * z.im; } else  { xx += this.acoshpow * -z.re; yy += this.acoshpow * -z.im; } } if (this.atanhpow !== 0) { let z = new Complex(xr, yr); z.AtanH(); z.Scale(pAmount * M_2_PI); xx += this.atanhpow * z.re; yy += this.atanhpow * z.im; } if (this.asinpow !== 0) { let z = new Complex(xr, yr); z.Asin(); z.Scale(pAmount * M_2_PI); xx += this.asinpow * z.re; yy += this.asinpow * z.im; } if (this.acospow !== 0) { let z = new Complex(xr, yr); z.Acos(); z.Scale(pAmount * M_2_PI); xx += this.acospow * z.re; yy += this.acospow * z.im; } if (this.atanpow !== 0) { let z = new Complex(xr, yr); z.Atan(); z.Scale(pAmount * M_2_PI); xx += this.atanpow * z.re; yy += this.atanpow * z.im; } if (this.sinpow !== 0) { let z = new Complex(xr, yr); z.Sin(); z.Scale(pAmount); xx += this.sinpow * z.re; yy += this.sinpow * z.im; } if (this.cospow !== 0) { let z = new Complex(xr, yr); z.Cos(); z.Scale(pAmount); xx += this.cospow * z.re; yy += this.cospow * z.im; } if (this.tanpow !== 0) { let z = new Complex(xr, yr); let z2 = new Complex(xr, yr); z.Sin(); z2.Cos(); z.Div(z2); z.Scale(pAmount); xx += this.tanpow * z.re; yy += this.tanpow * z.im; } if (this.sinhpow !== 0) { let z = new Complex(xr, yr); z.SinH(); z.Scale(pAmount); xx += this.sinhpow * z.re; yy += this.sinhpow * z.im; } if (this.coshpow !== 0) { let z = new Complex(xr, yr); z.CosH(); z.Scale(pAmount); xx += this.coshpow * z.re; yy += this.coshpow * z.im; } if (this.tanhpow !== 0) { let z = new Complex(xr, yr); let z2 = new Complex(xr, yr); z.SinH(); z2.CosH(); z.Div(z2); z.Scale(pAmount); xx += this.tanhpow * z.re; yy += this.tanhpow * z.im; } if (this.asinhpow + this.acoshpow + this.atanhpow + this.sinpow + this.cospow + this.tanpow + this.sinhpow + this.coshpow + this.tanhpow + this.asinpow + this.acospow + this.atanpow === 0) { pVarTP.x = xr; pVarTP.y = yr; } else  { pVarTP.x = xx; pVarTP.y = yy; } if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getParameterNames() { return PostTrigFunc.paramNames; }
+  getParameterValues() { return [this.reciprocalpow, this.dividepow, this.sqrtpow, this.exppow, this.logpow, this.asinhpow, this.acoshpow, this.atanhpow, this.asinpow, this.acospow, this.atanpow, this.sinpow, this.cospow, this.tanpow, this.sinhpow, this.coshpow, this.tanhpow]; }
+  setParameter(pName, pValue) { if (__strEq(PostTrigFunc.PARAM_RECIPROCALPOW, pName, true)) this.reciprocalpow = pValue; else  if (__strEq(PostTrigFunc.PARAM_DIVIDEPOW, pName, true)) this.dividepow = pValue; else  if (__strEq(PostTrigFunc.PARAM_SQRTPOW, pName, true)) this.sqrtpow = pValue; else  if (__strEq(PostTrigFunc.PARAM_EXPPOW, pName, true)) this.exppow = pValue; else  if (__strEq(PostTrigFunc.PARAM_LOGPOW, pName, true)) this.logpow = pValue; else  if (__strEq(PostTrigFunc.PARAM_ASINHPOW, pName, true)) this.asinhpow = pValue; else  if (__strEq(PostTrigFunc.PARAM_ACOSHPOW, pName, true)) this.acoshpow = pValue; else  if (__strEq(PostTrigFunc.PARAM_ATANHPOW, pName, true)) this.atanhpow = pValue; else  if (__strEq(PostTrigFunc.PARAM_ASINPOW, pName, true)) this.asinpow = pValue; else  if (__strEq(PostTrigFunc.PARAM_ACOSPOW, pName, true)) this.acospow = pValue; else  if (__strEq(PostTrigFunc.PARAM_ATANPOW, pName, true)) this.atanpow = pValue; else  if (__strEq(PostTrigFunc.PARAM_SINPOW, pName, true)) this.sinpow = pValue; else  if (__strEq(PostTrigFunc.PARAM_COSPOW, pName, true)) this.cospow = pValue; else  if (__strEq(PostTrigFunc.PARAM_TANPOW, pName, true)) this.tanpow = pValue; else  if (__strEq(PostTrigFunc.PARAM_SINHPOW, pName, true)) this.sinhpow = pValue; else  if (__strEq(PostTrigFunc.PARAM_COSHPOW, pName, true)) this.coshpow = pValue; else  if (__strEq(PostTrigFunc.PARAM_TANHPOW, pName, true)) this.tanhpow = pValue; else  throw new Error("PostTrigFunc"); }
+  getName() { return "post_trig"; }
+  getPriority() { return 1; }
+  static get __paramKinds() { return "ddddddddddddddddd"; }
+}
+PostTrigFunc.serialVersionUID = 1;
+PostTrigFunc.PARAM_RECIPROCALPOW = "reciprocalpow";
+PostTrigFunc.PARAM_DIVIDEPOW = "log_dividepow";
+PostTrigFunc.PARAM_SQRTPOW = "sqrtpow";
+PostTrigFunc.PARAM_EXPPOW = "exppow";
+PostTrigFunc.PARAM_LOGPOW = "logpow";
+PostTrigFunc.PARAM_ASINHPOW = "asinhpow";
+PostTrigFunc.PARAM_ACOSHPOW = "acoshpow";
+PostTrigFunc.PARAM_ATANHPOW = "atanhpow";
+PostTrigFunc.PARAM_ASINPOW = "asinpow";
+PostTrigFunc.PARAM_ACOSPOW = "acospow";
+PostTrigFunc.PARAM_ATANPOW = "atanpow";
+PostTrigFunc.PARAM_SINPOW = "sinpow";
+PostTrigFunc.PARAM_COSPOW = "cospow";
+PostTrigFunc.PARAM_TANPOW = "tanpow";
+PostTrigFunc.PARAM_SINHPOW = "sinhpow";
+PostTrigFunc.PARAM_COSHPOW = "coshpow";
+PostTrigFunc.PARAM_TANHPOW = "tanhpow";
+PostTrigFunc.paramNames = [PostTrigFunc.PARAM_RECIPROCALPOW, PostTrigFunc.PARAM_DIVIDEPOW, PostTrigFunc.PARAM_SQRTPOW, PostTrigFunc.PARAM_EXPPOW, PostTrigFunc.PARAM_LOGPOW, PostTrigFunc.PARAM_ASINHPOW, PostTrigFunc.PARAM_ACOSHPOW, PostTrigFunc.PARAM_ATANHPOW, PostTrigFunc.PARAM_ASINPOW, PostTrigFunc.PARAM_ACOSPOW, PostTrigFunc.PARAM_ATANPOW, PostTrigFunc.PARAM_SINPOW, PostTrigFunc.PARAM_COSPOW, PostTrigFunc.PARAM_TANPOW, PostTrigFunc.PARAM_SINHPOW, PostTrigFunc.PARAM_COSHPOW, PostTrigFunc.PARAM_TANHPOW];
+CLASSES.PostTrigFunc = PostTrigFunc;
+
 // ---- PostZScaleWFFunc.java
 // based on code from the cudaLibrary.xml compilation, created by Steven Brodhead Sr.
 class PostZScaleWFFunc extends VariationFunc {
@@ -8252,6 +9779,17 @@ class PreDiscFunc extends SimpleVariationFunc {
 PreDiscFunc.serialVersionUID = 1;
 CLASSES.PreDiscFunc = PreDiscFunc;
 
+// ---- PreFalloff3Func.java
+class PreFalloff3Func extends AbstractFalloff3Func {
+  constructor() { super();  }
+  getName() { return "pre_falloff3"; }
+  applyVOut(pAffineTP, pVarTP, pVOut, pWeight) { pAffineTP.x = pVOut.x * pWeight; pAffineTP.y = pVOut.y * pWeight; pAffineTP.z = pVOut.z * pWeight; }
+  fillVIn(pAffineTP, pVarTP, pVIn) { pVIn.x = pAffineTP.x; pVIn.y = pAffineTP.y; pVIn.z = pAffineTP.z; pVIn.c = pAffineTP.color; }
+  getPriority() { return  -1; }
+}
+PreFalloff3Func.serialVersionUID = 1;
+CLASSES.PreFalloff3Func = PreFalloff3Func;
+
 // ---- PreFlattenFunc.java
 class PreFlattenFunc extends SimpleVariationFunc {
   constructor() { super();  }
@@ -8332,6 +9870,37 @@ PrePostMobiusFunc.PARAM_IM_D = "im_d";
 PrePostMobiusFunc.paramNames = [PrePostMobiusFunc.PARAM_RE_A, PrePostMobiusFunc.PARAM_RE_B, PrePostMobiusFunc.PARAM_RE_C, PrePostMobiusFunc.PARAM_RE_D, PrePostMobiusFunc.PARAM_IM_A, PrePostMobiusFunc.PARAM_IM_B, PrePostMobiusFunc.PARAM_IM_C, PrePostMobiusFunc.PARAM_IM_D];
 CLASSES.PrePostMobiusFunc = PrePostMobiusFunc;
 
+// ---- PreRecipFunc.java
+// pre_recip by Whittaker Courtney
+class PreRecipFunc extends VariationFunc {
+  constructor() { super(); this.reciprocalpow = 1.0; this.dividepow = 0.0; this.sqrtpow = 0.0; this.asinhpow = 0.0; this.acoshpow = 0.0; this.atanhpow = 0.0; this.asechpow = 0.0; this.acosechpow = 0.0; this.acothpow = 0.0; this.logpow = 0.0; this.exppow = 0.0; this.zx_mult = 1.0; this.zy_mult = 1.0; this.zx_add = 0.0; this.zy_add = 0.0; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let xx = 0.0, yy = 0.0; let xr = pAffineTP.x, yr = pAffineTP.y; if (this.reciprocalpow !== 0) { let z = new Complex(pAffineTP.x * this.zx_mult + this.zx_add, pAffineTP.y * this.zy_mult + this.zy_add); z.Recip(); z.Scale(pAmount); xr = this.reciprocalpow * z.re; yr = this.reciprocalpow * z.im; } if (this.dividepow !== 0) { let z = new Complex(xr * this.zx_mult + this.zx_add, yr * this.zy_mult + this.zy_add); let z2 = new Complex(xr, yr); z2.Dec(); z.Inc(); z.Div(z2); z.Scale(pAmount * M_2_PI); xr = this.dividepow * z.re; yr = this.dividepow * z.im; } if (this.sqrtpow !== 0) { let z = new Complex(xr * this.zx_mult + this.zx_add, yr * this.zy_mult + this.zy_add); z.Sqrt(); z.Scale(pAmount); if (pContext.random() < 0.5) { xr = this.sqrtpow * z.re; yr = this.sqrtpow * z.im; } else  { xr = this.sqrtpow * -z.re; yr = this.sqrtpow * -z.im; } } if (this.asinhpow !== 0) { let z = new Complex(xr * this.zx_mult + this.zx_add, yr * this.zy_mult + this.zy_add); z.AsinH(); z.Scale(pAmount * M_2_PI); xx += this.asinhpow * z.re; yy += this.asinhpow * z.im; } if (this.acoshpow !== 0) { let z = new Complex(xr * this.zx_mult + this.zx_add, yr * this.zy_mult + this.zy_add); z.AcosH(); z.Scale(pAmount * M_2_PI); if (pContext.random() < 0.5) { xx += this.acoshpow * z.re; yy += this.acoshpow * z.im; } else  { xx += this.acoshpow * -z.re; yy += this.acoshpow * -z.im; } } if (this.atanhpow !== 0) { let z = new Complex(xr * this.zx_mult + this.zx_add, yr * this.zy_mult + this.zy_add); z.AtanH(); z.Scale(pAmount * M_2_PI); xx += this.atanhpow * z.re; yy += this.atanhpow * z.im; } if (this.asechpow !== 0) { let z = new Complex(xr * this.zx_mult + this.zx_add, yr * this.zy_mult + this.zy_add); z.AsecH(); z.Scale(pAmount * M_2_PI); xx += this.asechpow * z.re; yy += this.asechpow * z.im; } if (this.acosechpow !== 0) { let z = new Complex(xr * this.zx_mult + this.zx_add, yr * this.zy_mult + this.zy_add); z.AcosecH(); z.Scale(pAmount * M_2_PI); if (pContext.random() < 0.5) { xx += this.acosechpow * z.re; yy += this.acosechpow * z.im; } else  { xx += this.acosechpow * -z.re; yy += this.acosechpow * -z.im; } } if (this.acothpow !== 0) { let z = new Complex(xr * this.zx_mult + this.zx_add, yr * this.zy_mult + this.zy_add); z.AcotH(); z.Scale(pAmount * M_2_PI); xx += this.acothpow * z.re; yy += this.acothpow * z.im; } if (this.logpow !== 0) { let z = new Complex(xr * this.zx_mult + this.zx_add, yr * this.zy_mult + this.zy_add); z.Log(); z.Scale(pAmount * M_2_PI); xx += this.logpow * z.re; yy += this.logpow * z.im; } if (this.exppow !== 0) { let z = new Complex(xr * this.zx_mult + this.zx_add, yr * this.zy_mult + this.zy_add); z.Exp(); z.Scale(pAmount * M_2_PI); xx += this.exppow * z.re; yy += this.exppow * z.im; } if (this.asinhpow + this.acoshpow + this.atanhpow + this.asechpow + this.acosechpow + this.acothpow + this.logpow + this.exppow === 0) { pAffineTP.x = xr; pAffineTP.y = yr; } else  { pAffineTP.x = xx; pAffineTP.y = yy; } if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getParameterNames() { return PreRecipFunc.paramNames; }
+  getParameterValues() { return [this.reciprocalpow, this.dividepow, this.sqrtpow, this.asinhpow, this.acoshpow, this.atanhpow, this.asechpow, this.acosechpow, this.acothpow, this.logpow, this.exppow, this.zx_mult, this.zy_mult, this.zx_add, this.zy_add]; }
+  setParameter(pName, pValue) { if (__strEq(PreRecipFunc.PARAM_RECIPROCALPOW, pName, true)) this.reciprocalpow = pValue; else  if (__strEq(PreRecipFunc.PARAM_DIVIDEPOW, pName, true)) this.dividepow = pValue; else  if (__strEq(PreRecipFunc.PARAM_SQRTPOW, pName, true)) this.sqrtpow = pValue; else  if (__strEq(PreRecipFunc.PARAM_ASINHPOW, pName, true)) this.asinhpow = pValue; else  if (__strEq(PreRecipFunc.PARAM_ACOSHPOW, pName, true)) this.acoshpow = pValue; else  if (__strEq(PreRecipFunc.PARAM_ATANHPOW, pName, true)) this.atanhpow = pValue; else  if (__strEq(PreRecipFunc.PARAM_ASECHPOW, pName, true)) this.asechpow = pValue; else  if (__strEq(PreRecipFunc.PARAM_ACOSECHPOW, pName, true)) this.acosechpow = pValue; else  if (__strEq(PreRecipFunc.PARAM_ACOTHPOW, pName, true)) this.acothpow = pValue; else  if (__strEq(PreRecipFunc.PARAM_LOGPOW, pName, true)) this.logpow = pValue; else  if (__strEq(PreRecipFunc.PARAM_EXPPOW, pName, true)) this.exppow = pValue; else  if (__strEq(PreRecipFunc.PARAM_ZXMULT, pName, true)) this.zx_mult = pValue; else  if (__strEq(PreRecipFunc.PARAM_ZYMULT, pName, true)) this.zy_mult = pValue; else  if (__strEq(PreRecipFunc.PARAM_ZXADD, pName, true)) this.zx_add = pValue; else  if (__strEq(PreRecipFunc.PARAM_ZYADD, pName, true)) this.zy_add = pValue; else  throw new Error("PreRecipFunc"); }
+  getName() { return "pre_recip"; }
+  getPriority() { return  -1; }
+  static get __paramKinds() { return "ddddddddddddddd"; }
+}
+PreRecipFunc.serialVersionUID = 1;
+PreRecipFunc.PARAM_RECIPROCALPOW = "reciprocalpow";
+PreRecipFunc.PARAM_DIVIDEPOW = "dividepow";
+PreRecipFunc.PARAM_SQRTPOW = "sqrtpow";
+PreRecipFunc.PARAM_ASINHPOW = "asinhpow";
+PreRecipFunc.PARAM_ACOSHPOW = "acoshpow";
+PreRecipFunc.PARAM_ATANHPOW = "atanhpow";
+PreRecipFunc.PARAM_ASECHPOW = "asechpow";
+PreRecipFunc.PARAM_ACOSECHPOW = "acosechpow";
+PreRecipFunc.PARAM_ACOTHPOW = "acothpow";
+PreRecipFunc.PARAM_LOGPOW = "logpow";
+PreRecipFunc.PARAM_EXPPOW = "exppow";
+PreRecipFunc.PARAM_ZXMULT = "zx_mult";
+PreRecipFunc.PARAM_ZYMULT = "zy_mult";
+PreRecipFunc.PARAM_ZXADD = "zx_add";
+PreRecipFunc.PARAM_ZYADD = "zy_add";
+PreRecipFunc.paramNames = [PreRecipFunc.PARAM_RECIPROCALPOW, PreRecipFunc.PARAM_DIVIDEPOW, PreRecipFunc.PARAM_SQRTPOW, PreRecipFunc.PARAM_ASINHPOW, PreRecipFunc.PARAM_ACOSHPOW, PreRecipFunc.PARAM_ATANHPOW, PreRecipFunc.PARAM_ASECHPOW, PreRecipFunc.PARAM_ACOSECHPOW, PreRecipFunc.PARAM_ACOTHPOW, PreRecipFunc.PARAM_LOGPOW, PreRecipFunc.PARAM_EXPPOW, PreRecipFunc.PARAM_ZXMULT, PreRecipFunc.PARAM_ZYMULT, PreRecipFunc.PARAM_ZXADD, PreRecipFunc.PARAM_ZYADD];
+CLASSES.PreRecipFunc = PreRecipFunc;
+
 // ---- PreRectWFFunc.java
 class PreRectWFFunc extends VariationFunc {
   constructor() { super(); this.x0 =  -0.5; this.x1 = 0.5; this.y0 =  -0.5; this.y1 = 0.5; this.dx = 0; this.dy = 0; }
@@ -8406,6 +9975,28 @@ class PreSpinZFunc extends SimpleVariationFunc {
 }
 PreSpinZFunc.serialVersionUID = 1;
 CLASSES.PreSpinZFunc = PreSpinZFunc;
+
+// ---- PreStabilizeFunc.java
+// pre_stabilize by Rick Sidwell, works as glitch repellent
+class PreStabilizeFunc extends VariationFunc {
+  constructor() { super(); this.n = 4; this.seed = __toInt((JMath.random() * 100000)); this.p = 0.1; this.dc = 0; this.rand = new Random(); this.x = null; this.y = null; this.c = null; this.start = true; this.nextColor = 0; this.colorDelta = 0; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { if (this.start || pContext.random() < this.p / 1000) { this.start = false; let i = pContext.random(this.n); pAffineTP.x = this.x[i]; pAffineTP.y = this.y[i]; pAffineTP.z = 0; if (this.dc !== 0) pAffineTP.color = this.c[i]; } }
+  getParameterNames() { return PreStabilizeFunc.paramNames; }
+  getParameterValues() { return [this.n, this.seed, this.p, this.dc]; }
+  setParameter(pName, pValue) { if (__strEq(PreStabilizeFunc.PARAM_N, pName, true)) this.n = Tools.FTOI(pValue); else  if (__strEq(PreStabilizeFunc.PARAM_SEED, pName, true)) this.seed = Tools.FTOI(pValue); else  if (__strEq(PreStabilizeFunc.PARAM_P, pName, true)) this.p = pValue; else  if (__strEq(PreStabilizeFunc.PARAM_DC, pName, true)) this.dc = this.limitIntVal(Tools.FTOI(pValue), 0, 1); else  throw new Error("PreStabilizeFunc"); }
+  getName() { return "pre_stabilize"; }
+  init(pContext, pLayer, pXForm, pAmount) { if (this.n < 1) this.n = 1; this.x = new Float64Array(this.n); this.y = new Float64Array(this.n); this.c = new Float64Array(this.n); this.rand.setSeed(this.seed); this.nextColor = 0.5; this.colorDelta = 1.0; for (let i = 0; i < this.n; i++) { this.x[i] = this.rand.nextDouble() * 2 - 1; this.y[i] = this.rand.nextDouble() * 2 - 1; this.c[i] = this.nextColor; this.nextColor += this.colorDelta; if (this.nextColor >= 1) { this.colorDelta /= 2; this.nextColor = this.colorDelta / 2; } } this.start = true; }
+  randomize() { this.n = __toInt((JMath.random() * 250 + 2)); this.seed = __toInt((JMath.random() * 1000000)); this.p = JMath.random(); this.dc = __toInt((JMath.random() * 2)); }
+  getPriority() { return  -1; }
+  static get __paramKinds() { return "iidi"; }
+}
+PreStabilizeFunc.serialVersionUID = 1;
+PreStabilizeFunc.PARAM_N = "n";
+PreStabilizeFunc.PARAM_SEED = "seed";
+PreStabilizeFunc.PARAM_P = "p";
+PreStabilizeFunc.PARAM_DC = "dc";
+PreStabilizeFunc.paramNames = [PreStabilizeFunc.PARAM_N, PreStabilizeFunc.PARAM_SEED, PreStabilizeFunc.PARAM_P, PreStabilizeFunc.PARAM_DC];
+CLASSES.PreStabilizeFunc = PreStabilizeFunc;
 
 // ---- PreZScaleFunc.java
 // based on code from the cudaLibrary.xml compilation, created by Steven Brodhead Sr.
@@ -8601,6 +10192,116 @@ QuasicrystalFunc.PARAM_FREQ = "freq";
 QuasicrystalFunc.PARAM_AMP = "amp";
 QuasicrystalFunc.paramNames = [QuasicrystalFunc.PARAM_FREQ, QuasicrystalFunc.PARAM_AMP];
 CLASSES.QuasicrystalFunc = QuasicrystalFunc;
+
+// ---- QuaternionFunc.java
+// Quaternion vars by zephyrtronium
+// http://zephyrtronium.deviantart.com/art
+// Variables and combination by Brad Stefanov */
+class QuaternionFunc extends VariationFunc {
+  constructor() { super(); this.cosqpow = 1.0; this.cosqx1 = 1.0; this.cosqx2 = 1.0; this.cosqy1 = 1.0; this.cosqy2 = 1.0; this.cosqz1 = 1.0; this.cosqz2 = 1.0; this.coshqpow = 0.0; this.coshqx1 = 1.0; this.coshqx2 = 1.0; this.coshqy1 = 1.0; this.coshqy2 = 1.0; this.coshqz1 = 1.0; this.coshqz2 = 1.0; this.cotqpow = 0.0; this.cotqx1 = 1.0; this.cotqx2 = 1.0; this.cotqy1 = 1.0; this.cotqy2 = 1.0; this.cotqz1 = 1.0; this.cotqz2 = 1.0; this.cothqpow = 0.0; this.cothqx1 = 1.0; this.cothqx2 = 1.0; this.cothqy1 = 1.0; this.cothqy2 = 1.0; this.cothqz1 = 1.0; this.cothqz2 = 1.0; this.cscqpow = 0.0; this.cscqx1 = 1.0; this.cscqx2 = 1.0; this.cscqy1 = 1.0; this.cscqy2 = 1.0; this.cscqz1 = 1.0; this.cscqz2 = 1.0; this.cschqpow = 0.0; this.cschqx1 = 1.0; this.cschqx2 = 1.0; this.cschqy1 = 1.0; this.cschqy2 = 1.0; this.cschqz1 = 1.0; this.cschqz2 = 1.0; this.estiqpow = 0.0; this.estiqx1 = 1.0; this.estiqy1 = 1.0; this.estiqy2 = 1.0; this.estiqz1 = 1.0; this.estiqz2 = 1.0; this.logqpow = 0; this.logqbase = M_E; this.denom = 0; this.secqpow = 0.0; this.secqx1 = 1.0; this.secqx2 = 1.0; this.secqy1 = 1.0; this.secqy2 = 1.0; this.secqz1 = 1.0; this.secqz2 = 1.0; this.sechqpow = 0.0; this.sechqx1 = 1.0; this.sechqx2 = 1.0; this.sechqy1 = 1.0; this.sechqy2 = 1.0; this.sechqz1 = 1.0; this.sechqz2 = 1.0; this.sinqpow = 0.0; this.sinqx1 = 1.0; this.sinqx2 = 1.0; this.sinqy1 = 1.0; this.sinqy2 = 1.0; this.sinqz1 = 1.0; this.sinqz2 = 1.0; this.sinhqpow = 0.0; this.sinhqx1 = 1.0; this.sinhqx2 = 1.0; this.sinhqy1 = 1.0; this.sinhqy2 = 1.0; this.sinhqz1 = 1.0; this.sinhqz2 = 1.0; this.tanqpow = 0.0; this.tanqx1 = 1.0; this.tanqx2 = 1.0; this.tanqy1 = 1.0; this.tanqy2 = 1.0; this.tanqz1 = 1.0; this.tanqz2 = 1.0; this.tanhqpow = 0.0; this.tanhqx1 = 1.0; this.tanhqx2 = 1.0; this.tanhqy1 = 1.0; this.tanhqy2 = 1.0; this.tanhqz1 = 1.0; this.tanhqz2 = 1.0; }
+  init(pContext, pLayer, pXForm, pAmount) { this.denom = 0.5 * pAmount / log(this.logqbase); }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let x = 0.0, y = 0.0, z = 0.0; if (this.cosqpow !== 0) { let cosqabs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z) * this.cosqz1; let cosqs = sin(pAffineTP.x * this.cosqx1); let cosqc = cos(pAffineTP.x * this.cosqx2); let cosqsh = sinh(cosqabs_v * this.cosqy1); let cosqch = cosh(cosqabs_v * this.cosqy2); let cosqC = pAmount * cosqs * cosqsh / cosqabs_v * this.cosqz2; x += this.cosqpow * pAmount * cosqc * cosqch; y += this.cosqpow * cosqC * pAffineTP.y; z += this.cosqpow * cosqC * pAffineTP.z; } if (this.coshqpow !== 0) { let coshqabs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z) * this.coshqz1; let coshqs = sin(coshqabs_v * this.coshqy1); let coshqc = cos(coshqabs_v * this.coshqy2); let coshqsh = sinh(pAffineTP.x * this.coshqx1); let coshqch = cosh(pAffineTP.x * this.coshqx2); let coshqC = pAmount * coshqsh * coshqs / coshqabs_v * this.coshqz2; x += this.coshqpow * pAmount * coshqch * coshqc; y += this.coshqpow * coshqC * pAffineTP.y; z += this.coshqpow * coshqC * pAffineTP.z; } if (this.cotqpow !== 0) { let cotqabs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z) * this.cotqz1; let cotqs = sin(pAffineTP.x * this.cotqx1); let cotqc = cos(pAffineTP.x * this.cotqx2); let cotqsh = sinh(cotqabs_v * this.cotqy1); let cotqch = cosh(cotqabs_v * this.cotqy2); let cotqsysz = sqr(pAffineTP.y) + sqr(pAffineTP.z); let cotqni = pAmount / (sqr(pAffineTP.x) + cotqsysz); let cotqC = cotqc * cotqsh / cotqabs_v * this.cotqz2; let cotqB =  -cotqs * cotqsh / cotqabs_v; let cotqstcv = cotqs * cotqch; let cotqnstcv =  -cotqstcv; let cotqctcv = cotqc * cotqch; x += this.cotqpow * (cotqstcv * cotqctcv + cotqC * cotqB * cotqsysz) * cotqni; y -= this.cotqpow * (cotqnstcv * cotqB * pAffineTP.y + cotqC * pAffineTP.y * cotqctcv) * cotqni; z -= this.cotqpow * (cotqnstcv * cotqB * pAffineTP.z + cotqC * pAffineTP.z * cotqctcv) * cotqni; } if (this.cothqpow !== 0) { let cothqabs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z) * this.cothqz1; let cothqs = sin(cothqabs_v * this.cothqy1); let cothqc = cos(cothqabs_v * this.cothqy2); let cothqsh = sinh(pAffineTP.x * this.cothqx1); let cothqch = cosh(pAffineTP.x * this.cothqx2); let cothqsysz = sqr(pAffineTP.y) + sqr(pAffineTP.z); let cothqni = pAmount / (sqr(pAffineTP.x) + cothqsysz); let cothqC = cothqch * cothqs / cothqabs_v * this.cothqz2; let cothqB = cothqsh * cothqs / cothqabs_v; let cothqstcv = cothqsh * cothqc; let cothqnstcv =  -cothqstcv; let cothqctcv = cothqch * cothqc; x += this.cothqpow * (cothqstcv * cothqctcv + cothqC * cothqB * cothqsysz) * cothqni; y += this.cothqpow * (cothqnstcv * cothqB * pAffineTP.y + cothqC * pAffineTP.y * cothqctcv) * cothqni; z += this.cothqpow * (cothqnstcv * cothqB * pAffineTP.z + cothqC * pAffineTP.z * cothqctcv) * cothqni; } if (this.cscqpow !== 0) { let cscqabs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z) * this.cscqz1; let cscqs = sin(pAffineTP.x * this.cscqx1); let cscqc = cos(pAffineTP.x * this.cscqx2); let cscqsh = sinh(cscqabs_v * this.cscqy1); let cscqch = cosh(cscqabs_v * this.cscqy2); let cscqni = pAmount / (sqr(pAffineTP.x) + sqr(pAffineTP.y) + sqr(pAffineTP.z)); let cscqC = cscqni * cscqc * cscqsh / cscqabs_v * this.cscqz2; x += this.cscqpow * cscqs * cscqch * cscqni; y -= this.cscqpow * cscqC * pAffineTP.y; z -= this.cscqpow * cscqC * pAffineTP.z; } if (this.cschqpow !== 0) { let cschqabs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z) * this.cschqz1; let cschqs = sin(cschqabs_v * this.cschqy1); let cschqc = cos(cschqabs_v * this.cschqy2); let cschqsh = sinh(pAffineTP.x * this.cschqx1); let cschqch = cosh(pAffineTP.x * this.cschqx2); let cschqni = pAmount / (sqr(pAffineTP.x) + sqr(pAffineTP.y) + sqr(pAffineTP.z)); let cschqC = cschqni * cschqch * cschqs / cschqabs_v * this.cschqz2; x += this.cschqpow * cschqsh * cschqc * cschqni; y -= this.cschqpow * cschqC * pAffineTP.y; z -= this.cschqpow * cschqC * pAffineTP.z; } if (this.estiqpow !== 0) { let estiqe = exp(pAffineTP.x * this.estiqx1); let estiqabs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z) * this.estiqz1; let estiqs = sin(estiqabs_v * this.estiqy1); let estiqc = cos(estiqabs_v * this.estiqy2); let estiqa = estiqe * estiqs / estiqabs_v * this.estiqz2; x += this.estiqpow * pAmount * estiqe * estiqc; y += this.estiqpow * pAmount * estiqa * pAffineTP.y; z += this.estiqpow * pAmount * estiqa * pAffineTP.z; } if (this.logqpow !== 0) { let logqabs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z); let logqC = pAmount * atan2(logqabs_v, pAffineTP.x) / logqabs_v; x += this.logqpow * log(sqr(pAffineTP.x) + sqr(logqabs_v)) * this.denom; y += this.logqpow * logqC * pAffineTP.y; z += this.logqpow * logqC * pAffineTP.z; } if (this.secqpow !== 0) { let secqabs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z) * this.secqz1; let secqs = sin( -pAffineTP.x * this.secqx1); let secqc = cos( -pAffineTP.x * this.secqx2); let secqsh = sinh(secqabs_v * this.secqy1); let secqch = cosh(secqabs_v * this.secqy2); let secqni = pAmount / (sqr(pAffineTP.x) + sqr(pAffineTP.y) + sqr(pAffineTP.z)); let secqC = secqni * secqs * secqsh / secqabs_v * this.secqz2; x += this.secqpow * secqc * secqch * secqni; y -= this.secqpow * secqC * pAffineTP.y; z -= this.secqpow * secqC * pAffineTP.z; } if (this.sechqpow !== 0) { let sechqabs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z) * this.sechqz1; let sechqs = sin(sechqabs_v * this.sechqy1); let sechqc = cos(sechqabs_v * this.sechqy2); let sechqsh = sinh(pAffineTP.x * this.sechqx1); let sechqch = cosh(pAffineTP.x * this.sechqx2); let sechqni = pAmount / (sqr(pAffineTP.x) + sqr(pAffineTP.y) + sqr(pAffineTP.z)); let sechqC = sechqni * sechqsh * sechqs / sechqabs_v * this.sechqz2; x += this.sechqpow * sechqch * sechqc * sechqni; y -= this.sechqpow * sechqC * pAffineTP.y; z -= this.sechqpow * sechqC * pAffineTP.z; } if (this.tanqpow !== 0) { let tanqabs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z) * this.tanqz1; let tanqs = sin(pAffineTP.x * this.tanqx1); let tanqc = cos(pAffineTP.x * this.tanqx2); let tanqsh = sinh(tanqabs_v * this.tanqy1); let tanqch = cosh(tanqabs_v * this.tanqy2); let tanqsysz = sqr(pAffineTP.y) + sqr(pAffineTP.z); let tanqni = pAmount / (sqr(pAffineTP.x) + tanqsysz); let tanqC = tanqc * tanqsh / tanqabs_v * this.tanqz2; let tanqB =  -tanqs * tanqsh / tanqabs_v; let tanqstcv = tanqs * tanqch; let tanqnstcv =  -tanqstcv; let tanqctcv = tanqc * tanqch; x += this.tanqpow * (tanqstcv * tanqctcv + tanqC * tanqB * tanqsysz) * tanqni; y += this.tanqpow * (tanqnstcv * tanqB * pAffineTP.y + tanqC * pAffineTP.y * tanqctcv) * tanqni; z += this.tanqpow * (tanqnstcv * tanqB * pAffineTP.z + tanqC * pAffineTP.z * tanqctcv) * tanqni; } if (this.tanhqpow !== 0) { let tanhqabs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z) * this.tanhqz1; let tanhqs = sin(tanhqabs_v * this.tanhqy1); let tanhqc = cos(tanhqabs_v * this.tanhqy2); let tanhqsh = sinh(pAffineTP.x * this.tanhqx1); let tanhqch = cosh(pAffineTP.x * this.tanhqx2); let tanhqsysz = sqr(pAffineTP.y) + sqr(pAffineTP.z); let tanhqni = pAmount / (sqr(pAffineTP.x) + tanhqsysz); let tanhqC = tanhqch * tanhqs / tanhqabs_v * this.tanhqz2; let tanhqB = tanhqsh * tanhqs / tanhqabs_v; let tanhqstcv = tanhqsh * tanhqc; let tanhqnstcv =  -tanhqstcv; let tanhqctcv = tanhqc * tanhqch; x += this.tanhqpow * (tanhqstcv * tanhqctcv + tanhqC * tanhqB * tanhqsysz) * tanhqni; y += this.tanhqpow * (tanhqnstcv * tanhqB * pAffineTP.y + tanhqC * pAffineTP.y * tanhqctcv) * tanhqni; z += this.tanhqpow * (tanhqnstcv * tanhqB * pAffineTP.z + tanhqC * pAffineTP.z * tanhqctcv) * tanhqni; } if (this.sinqpow !== 0) { let sinqabs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z) * this.sinqz1; let sinqs = sin(pAffineTP.x * this.sinqx1); let sinqc = cos(pAffineTP.x * this.sinqx2); let sinqsh = sinh(sinqabs_v * this.sinqy1); let sinqch = cosh(sinqabs_v * this.sinqy2); let sinqC = pAmount * sinqc * sinqsh / sinqabs_v * this.sinqz2; x += this.sinqpow * pAmount * sinqs * sinqch; y += this.sinqpow * sinqC * pAffineTP.y; z += this.sinqpow * sinqC * pAffineTP.z; } if (this.sinhqpow !== 0) { let sinhqabs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z) * this.sinhqz1; let sinhqs = sin(sinhqabs_v * this.sinhqy1); let sinhqc = cos(sinhqabs_v * this.sinhqy2); let sinhqsh = sinh(pAffineTP.x * this.sinhqx1); let sinhqch = cosh(pAffineTP.x * this.sinhqx2); let sinhqC = pAmount * sinhqch * sinhqs / sinhqabs_v * this.sinhqz2; x += this.sinhqpow * pAmount * sinhqsh * sinhqc; y += this.sinhqpow * sinhqC * pAffineTP.y; z += this.sinhqpow * sinhqC * pAffineTP.z; } pVarTP.x += x; pVarTP.y += y; pVarTP.z += z; }
+  getParameterNames() { return QuaternionFunc.paramNames; }
+  getParameterValues() { return [this.cosqpow, this.cosqx1, this.cosqx2, this.cosqy1, this.cosqy2, this.cosqz1, this.cosqz2, this.coshqpow, this.coshqx1, this.coshqx2, this.coshqy1, this.coshqy2, this.coshqz1, this.coshqz2, this.cotqpow, this.cotqx1, this.cotqx2, this.cotqy1, this.cotqy2, this.cotqz1, this.cotqz2, this.cothqpow, this.cothqx1, this.cothqx2, this.cothqy1, this.cothqy2, this.cothqz1, this.cothqz2, this.cscqpow, this.cscqx1, this.cscqx2, this.cscqy1, this.cscqy2, this.cscqz1, this.cscqz2, this.cschqpow, this.cschqx1, this.cschqx2, this.cschqy1, this.cschqy2, this.cschqz1, this.cschqz2, this.estiqpow, this.estiqx1, this.estiqy1, this.estiqy2, this.estiqz1, this.estiqz2, this.logqpow, this.logqbase, this.secqpow, this.secqx1, this.secqx2, this.secqy1, this.secqy2, this.secqz1, this.secqz2, this.sechqpow, this.sechqx1, this.sechqx2, this.sechqy1, this.sechqy2, this.sechqz1, this.sechqz2, this.sinqpow, this.sinqx1, this.sinqx2, this.sinqy1, this.sinqy2, this.sinqz1, this.sinqz2, this.sinhqpow, this.sinhqx1, this.sinhqx2, this.sinhqy1, this.sinhqy2, this.sinhqz1, this.sinhqz2, this.tanqpow, this.tanqx1, this.tanqx2, this.tanqy1, this.tanqy2, this.tanqz1, this.tanqz2, this.tanhqpow, this.tanhqx1, this.tanhqx2, this.tanhqy1, this.tanhqy2, this.tanhqz1, this.tanhqz2]; }
+  setParameter(pName, pValue) { if (__strEq(QuaternionFunc.PARAM_COSQPOW, pName, true)) this.cosqpow = pValue; else  if (__strEq(QuaternionFunc.PARAM_COSQX1, pName, true)) this.cosqx1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_COSQX2, pName, true)) this.cosqx2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_COSQY1, pName, true)) this.cosqy1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_COSQY2, pName, true)) this.cosqy2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_COSQZ1, pName, true)) this.cosqz1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_COSQZ2, pName, true)) this.cosqz2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_COSHQPOW, pName, true)) this.coshqpow = pValue; else  if (__strEq(QuaternionFunc.PARAM_COSHQX1, pName, true)) this.coshqx1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_COSHQX2, pName, true)) this.coshqx2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_COSHQY1, pName, true)) this.coshqy1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_COSHQY2, pName, true)) this.coshqy2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_COSHQZ1, pName, true)) this.coshqz1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_COSHQZ2, pName, true)) this.coshqz2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_COTQPOW, pName, true)) this.cotqpow = pValue; else  if (__strEq(QuaternionFunc.PARAM_COTQX1, pName, true)) this.cotqx1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_COTQX2, pName, true)) this.cotqx2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_COTQY1, pName, true)) this.cotqy1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_COTQY2, pName, true)) this.cotqy2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_COTQZ1, pName, true)) this.cotqz1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_COTQZ2, pName, true)) this.cotqz2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_COTHQPOW, pName, true)) this.cothqpow = pValue; else  if (__strEq(QuaternionFunc.PARAM_COTHQX1, pName, true)) this.cothqx1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_COTHQX2, pName, true)) this.cothqx2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_COTHQY1, pName, true)) this.cothqy1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_COTHQY2, pName, true)) this.cothqy2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_COTHQZ1, pName, true)) this.cothqz1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_COTHQZ2, pName, true)) this.cothqz2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_CSCQPOW, pName, true)) this.cscqpow = pValue; else  if (__strEq(QuaternionFunc.PARAM_CSCQX1, pName, true)) this.cscqx1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_CSCQX2, pName, true)) this.cscqx2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_CSCQY1, pName, true)) this.cscqy1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_CSCQY2, pName, true)) this.cscqy2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_CSCQZ1, pName, true)) this.cscqz1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_CSCQZ2, pName, true)) this.cscqz2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_CSCHQPOW, pName, true)) this.cschqpow = pValue; else  if (__strEq(QuaternionFunc.PARAM_CSCHQX1, pName, true)) this.cschqx1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_CSCHQX2, pName, true)) this.cschqx2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_CSCHQY1, pName, true)) this.cschqy1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_CSCHQY2, pName, true)) this.cschqy2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_CSCHQZ1, pName, true)) this.cschqz1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_CSCHQZ2, pName, true)) this.cschqz2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_ESTIQPOW, pName, true)) this.estiqpow = pValue; else  if (__strEq(QuaternionFunc.PARAM_ESTIQX1, pName, true)) this.estiqx1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_ESTIQY1, pName, true)) this.estiqy1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_ESTIQY2, pName, true)) this.estiqy2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_ESTIQZ1, pName, true)) this.estiqz1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_ESTIQZ2, pName, true)) this.estiqz2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_LOGQPOW, pName, true)) this.logqpow = pValue; else  if (__strEq(QuaternionFunc.PARAM_LOGQBASE, pName, true)) this.logqbase = pValue; else  if (__strEq(QuaternionFunc.PARAM_SECQPOW, pName, true)) this.secqpow = pValue; else  if (__strEq(QuaternionFunc.PARAM_SECQX1, pName, true)) this.secqx1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_SECQX2, pName, true)) this.secqx2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_SECQY1, pName, true)) this.secqy1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_SECQY2, pName, true)) this.secqy2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_SECQZ1, pName, true)) this.secqz1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_SECQZ2, pName, true)) this.secqz2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_SECHQPOW, pName, true)) this.sechqpow = pValue; else  if (__strEq(QuaternionFunc.PARAM_SECHQX1, pName, true)) this.sechqx1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_SECHQX2, pName, true)) this.sechqx2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_SECHQY1, pName, true)) this.sechqy1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_SECHQY2, pName, true)) this.sechqy2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_SECHQZ1, pName, true)) this.sechqz1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_SECHQZ2, pName, true)) this.sechqz2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_SINQPOW, pName, true)) this.sinqpow = pValue; else  if (__strEq(QuaternionFunc.PARAM_SINQX1, pName, true)) this.sinqx1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_SINQX2, pName, true)) this.sinqx2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_SINQY1, pName, true)) this.sinqy1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_SINQY2, pName, true)) this.sinqy2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_SINQZ1, pName, true)) this.sinqz1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_SINQZ2, pName, true)) this.sinqz2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_SINHQPOW, pName, true)) this.sinhqpow = pValue; else  if (__strEq(QuaternionFunc.PARAM_SINHQX1, pName, true)) this.sinhqx1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_SINHQX2, pName, true)) this.sinhqx2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_SINHQY1, pName, true)) this.sinhqy1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_SINHQY2, pName, true)) this.sinhqy2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_SINHQZ1, pName, true)) this.sinhqz1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_SINHQZ2, pName, true)) this.sinhqz2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_TANQPOW, pName, true)) this.tanqpow = pValue; else  if (__strEq(QuaternionFunc.PARAM_TANQX1, pName, true)) this.tanqx1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_TANQX2, pName, true)) this.tanqx2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_TANQY1, pName, true)) this.tanqy1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_TANQY2, pName, true)) this.tanqy2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_TANQZ1, pName, true)) this.tanqz1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_TANQZ2, pName, true)) this.tanqz2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_TANHQPOW, pName, true)) this.tanhqpow = pValue; else  if (__strEq(QuaternionFunc.PARAM_TANHQX1, pName, true)) this.tanhqx1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_TANHQX2, pName, true)) this.tanhqx2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_TANHQY1, pName, true)) this.tanhqy1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_TANHQY2, pName, true)) this.tanhqy2 = pValue; else  if (__strEq(QuaternionFunc.PARAM_TANHQZ1, pName, true)) this.tanhqz1 = pValue; else  if (__strEq(QuaternionFunc.PARAM_TANHQZ2, pName, true)) this.tanhqz2 = pValue; else  throw new Error("QuaternionFunc"); }
+  getName() { return "quaternion"; }
+  static get __paramKinds() { return "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"; }
+}
+QuaternionFunc.serialVersionUID = 1;
+QuaternionFunc.PARAM_COSQPOW = "cosqpow";
+QuaternionFunc.PARAM_COSQX1 = "cosqx1";
+QuaternionFunc.PARAM_COSQX2 = "cosqx2";
+QuaternionFunc.PARAM_COSQY1 = "cosqy1";
+QuaternionFunc.PARAM_COSQY2 = "cosqy2";
+QuaternionFunc.PARAM_COSQZ1 = "cosqz1";
+QuaternionFunc.PARAM_COSQZ2 = "cosqz2";
+QuaternionFunc.PARAM_COSHQPOW = "coshqpow";
+QuaternionFunc.PARAM_COSHQX1 = "coshqx1";
+QuaternionFunc.PARAM_COSHQX2 = "coshqx2";
+QuaternionFunc.PARAM_COSHQY1 = "coshqy1";
+QuaternionFunc.PARAM_COSHQY2 = "coshqy2";
+QuaternionFunc.PARAM_COSHQZ1 = "coshqz1";
+QuaternionFunc.PARAM_COSHQZ2 = "coshqz2";
+QuaternionFunc.PARAM_COTQPOW = "cotqpow";
+QuaternionFunc.PARAM_COTQX1 = "cotqx1";
+QuaternionFunc.PARAM_COTQX2 = "cotqx2";
+QuaternionFunc.PARAM_COTQY1 = "cotqy1";
+QuaternionFunc.PARAM_COTQY2 = "cotqy2";
+QuaternionFunc.PARAM_COTQZ1 = "cotqz1";
+QuaternionFunc.PARAM_COTQZ2 = "cotqz2";
+QuaternionFunc.PARAM_COTHQPOW = "cothqpow";
+QuaternionFunc.PARAM_COTHQX1 = "cothqx1";
+QuaternionFunc.PARAM_COTHQX2 = "cothqx2";
+QuaternionFunc.PARAM_COTHQY1 = "cothqy1";
+QuaternionFunc.PARAM_COTHQY2 = "cothqy2";
+QuaternionFunc.PARAM_COTHQZ1 = "cothqz1";
+QuaternionFunc.PARAM_COTHQZ2 = "cothqz2";
+QuaternionFunc.PARAM_CSCQPOW = "cscqpow";
+QuaternionFunc.PARAM_CSCQX1 = "cscqx1";
+QuaternionFunc.PARAM_CSCQX2 = "cscqx2";
+QuaternionFunc.PARAM_CSCQY1 = "cscqy1";
+QuaternionFunc.PARAM_CSCQY2 = "cscqy2";
+QuaternionFunc.PARAM_CSCQZ1 = "cscqz1";
+QuaternionFunc.PARAM_CSCQZ2 = "cscqz2";
+QuaternionFunc.PARAM_CSCHQPOW = "cschqpow";
+QuaternionFunc.PARAM_CSCHQX1 = "cschqx1";
+QuaternionFunc.PARAM_CSCHQX2 = "cschqx2";
+QuaternionFunc.PARAM_CSCHQY1 = "cschqy1";
+QuaternionFunc.PARAM_CSCHQY2 = "cschqy2";
+QuaternionFunc.PARAM_CSCHQZ1 = "cschqz1";
+QuaternionFunc.PARAM_CSCHQZ2 = "cschqz2";
+QuaternionFunc.PARAM_ESTIQPOW = "estiqpow";
+QuaternionFunc.PARAM_ESTIQX1 = "estiqx1";
+QuaternionFunc.PARAM_ESTIQY1 = "estiqy1";
+QuaternionFunc.PARAM_ESTIQY2 = "estiqy2";
+QuaternionFunc.PARAM_ESTIQZ1 = "estiqz1";
+QuaternionFunc.PARAM_ESTIQZ2 = "estiqz2";
+QuaternionFunc.PARAM_LOGQPOW = "logqpow";
+QuaternionFunc.PARAM_LOGQBASE = "logqbase";
+QuaternionFunc.PARAM_SECQPOW = "secqpow";
+QuaternionFunc.PARAM_SECQX1 = "secqx1";
+QuaternionFunc.PARAM_SECQX2 = "secqx2";
+QuaternionFunc.PARAM_SECQY1 = "secqy1";
+QuaternionFunc.PARAM_SECQY2 = "secqy2";
+QuaternionFunc.PARAM_SECQZ1 = "secqz1";
+QuaternionFunc.PARAM_SECQZ2 = "secqz2";
+QuaternionFunc.PARAM_SECHQPOW = "sechqpow";
+QuaternionFunc.PARAM_SECHQX1 = "sechqx1";
+QuaternionFunc.PARAM_SECHQX2 = "sechqx2";
+QuaternionFunc.PARAM_SECHQY1 = "sechqy1";
+QuaternionFunc.PARAM_SECHQY2 = "sechqy2";
+QuaternionFunc.PARAM_SECHQZ1 = "sechqz1";
+QuaternionFunc.PARAM_SECHQZ2 = "sechqz2";
+QuaternionFunc.PARAM_SINQPOW = "sinqpow";
+QuaternionFunc.PARAM_SINQX1 = "sinqx1";
+QuaternionFunc.PARAM_SINQX2 = "sinqx2";
+QuaternionFunc.PARAM_SINQY1 = "sinqy1";
+QuaternionFunc.PARAM_SINQY2 = "sinqy2";
+QuaternionFunc.PARAM_SINQZ1 = "sinqz1";
+QuaternionFunc.PARAM_SINQZ2 = "sinqz2";
+QuaternionFunc.PARAM_SINHQPOW = "sinhqpow";
+QuaternionFunc.PARAM_SINHQX1 = "sinhqx1";
+QuaternionFunc.PARAM_SINHQX2 = "sinhqx2";
+QuaternionFunc.PARAM_SINHQY1 = "sinhqy1";
+QuaternionFunc.PARAM_SINHQY2 = "sinhqy2";
+QuaternionFunc.PARAM_SINHQZ1 = "sinhqz1";
+QuaternionFunc.PARAM_SINHQZ2 = "sinhqz2";
+QuaternionFunc.PARAM_TANQPOW = "tanqpow";
+QuaternionFunc.PARAM_TANQX1 = "tanqx1";
+QuaternionFunc.PARAM_TANQX2 = "tanqx2";
+QuaternionFunc.PARAM_TANQY1 = "tanqy1";
+QuaternionFunc.PARAM_TANQY2 = "tanqy2";
+QuaternionFunc.PARAM_TANQZ1 = "tanqz1";
+QuaternionFunc.PARAM_TANQZ2 = "tanqz2";
+QuaternionFunc.PARAM_TANHQPOW = "tanhqpow";
+QuaternionFunc.PARAM_TANHQX1 = "tanhqx1";
+QuaternionFunc.PARAM_TANHQX2 = "tanhqx2";
+QuaternionFunc.PARAM_TANHQY1 = "tanhqy1";
+QuaternionFunc.PARAM_TANHQY2 = "tanhqy2";
+QuaternionFunc.PARAM_TANHQZ1 = "tanhqz1";
+QuaternionFunc.PARAM_TANHQZ2 = "tanhqz2";
+QuaternionFunc.paramNames = [QuaternionFunc.PARAM_COSQPOW, QuaternionFunc.PARAM_COSQX1, QuaternionFunc.PARAM_COSQX2, QuaternionFunc.PARAM_COSQY1, QuaternionFunc.PARAM_COSQY2, QuaternionFunc.PARAM_COSQZ1, QuaternionFunc.PARAM_COSQZ2, QuaternionFunc.PARAM_COSHQPOW, QuaternionFunc.PARAM_COSHQX1, QuaternionFunc.PARAM_COSHQX2, QuaternionFunc.PARAM_COSHQY1, QuaternionFunc.PARAM_COSHQY2, QuaternionFunc.PARAM_COSHQZ1, QuaternionFunc.PARAM_COSHQZ2, QuaternionFunc.PARAM_COTQPOW, QuaternionFunc.PARAM_COTQX1, QuaternionFunc.PARAM_COTQX2, QuaternionFunc.PARAM_COTQY1, QuaternionFunc.PARAM_COTQY2, QuaternionFunc.PARAM_COTQZ1, QuaternionFunc.PARAM_COTQZ2, QuaternionFunc.PARAM_COTHQPOW, QuaternionFunc.PARAM_COTHQX1, QuaternionFunc.PARAM_COTHQX2, QuaternionFunc.PARAM_COTHQY1, QuaternionFunc.PARAM_COTHQY2, QuaternionFunc.PARAM_COTHQZ1, QuaternionFunc.PARAM_COTHQZ2, QuaternionFunc.PARAM_CSCQPOW, QuaternionFunc.PARAM_CSCQX1, QuaternionFunc.PARAM_CSCQX2, QuaternionFunc.PARAM_CSCQY1, QuaternionFunc.PARAM_CSCQY2, QuaternionFunc.PARAM_CSCQZ1, QuaternionFunc.PARAM_CSCQZ2, QuaternionFunc.PARAM_CSCHQPOW, QuaternionFunc.PARAM_CSCHQX1, QuaternionFunc.PARAM_CSCHQX2, QuaternionFunc.PARAM_CSCHQY1, QuaternionFunc.PARAM_CSCHQY2, QuaternionFunc.PARAM_CSCHQZ1, QuaternionFunc.PARAM_CSCHQZ2, QuaternionFunc.PARAM_ESTIQPOW, QuaternionFunc.PARAM_ESTIQX1, QuaternionFunc.PARAM_ESTIQY1, QuaternionFunc.PARAM_ESTIQY2, QuaternionFunc.PARAM_ESTIQZ1, QuaternionFunc.PARAM_ESTIQZ2, QuaternionFunc.PARAM_LOGQPOW, QuaternionFunc.PARAM_LOGQBASE, QuaternionFunc.PARAM_SECQPOW, QuaternionFunc.PARAM_SECQX1, QuaternionFunc.PARAM_SECQX2, QuaternionFunc.PARAM_SECQY1, QuaternionFunc.PARAM_SECQY2, QuaternionFunc.PARAM_SECQZ1, QuaternionFunc.PARAM_SECQZ2, QuaternionFunc.PARAM_SECHQPOW, QuaternionFunc.PARAM_SECHQX1, QuaternionFunc.PARAM_SECHQX2, QuaternionFunc.PARAM_SECHQY1, QuaternionFunc.PARAM_SECHQY2, QuaternionFunc.PARAM_SECHQZ1, QuaternionFunc.PARAM_SECHQZ2, QuaternionFunc.PARAM_SINQPOW, QuaternionFunc.PARAM_SINQX1, QuaternionFunc.PARAM_SINQX2, QuaternionFunc.PARAM_SINQY1, QuaternionFunc.PARAM_SINQY2, QuaternionFunc.PARAM_SINQZ1, QuaternionFunc.PARAM_SINQZ2, QuaternionFunc.PARAM_SINHQPOW, QuaternionFunc.PARAM_SINHQX1, QuaternionFunc.PARAM_SINHQX2, QuaternionFunc.PARAM_SINHQY1, QuaternionFunc.PARAM_SINHQY2, QuaternionFunc.PARAM_SINHQZ1, QuaternionFunc.PARAM_SINHQZ2, QuaternionFunc.PARAM_TANQPOW, QuaternionFunc.PARAM_TANQX1, QuaternionFunc.PARAM_TANQX2, QuaternionFunc.PARAM_TANQY1, QuaternionFunc.PARAM_TANQY2, QuaternionFunc.PARAM_TANQZ1, QuaternionFunc.PARAM_TANQZ2, QuaternionFunc.PARAM_TANHQPOW, QuaternionFunc.PARAM_TANHQX1, QuaternionFunc.PARAM_TANHQX2, QuaternionFunc.PARAM_TANHQY1, QuaternionFunc.PARAM_TANHQY2, QuaternionFunc.PARAM_TANHQZ1, QuaternionFunc.PARAM_TANHQZ2];
+CLASSES.QuaternionFunc = QuaternionFunc;
 
 // ---- QuiltFunc.java
 class QuiltFunc extends VariationFunc {
@@ -8861,8 +10562,30 @@ RidgedFunc.PARAM_AMP = "amp";
 RidgedFunc.paramNames = [RidgedFunc.PARAM_FREQ, RidgedFunc.PARAM_AMP];
 CLASSES.RidgedFunc = RidgedFunc;
 
+// ---- RingTileFunc.java
+// ringtile by Brad Stefanov and Whittaker Courtney   */
+// wc_prepost_template by Whittaker Courtney.
+class RingTileFunc extends VariationFunc {
+  constructor() { super(); this.power = 5.0; this.tilesize = 0.50; this.width1 = 0.50; this.width2 = 0.30; this.outline = 0.000001; }
+  invtransform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let _yr1 = this.outline * this.width2; let yh =  -this.power; if (pContext.random() < 0.5) yh = this.power; pVarTP.y += this.tilesize * (pAffineTP.y + JMath.round(yh * log(pContext.random()))); if (pAffineTP.x > this.width2) { pVarTP.x += this.width1 * ( -this.width2 + fmod(pAffineTP.x + this.width2, _yr1)); } else  if (pAffineTP.x <  -this.width2) { pVarTP.x += this.width1 * (this.width2 - fmod(this.width2 - pAffineTP.x, _yr1)); } else  { pVarTP.x += this.width1 * pAffineTP.x; } }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let xr = pVarTP.x, yr = pVarTP.y; let z = new Complex(xr, yr); z.Exp(); pVarTP.x = pAmount * z.re; pVarTP.y = pAmount * z.im; if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getParameterNames() { return RingTileFunc.paramNames; }
+  getParameterValues() { return [this.power, this.tilesize, this.width1, this.width2, this.outline]; }
+  setParameter(pName, pValue) { if (__strEq(RingTileFunc.PARAM_POWER, pName, true)) this.power = pValue; else  if (__strEq(RingTileFunc.PARAM_TILESIZE, pName, true)) this.tilesize = pValue; else  if (__strEq(RingTileFunc.PARAM_WIDTH1, pName, true)) this.width1 = pValue; else  if (__strEq(RingTileFunc.PARAM_WIDTH2, pName, true)) this.width2 = pValue; else  if (__strEq(RingTileFunc.PARAM_OUTLINE, pName, true)) this.outline = pValue; else  throw new Error("RingTileFunc"); }
+  getName() { return "ringtile"; }
+  getPriority() { return 2; }
+  static get __paramKinds() { return "ddddd"; }
+}
+RingTileFunc.serialVersionUID = 1;
+RingTileFunc.PARAM_POWER = "power";
+RingTileFunc.PARAM_TILESIZE = "tilesize";
+RingTileFunc.PARAM_WIDTH1 = "width1";
+RingTileFunc.PARAM_WIDTH2 = "width2";
+RingTileFunc.PARAM_OUTLINE = "outline";
+RingTileFunc.paramNames = [RingTileFunc.PARAM_POWER, RingTileFunc.PARAM_TILESIZE, RingTileFunc.PARAM_WIDTH1, RingTileFunc.PARAM_WIDTH2, RingTileFunc.PARAM_OUTLINE];
+CLASSES.RingTileFunc = RingTileFunc;
+
 // ---- RingerFunc.java
-class RingerFunc$Point { constructor() { this.serialVersionUID = 1; this.x = 0; this.y = 0; } }
 class RingerFunc extends VariationFunc {
   constructor() { super(); this.hide = 0; this.oldx = 0; this.oldy = 0; this.radius = 0.5; this.thickness = 0.0; this.contrast = 0; this.pow = 1.0; this.cropradius = 1.0; this.scatter_area = 0.0; this.zero = 1; this.cA = 0; this.toolPoint = new RingerFunc$Point(); this._radius1 = 0; this._radius2 = 0; this._gamma = 0; this._absPow = 0; }
   circle2(pContext, p) { let phi = 2.0 * M_PI * pContext.random(); let sinPhi = sin(phi); let cosPhi = cos(phi); let r = 0; if (pContext.random() < this._gamma) { r = this._radius1; } else  { r = this._radius2; } p.x = r * cosPhi; p.y = r * sinPhi; }
@@ -8886,6 +10609,10 @@ RingerFunc.PARAM_POW = "pow";
 RingerFunc.PARAM_SCATTER_AREA = "scatter_area";
 RingerFunc.PARAM_ZERO = "hide_outer";
 RingerFunc.paramNames = [RingerFunc.PARAM_HIDE, RingerFunc.PARAM_RADIUS, RingerFunc.PARAM_CROPRADIUS, RingerFunc.PARAM_THICKNESS, RingerFunc.PARAM_CONTRAST, RingerFunc.PARAM_POW, RingerFunc.PARAM_SCATTER_AREA, RingerFunc.PARAM_ZERO];
+class RingerFunc$Point {
+  constructor() { this.x = 0; this.y = 0; }
+}
+RingerFunc$Point.serialVersionUID = 1;
 CLASSES.RingerFunc = RingerFunc;
 
 // ---- Rings2Func.java
@@ -9105,6 +10832,54 @@ class RoundSpherFunc extends SimpleVariationFunc {
 }
 RoundSpherFunc.serialVersionUID = 1;
 CLASSES.RoundSpherFunc = RoundSpherFunc;
+
+// ---- RsquaresFunc.java
+// @author Jesus Sosa
+// http://introcs.cs.princeton.edu/java/23recursion/RecursiveSquares.java.html
+// specified by the minimum capacity argument.
+// determine sign based on orientation of endpoint2 relative to endpoint1
+class RsquaresFunc extends VariationFunc {
+  constructor() { super(); this.level = 2; this.show_lines_param = 1; this.line_thickness_param = 0.5; this.line_thickness = 0; this.show_points_param = 0; this.point_thickness_param = 3.0; this.point_thickness = 0; this.line_fraction = 0; this.point_fraction = 0; this.line_threshold = 0; this.point_threshold = 0; this.endpoint1 = new RsquaresFunc$DoublePoint2D(); this.endpoint2 = new RsquaresFunc$DoublePoint2D(); this.rsquares = new RsquaresFunc$rSquares(); }
+  init(pContext, pLayer, pXForm, pAmount) { this.line_thickness = this.line_thickness_param / 100; let show_sum = this.show_lines_param + this.show_points_param; this.line_fraction = this.show_lines_param / show_sum; this.point_fraction = this.show_points_param / show_sum; this.line_threshold = this.line_fraction; this.point_threshold = this.line_fraction + this.point_fraction; this.line_thickness = this.line_thickness_param / 100; this.point_thickness = this.point_thickness_param / 100; }
+  plotLine(pContext, x1, y1, x2, y2) { let ydiff = y2 - y1; let xdiff = x2 - x1; let m = 0; if (xdiff === 0) m = 10000; else  m = ydiff / xdiff; let line_length = MathLib.sqrt((xdiff * xdiff) + (ydiff * ydiff)); let xout = 0, yout = 0; let xoffset = 0, yoffset = 0; let d = pContext.random() * line_length; xoffset = d / MathLib.sqrt(1 + m * m); if (x2 < x1) { xoffset =  -1 * xoffset; } yoffset = JMath.abs(m * xoffset); if (y2 < y1) { yoffset =  -1 * yoffset; } if (this.line_thickness !== 0) { xoffset += ((pContext.random() - 0.5) * this.line_thickness); yoffset += ((pContext.random() - 0.5) * this.line_thickness); } xout = x1 + xoffset; yout = y1 + yoffset; let value = new RsquaresFunc$DoublePoint2D(); value.x = xout; value.y = yout; return value; }
+  plotPoint(pContext, x1, y1, x2, y2) { let xout = 0, yout = 0; let xoffset = 0, yoffset = 0; if (this.point_thickness !== 0) { let roffset = pContext.random() * this.point_thickness; let rangle = (pContext.random() * M_2PI); xoffset = roffset * cos(rangle); yoffset = roffset * sin(rangle); } else  { xoffset = 0; yoffset = 0; } xout = x1 + xoffset; yout = y1 + yoffset; let value = new RsquaresFunc$DoublePoint2D(); value.x = xout; value.y = yout; return value; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let x1 = 0.0; let y1 = 0.0; let x2 = 0.0; let y2 = 0.0; let out = new RsquaresFunc$DoublePoint2D(); this.rsquares.getPoint(this.endpoint1); x1 = this.endpoint1.x; y1 = this.endpoint1.y; this.rsquares.getPoint(this.endpoint2); x2 = this.endpoint2.x; y2 = this.endpoint2.y; let rnd = pContext.random(); if (rnd < this.line_threshold) out = this.plotLine(pContext, x1, y1, x2, y2); else  if (rnd <= this.point_threshold) out = this.plotPoint(pContext, x1, y1, x2, y2); pVarTP.x += pAmount * out.x; pVarTP.y += pAmount * out.y; if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getParameterNames() { return RsquaresFunc.paramNames; }
+  getParameterValues() { return [this.level, this.show_lines_param, this.line_thickness_param, this.show_points_param, this.point_thickness_param]; }
+  setParameter(pName, pValue) { if (__strEq(RsquaresFunc.PARAM_LEVEL, pName, true)) { this.level = this.limitIntVal(Tools.FTOI(pValue), 1, 9); this.rsquares.draw(this.level, 0.5, 0.5, 1.0); } else  if (__strEq(RsquaresFunc.PARAM_SHOW_LINES, pName, true)) this.show_lines_param = __toInt(pValue); else  if (__strEq(RsquaresFunc.PARAM_LINE_THICKNESS, pName, true)) this.line_thickness_param = pValue; else  if (__strEq(RsquaresFunc.PARAM_SHOW_POINTS, pName, true)) this.show_points_param = __toInt(pValue); else  if (__strEq(RsquaresFunc.PARAM_POINT_THICKNESS, pName, true)) this.point_thickness_param = pValue; else  throw new Error("RsquaresFunc"); }
+  getName() { return "rsquares_js"; }
+  static get __paramKinds() { return "iidid"; }
+}
+RsquaresFunc.serialVersionUID = 1;
+RsquaresFunc.PARAM_LEVEL = "level";
+RsquaresFunc.PARAM_SHOW_LINES = "show_lines";
+RsquaresFunc.PARAM_LINE_THICKNESS = "line_thickness";
+RsquaresFunc.PARAM_SHOW_POINTS = "show_points";
+RsquaresFunc.PARAM_POINT_THICKNESS = "point_thickness";
+RsquaresFunc.paramNames = [RsquaresFunc.PARAM_LEVEL, RsquaresFunc.PARAM_SHOW_LINES, RsquaresFunc.PARAM_LINE_THICKNESS, RsquaresFunc.PARAM_SHOW_POINTS, RsquaresFunc.PARAM_POINT_THICKNESS];
+class RsquaresFunc$DynamicArray {
+  constructor(...__a) { this.data = null; this.f$size = 0; if (__a.length === 0) {  this.data = new Float64Array(16); this.f$size = 0; } else if (__a.length === 1) { let capacity = __a[0]; if (capacity < 16) capacity = 16; this.data = new Float64Array(capacity); this.f$size = 0; } }
+  ensureCapacity(minCapacity) { let oldCapacity = this.data.length; if (minCapacity > oldCapacity) { let newCapacity = (Math.imul(oldCapacity, 2)); if (newCapacity < minCapacity) newCapacity = minCapacity; this.data = Arrays.copyOf(this.data, newCapacity); } }
+  size() { return this.f$size; }
+  isEmpty() { return this.f$size === 0; }
+  rangeCheck(index) { if (index >= this.f$size || index < 0) throw new Error("RsquaresFunc$DynamicArray"); }
+  get(index) { this.rangeCheck(index); return this.data[index]; }
+  add(element) { this.ensureCapacity(this.f$size + 1); this.data[this.f$size++] = element; return true; }
+  clear() { this.f$size = 0; }
+  set(index, element) { this.rangeCheck(index); let oldValue = this.data[index]; this.data[index] = element; return oldValue; }
+  capacity() { return this.data.length; }
+}
+class RsquaresFunc$DoublePoint2D {
+  constructor() { this.x = 0; this.y = 0; }
+}
+class RsquaresFunc$rSquares {
+  constructor() { this.xpoints = new RsquaresFunc$DynamicArray(1000); this.ypoints = new RsquaresFunc$DynamicArray(1000); this.idx = 0; this.idx = 0; this.clearPoints(); }
+  drawSquare(x, y, size) { this.xpoints.add(x - size / 2); this.ypoints.add(y - size / 2); this.xpoints.add(x - size / 2); this.ypoints.add(y + size / 2); this.xpoints.add(x - size / 2); this.ypoints.add(y + size / 2); this.xpoints.add(x + size / 2); this.ypoints.add(y + size / 2); this.xpoints.add(x + size / 2); this.ypoints.add(y + size / 2); this.xpoints.add(x + size / 2); this.ypoints.add(y - size / 2); this.xpoints.add(x + size / 2); this.ypoints.add(y - size / 2); this.xpoints.add(x - size / 2); this.ypoints.add(y - size / 2); }
+  draw(n, x, y, size) { if (n === 0) return ; this.drawSquare(x, y, size); let ratio = 2.2; this.draw(n - 1, x - size / 2, y - size / 2, size / ratio); this.draw(n - 1, x - size / 2, y + size / 2, size / ratio); this.draw(n - 1, x + size / 2, y - size / 2, size / ratio); this.draw(n - 1, x + size / 2, y + size / 2, size / ratio); }
+  getPoint(result) { result.x = this.xpoints.get(this.idx); result.y = this.ypoints.get(this.idx); this.idx++; if (this.idx >= this.xpoints.size()) this.idx = 0; }
+  clearPoints() { this.xpoints.clear(); this.ypoints.clear(); }
+}
+CLASSES.RsquaresFunc = RsquaresFunc;
 
 // ---- RuffleFunc.java
 class RuffleFunc extends VariationFunc {
@@ -9377,6 +11152,26 @@ class SechFunc extends SimpleVariationFunc {
 SechFunc.serialVersionUID = 1;
 CLASSES.SechFunc = SechFunc;
 
+// ---- SechqFunc.java
+// Sechq by zephyrtronium http://zephyrtronium.deviantart.com/art/Quaternion-Apo-Plugin-Pack-165451482 */
+class SechqFunc extends SimpleVariationFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let abs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z); let s = sin(abs_v); let c = cos(abs_v); let sh = sinh(pAffineTP.x); let ch = cosh(pAffineTP.x); let ni = pAmount / (sqr(pAffineTP.x) + sqr(pAffineTP.y) + sqr(pAffineTP.z)); let C = ni * sh * s / abs_v; pVarTP.x += ch * c * ni; pVarTP.y -= C * pAffineTP.y; pVarTP.z -= C * pAffineTP.z; }
+  getName() { return "sechq"; }
+}
+SechqFunc.serialVersionUID = 1;
+CLASSES.SechqFunc = SechqFunc;
+
+// ---- SecqFunc.java
+// Secq by zephyrtronium http://zephyrtronium.deviantart.com/art/Quaternion-Apo-Plugin-Pack-165451482 */
+class SecqFunc extends SimpleVariationFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let abs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z); let s = sin( -pAffineTP.x); let c = cos( -pAffineTP.x); let sh = sinh(abs_v); let ch = cosh(abs_v); let ni = pAmount / (sqr(pAffineTP.x) + sqr(pAffineTP.y) + sqr(pAffineTP.z)); let C = ni * s * sh / abs_v; pVarTP.x += c * ch * ni; pVarTP.y -= C * pAffineTP.y; pVarTP.z -= C * pAffineTP.z; }
+  getName() { return "secq"; }
+}
+SecqFunc.serialVersionUID = 1;
+CLASSES.SecqFunc = SecqFunc;
+
 // ---- SeparationFunc.java
 // based on code from the cudaLibrary.xml compilation, created by Steven Brodhead Sr.
 class SeparationFunc extends VariationFunc {
@@ -9395,6 +11190,70 @@ SeparationFunc.PARAM_Y = "y";
 SeparationFunc.PARAM_YINSIDE = "yinside";
 SeparationFunc.paramNames = [SeparationFunc.PARAM_X, SeparationFunc.PARAM_XINSIDE, SeparationFunc.PARAM_Y, SeparationFunc.PARAM_YINSIDE];
 CLASSES.SeparationFunc = SeparationFunc;
+
+// ---- ShapeWarpFunc.java
+// and warps points based on distance from the center, relative to inner/outer radii.
+// --- OUTPUT SECTION (Scaled by pAmount) ---
+class ShapeWarpFunc extends VariationFunc {
+  constructor() { super(); this.shape = 0; this.size = 1.0; this.aspect = 1.0; this.centerX = 0.0; this.centerY = 0.0; this.innerRadius = 0.0; this.outerRadius = 1.0; this.warpMode = 0; this.warpAmount = JMath.PI; this.warpAmountX = 1.0; this.warpAmountY = 1.0; this.warpCenterX = 0.0; this.warpCenterY = 0.0; this.warpCurve = 1.0; this.warpInvert = 0; this.flowerPetals = 5; this.starPoints = 5; this.starDepth = 0.5; this.cloudAmplitude = 0.2; this.cloudFrequency = 5.0; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let currentShape = this.shape; let currentSize = this.size; let currentAspect = (currentShape === ShapeWarpFunc.SHAPE_RECTANGLE || currentShape === ShapeWarpFunc.SHAPE_CIRCLE_ELLIPSE || currentShape === ShapeWarpFunc.SHAPE_DIAMOND) ? this.aspect : 1.0; let currentCenterX = this.centerX; let currentCenterY = this.centerY; let currentInnerRadius = JMath.max(0.0, this.innerRadius); let currentOuterRadius = JMath.max(currentInnerRadius + 1e-9, this.outerRadius); let currentWarpMode = this.warpMode; let currentWarpAmount = this.warpAmount; let currentWarpAmountX = this.warpAmountX; let currentWarpAmountY = this.warpAmountY; let currentWarpCenterX = this.warpCenterX; let currentWarpCenterY = this.warpCenterY; let currentWarpCurve = JMath.max(1e-6, this.warpCurve); let invert = (this.warpInvert !== 0); let currentFlowerPetals = (currentShape === ShapeWarpFunc.SHAPE_FLOWER) ? this.flowerPetals : 0; let currentStarPoints = (currentShape === ShapeWarpFunc.SHAPE_STAR) ? this.starPoints : 0; let currentStarDepth = (currentShape === ShapeWarpFunc.SHAPE_STAR) ? this.starDepth : 0; let currentCloudAmplitude = (currentShape === ShapeWarpFunc.SHAPE_CLOUD) ? this.cloudAmplitude : 0; let currentCloudFrequency = (currentShape === ShapeWarpFunc.SHAPE_CLOUD) ? this.cloudFrequency : 0; let shapeRelX = pAffineTP.x - currentCenterX; let shapeRelY = pAffineTP.y - currentCenterY; let hw = JMath.max(1e-9, currentSize * currentAspect * 0.5); let hh = JMath.max(1e-9, currentSize * 0.5); let R = JMath.max(1e-9, currentSize * 0.5); let dist = 0.0; let radius = JMath.sqrt(shapeRelX * shapeRelX + shapeRelY * shapeRelY); let angle = 0.0; if (radius > 1e-9) { angle = JMath.atan2(shapeRelY, shapeRelX); while (angle < 0) { angle += ShapeWarpFunc.TWO_PI; } } if (currentShape === ShapeWarpFunc.SHAPE_CIRCLE_ELLIPSE) { let normX = shapeRelX / hw; let normY = shapeRelY / hh; dist = JMath.sqrt(normX * normX + normY * normY); } else  if (currentShape === ShapeWarpFunc.SHAPE_DIAMOND) { let normX = shapeRelX / hw; let normY = shapeRelY / hh; dist = JMath.abs(normX) + JMath.abs(normY); } else  if (currentShape === ShapeWarpFunc.SHAPE_TRIANGLE) { if (radius < 1e-9) { dist = 0.0; } else  { let sectorAngle = ShapeWarpFunc.TWO_PI / 3.0; let bisectorAngle = ShapeWarpFunc.PI_OVER_3; let currentAngleInSector = angle % sectorAngle; let angle_diff = currentAngleInSector - bisectorAngle; let cos_term = JMath.cos(angle_diff); let shapeBoundaryR = R * ShapeWarpFunc.COS_PI_OVER_3 / JMath.max(1e-9, JMath.abs(cos_term)); dist = radius / JMath.max(1e-9, shapeBoundaryR); } } else  if (currentShape === ShapeWarpFunc.SHAPE_PENTAGON) { if (radius < 1e-9) { dist = 0.0; } else  { let sectorAngle = ShapeWarpFunc.TWO_PI / 5.0; let bisectorAngle = ShapeWarpFunc.PI_OVER_5; let currentAngleInSector = angle % sectorAngle; let angle_diff = currentAngleInSector - bisectorAngle; let cos_term = JMath.cos(angle_diff); let shapeBoundaryR = R * ShapeWarpFunc.COS_PI_OVER_5 / JMath.max(1e-9, JMath.abs(cos_term)); dist = radius / JMath.max(1e-9, shapeBoundaryR); } } else  if (currentShape === ShapeWarpFunc.SHAPE_HEXAGON) { if (radius < 1e-9) { dist = 0.0; } else  { let sectorAngle = ShapeWarpFunc.TWO_PI / 6.0; let bisectorAngle = ShapeWarpFunc.PI_OVER_6; let currentAngleInSector = angle % sectorAngle; let angle_diff = currentAngleInSector - bisectorAngle; let cos_term = JMath.cos(angle_diff); let shapeBoundaryR = R * ShapeWarpFunc.COS_PI_OVER_6 / JMath.max(1e-9, JMath.abs(cos_term)); dist = radius / JMath.max(1e-9, shapeBoundaryR); } } else  if (currentShape === ShapeWarpFunc.SHAPE_FLOWER) { if (radius < 1e-9) { dist = 0.0; } else  { let flowerBoundaryR = R * JMath.abs(JMath.cos(currentFlowerPetals * angle)); dist = radius / JMath.max(1e-9, flowerBoundaryR); } } else  if (currentShape === ShapeWarpFunc.SHAPE_STAR) { if (radius < 1e-9) { dist = 0.0; } else  { let k = currentStarPoints; let depth = currentStarDepth; let R_outer = R; let R_inner = R * depth; let anglePerVertex = ShapeWarpFunc.PI / k; let sectorIndex = __toInt(JMath.floor(angle / anglePerVertex)); let angleInSector = angle - sectorIndex * anglePerVertex; let t = angleInSector / anglePerVertex; let t_norm = 2.0 * JMath.abs(t - 0.5); let starBoundaryR = 0; if (sectorIndex % 2 === 0) { starBoundaryR = R_inner + (R_outer - R_inner) * (1.0 - t_norm); } else  { starBoundaryR = R_inner + (R_outer - R_inner) * t_norm; } dist = radius / JMath.max(1e-9, starBoundaryR); } } else  if (currentShape === ShapeWarpFunc.SHAPE_CLOUD) { if (radius < 1e-9) { dist = 0.0; } else  { let amp = currentCloudAmplitude; let freq = currentCloudFrequency; let noise = 0.6 * JMath.sin(freq * angle) + 0.3 * JMath.sin(2.1 * freq * angle + 1.23) + 0.1 * JMath.sin(4.3 * freq * angle + 4.56); let cloudBoundaryR = R * (1.0 + amp * noise); cloudBoundaryR = JMath.max(R * 0.1, cloudBoundaryR); dist = radius / cloudBoundaryR; } } else  { let normX = shapeRelX / hw; let normY = shapeRelY / hh; dist = JMath.max(JMath.abs(normX), JMath.abs(normY)); } let warpFactor = 0.0; let range = currentOuterRadius - currentInnerRadius; if (dist <= currentInnerRadius) { warpFactor = 0.0; } else  if (dist >= currentOuterRadius) { warpFactor = 1.0; } else  { if (range > 1e-9) { warpFactor = (dist - currentInnerRadius) / range; } else  { warpFactor = 1.0; } } warpFactor = JMath.pow(warpFactor, currentWarpCurve); if (invert) { warpFactor = 1.0 - warpFactor; } let effectiveWarp = warpFactor * currentWarpAmount; let effectiveWarpX = warpFactor * currentWarpAmountX; let effectiveWarpY = warpFactor * currentWarpAmountY; let warpRelX = pAffineTP.x - currentWarpCenterX; let warpRelY = pAffineTP.y - currentWarpCenterY; let warpedX_rc = warpRelX; let warpedY_rc = warpRelY; switch (currentWarpMode) { case ShapeWarpFunc.WARP_ROTATE: { let angleWarp = effectiveWarp; let cosA = JMath.cos(angleWarp); let sinA = JMath.sin(angleWarp); warpedX_rc = warpRelX * cosA - warpRelY * sinA; warpedY_rc = warpRelX * sinA + warpRelY * cosA; break; } case ShapeWarpFunc.WARP_SCALE_RADIAL: { let scaleFactor = JMath.max(1e-9, 1.0 + effectiveWarp); warpedX_rc = warpRelX * scaleFactor; warpedY_rc = warpRelY * scaleFactor; break; } case ShapeWarpFunc.WARP_SWIRL: { let currentAngleSwirl = JMath.atan2(warpRelY, warpRelX); let radiusSwirl = JMath.sqrt(warpRelX * warpRelX + warpRelY * warpRelY); let swirlAngle = currentAngleSwirl + effectiveWarp; warpedX_rc = radiusSwirl * JMath.cos(swirlAngle); warpedY_rc = radiusSwirl * JMath.sin(swirlAngle); break; } case ShapeWarpFunc.WARP_SCALE_XY: { let scaleX = JMath.max(1e-9, 1.0 + effectiveWarpX); let scaleY = JMath.max(1e-9, 1.0 + effectiveWarpY); warpedX_rc = warpRelX * scaleX; warpedY_rc = warpRelY * scaleY; break; } case ShapeWarpFunc.WARP_FISHEYE: { let angleFish = JMath.atan2(warpRelY, warpRelX); let radiusFish = JMath.sqrt(warpRelX * warpRelX + warpRelY * warpRelY); if (radiusFish > 1e-9) { let power = 1.0 - effectiveWarp; power = JMath.max( -5.0, JMath.min(5.0, power)); if (JMath.abs(power - 1.0) > 1e-9) { let newRadius = JMath.pow(radiusFish, power); warpedX_rc = newRadius * JMath.cos(angleFish); warpedY_rc = newRadius * JMath.sin(angleFish); } } break; } case ShapeWarpFunc.WARP_SHEAR: { warpedX_rc = warpRelX + effectiveWarpX * warpRelY; warpedY_rc = warpRelY + effectiveWarpY * warpRelX; break; } default: break; } let finalX = warpedX_rc + currentWarpCenterX; let finalY = warpedY_rc + currentWarpCenterY; pVarTP.x = finalX * pAmount; pVarTP.y = finalY * pAmount; if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getName() { return ShapeWarpFunc.NAME; }
+  getParameterNames() { return ShapeWarpFunc.paramNames; }
+  getParameterValues() { return [this.shape, this.size, this.aspect, this.centerX, this.centerY, this.innerRadius, this.outerRadius, this.warpMode, this.warpAmount, this.warpAmountX, this.warpAmountY, this.warpCenterX, this.warpCenterY, this.warpCurve, this.warpInvert, this.flowerPetals, this.starPoints, this.starDepth, this.cloudAmplitude, this.cloudFrequency]; }
+  setParameter(pName, pValue) { if (__strEq(ShapeWarpFunc.PARAM_SHAPE, pName, true)) { this.shape = JMath.max(0, JMath.min(ShapeWarpFunc.MAX_SHAPE_INDEX, __toInt(pValue))); } else  if (__strEq(ShapeWarpFunc.PARAM_SIZE, pName, true)) { this.size = JMath.max(1e-9, pValue); } else  if (__strEq(ShapeWarpFunc.PARAM_ASPECT, pName, true)) { this.aspect = JMath.max(1e-9, pValue); } else  if (__strEq(ShapeWarpFunc.PARAM_CENTER_X, pName, true)) { this.centerX = pValue; } else  if (__strEq(ShapeWarpFunc.PARAM_CENTER_Y, pName, true)) { this.centerY = pValue; } else  if (__strEq(ShapeWarpFunc.PARAM_INNER_RADIUS, pName, true)) { this.innerRadius = JMath.max(0.0, pValue); if (this.outerRadius < this.innerRadius) this.outerRadius = this.innerRadius; } else  if (__strEq(ShapeWarpFunc.PARAM_OUTER_RADIUS, pName, true)) { this.outerRadius = JMath.max(this.innerRadius, pValue); } else  if (__strEq(ShapeWarpFunc.PARAM_WARP_MODE, pName, true)) { this.warpMode = JMath.max(0, JMath.min(ShapeWarpFunc.MAX_WARP_MODE_INDEX, __toInt(pValue))); } else  if (__strEq(ShapeWarpFunc.PARAM_WARP_AMOUNT, pName, true)) { this.warpAmount = pValue; } else  if (__strEq(ShapeWarpFunc.PARAM_WARP_AMOUNT_X, pName, true)) { this.warpAmountX = pValue; } else  if (__strEq(ShapeWarpFunc.PARAM_WARP_AMOUNT_Y, pName, true)) { this.warpAmountY = pValue; } else  if (__strEq(ShapeWarpFunc.PARAM_WARP_CENTER_X, pName, true)) { this.warpCenterX = pValue; } else  if (__strEq(ShapeWarpFunc.PARAM_WARP_CENTER_Y, pName, true)) { this.warpCenterY = pValue; } else  if (__strEq(ShapeWarpFunc.PARAM_WARP_CURVE, pName, true)) { this.warpCurve = JMath.max(1e-6, pValue); } else  if (__strEq(ShapeWarpFunc.PARAM_WARP_INVERT, pName, true)) { this.warpInvert = (pValue >= 0.5) ? 1 : 0; } else  if (__strEq(ShapeWarpFunc.PARAM_FLOWER_PETALS, pName, true)) { this.flowerPetals = JMath.max(2, __toInt(pValue)); } else  if (__strEq(ShapeWarpFunc.PARAM_STAR_POINTS, pName, true)) { this.starPoints = JMath.max(3, __toInt(pValue)); } else  if (__strEq(ShapeWarpFunc.PARAM_STAR_DEPTH, pName, true)) { this.starDepth = JMath.max(0.0, JMath.min(1.0, pValue)); } else  if (__strEq(ShapeWarpFunc.PARAM_CLOUD_AMPLITUDE, pName, true)) { this.cloudAmplitude = JMath.max(0.0, pValue); } else  if (__strEq(ShapeWarpFunc.PARAM_CLOUD_FREQUENCY, pName, true)) { this.cloudFrequency = JMath.max(1e-6, pValue); } else  { throw new Error("ShapeWarpFunc"); } }
+  randomize() { this.shape = __toInt((JMath.random() * (ShapeWarpFunc.MAX_SHAPE_INDEX + 1))); this.size = JMath.random() * 2.0 + 0.1; this.aspect = JMath.random() * 3.0 + 0.1; this.centerX = JMath.random() * 3.0 - 1.5; this.centerY = JMath.random() * 3.0 - 1.5; this.innerRadius = JMath.random() * 1.5; this.outerRadius = JMath.random() * 3.0 + this.innerRadius; this.warpMode = __toInt((JMath.random() * (ShapeWarpFunc.MAX_WARP_MODE_INDEX + 1))); this.warpAmount = JMath.random() * ShapeWarpFunc.TWO_PI * 2 - ShapeWarpFunc.TWO_PI; this.warpAmountX = JMath.random() * ShapeWarpFunc.TWO_PI - ShapeWarpFunc.PI; this.warpAmountY = JMath.random() * ShapeWarpFunc.TWO_PI - ShapeWarpFunc.PI; this.warpCenterX = JMath.random() * 3.0 - 1.5; this.warpCenterY = JMath.random() * 3.0 - 1.5; this.warpCurve = JMath.random() * 10.0 + 0.1; this.warpInvert = __toInt((JMath.random() * 2)); this.flowerPetals = __toInt((JMath.random() * 8 + 2)); this.starPoints = __toInt((JMath.random() * 7 + 3)); this.starDepth = JMath.random(); this.cloudAmplitude = JMath.random() * 4.0; if (JMath.random() < 0.8) this.cloudFrequency = JMath.random() * 9.9 + 0.1; else  this.cloudFrequency = JMath.random() * 40.0 + 10.0; }
+  static get __paramKinds() { return "iddddddiddddddiiiddd"; }
+}
+ShapeWarpFunc.serialVersionUID = 1;
+ShapeWarpFunc.NAME = "shape_warp";
+ShapeWarpFunc.PARAM_SHAPE = "shape";
+ShapeWarpFunc.PARAM_SIZE = "size";
+ShapeWarpFunc.PARAM_ASPECT = "aspect";
+ShapeWarpFunc.PARAM_CENTER_X = "centerX";
+ShapeWarpFunc.PARAM_CENTER_Y = "centerY";
+ShapeWarpFunc.PARAM_INNER_RADIUS = "innerRadius";
+ShapeWarpFunc.PARAM_OUTER_RADIUS = "outerRadius";
+ShapeWarpFunc.PARAM_WARP_MODE = "warpMode";
+ShapeWarpFunc.PARAM_WARP_AMOUNT = "warpAmount";
+ShapeWarpFunc.PARAM_WARP_AMOUNT_X = "warpAmountX";
+ShapeWarpFunc.PARAM_WARP_AMOUNT_Y = "warpAmountY";
+ShapeWarpFunc.PARAM_WARP_CENTER_X = "warpCenterX";
+ShapeWarpFunc.PARAM_WARP_CENTER_Y = "warpCenterY";
+ShapeWarpFunc.PARAM_WARP_CURVE = "warpCurve";
+ShapeWarpFunc.PARAM_WARP_INVERT = "warpInvert";
+ShapeWarpFunc.PARAM_FLOWER_PETALS = "flowerPetals";
+ShapeWarpFunc.PARAM_STAR_POINTS = "starPoints";
+ShapeWarpFunc.PARAM_STAR_DEPTH = "starDepth";
+ShapeWarpFunc.PARAM_CLOUD_AMPLITUDE = "cloudAmplitude";
+ShapeWarpFunc.PARAM_CLOUD_FREQUENCY = "cloudFrequency";
+ShapeWarpFunc.paramNames = [ShapeWarpFunc.PARAM_SHAPE, ShapeWarpFunc.PARAM_SIZE, ShapeWarpFunc.PARAM_ASPECT, ShapeWarpFunc.PARAM_CENTER_X, ShapeWarpFunc.PARAM_CENTER_Y, ShapeWarpFunc.PARAM_INNER_RADIUS, ShapeWarpFunc.PARAM_OUTER_RADIUS, ShapeWarpFunc.PARAM_WARP_MODE, ShapeWarpFunc.PARAM_WARP_AMOUNT, ShapeWarpFunc.PARAM_WARP_AMOUNT_X, ShapeWarpFunc.PARAM_WARP_AMOUNT_Y, ShapeWarpFunc.PARAM_WARP_CENTER_X, ShapeWarpFunc.PARAM_WARP_CENTER_Y, ShapeWarpFunc.PARAM_WARP_CURVE, ShapeWarpFunc.PARAM_WARP_INVERT, ShapeWarpFunc.PARAM_FLOWER_PETALS, ShapeWarpFunc.PARAM_STAR_POINTS, ShapeWarpFunc.PARAM_STAR_DEPTH, ShapeWarpFunc.PARAM_CLOUD_AMPLITUDE, ShapeWarpFunc.PARAM_CLOUD_FREQUENCY];
+ShapeWarpFunc.SHAPE_SQUARE = 0;
+ShapeWarpFunc.SHAPE_RECTANGLE = 1;
+ShapeWarpFunc.SHAPE_CIRCLE_ELLIPSE = 2;
+ShapeWarpFunc.SHAPE_DIAMOND = 3;
+ShapeWarpFunc.SHAPE_TRIANGLE = 4;
+ShapeWarpFunc.SHAPE_PENTAGON = 5;
+ShapeWarpFunc.SHAPE_HEXAGON = 6;
+ShapeWarpFunc.SHAPE_FLOWER = 7;
+ShapeWarpFunc.SHAPE_STAR = 8;
+ShapeWarpFunc.SHAPE_CLOUD = 9;
+ShapeWarpFunc.MAX_SHAPE_INDEX = 9;
+ShapeWarpFunc.WARP_ROTATE = 0;
+ShapeWarpFunc.WARP_SCALE_RADIAL = 1;
+ShapeWarpFunc.WARP_SWIRL = 2;
+ShapeWarpFunc.WARP_SCALE_XY = 3;
+ShapeWarpFunc.WARP_FISHEYE = 4;
+ShapeWarpFunc.WARP_SHEAR = 5;
+ShapeWarpFunc.MAX_WARP_MODE_INDEX = 5;
+ShapeWarpFunc.TWO_PI = 2.0 * JMath.PI;
+ShapeWarpFunc.PI = JMath.PI;
+ShapeWarpFunc.PI_OVER_3 = JMath.PI / 3.0;
+ShapeWarpFunc.PI_OVER_5 = JMath.PI / 5.0;
+ShapeWarpFunc.PI_OVER_6 = JMath.PI / 6.0;
+ShapeWarpFunc.COS_PI_OVER_3 = JMath.cos(ShapeWarpFunc.PI_OVER_3);
+ShapeWarpFunc.COS_PI_OVER_5 = JMath.cos(ShapeWarpFunc.PI_OVER_5);
+ShapeWarpFunc.COS_PI_OVER_6 = JMath.cos(ShapeWarpFunc.PI_OVER_6);
+CLASSES.ShapeWarpFunc = ShapeWarpFunc;
 
 // ---- ShiftFunc.java
 // "shift" variation created by Tatyana Zabanova implemented into JWildfire by Brad Stefanov
@@ -9612,6 +11471,26 @@ class SinhFunc extends SimpleVariationFunc {
 }
 SinhFunc.serialVersionUID = 1;
 CLASSES.SinhFunc = SinhFunc;
+
+// ---- SinhqFunc.java
+// Sinhq by zephyrtronium http://zephyrtronium.deviantart.com/art/Quaternion-Apo-Plugin-Pack-165451482 */
+class SinhqFunc extends SimpleVariationFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let abs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z); let s = sin(abs_v); let c = cos(abs_v); let sh = sinh(pAffineTP.x); let ch = cosh(pAffineTP.x); let C = pAmount * ch * s / abs_v; pVarTP.x += pAmount * sh * c; pVarTP.y += C * pAffineTP.y; pVarTP.z += C * pAffineTP.z; }
+  getName() { return "sinhq"; }
+}
+SinhqFunc.serialVersionUID = 1;
+CLASSES.SinhqFunc = SinhqFunc;
+
+// ---- SinqFunc.java
+// Sinq by zephyrtronium http://zephyrtronium.deviantart.com/art/Quaternion-Apo-Plugin-Pack-165451482 */
+class SinqFunc extends SimpleVariationFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let abs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z); let s = sin(pAffineTP.x); let c = cos(pAffineTP.x); let sh = sinh(abs_v); let ch = cosh(abs_v); let C = pAmount * c * sh / abs_v; pVarTP.x += pAmount * s * ch; pVarTP.y += C * pAffineTP.y; pVarTP.z += C * pAffineTP.z; }
+  getName() { return "sinq"; }
+}
+SinqFunc.serialVersionUID = 1;
+CLASSES.SinqFunc = SinqFunc;
 
 // ---- SintrangeFunc.java
 // Sintrange from Ffey, http://ffey.deviantart.com/art/apoplugin-Sintrange-245146228 */
@@ -10014,6 +11893,66 @@ SplitsFunc.PARAM_DSH = "dshear";
 SplitsFunc.paramNames = [SplitsFunc.PARAM_X, SplitsFunc.PARAM_Y, SplitsFunc.PARAM_LSH, SplitsFunc.PARAM_RSH, SplitsFunc.PARAM_USH, SplitsFunc.PARAM_DSH];
 CLASSES.SplitsFunc = SplitsFunc;
 
+// ---- Sqrt_AcosechFunc.java
+// Sqrt AcosecH by Whittaker Courtney 12-19-2018
+class Sqrt_AcosechFunc extends SimpleVariationFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let z = new Complex(pAffineTP.x, pAffineTP.y); z.Sqrt(); z.AcosecH(); z.Scale(pAmount * M_2_PI); if (pContext.random() < 0.5) { pVarTP.y += z.im; pVarTP.x += z.re; } else  { pVarTP.y +=  -z.im; pVarTP.x +=  -z.re; } if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getName() { return "sqrt_acosech"; }
+}
+Sqrt_AcosechFunc.serialVersionUID = 1;
+CLASSES.Sqrt_AcosechFunc = Sqrt_AcosechFunc;
+
+// ---- Sqrt_AcoshFunc.java
+// Sqrt AcosH by Whittaker Courtney 12-19-2018
+class Sqrt_AcoshFunc extends SimpleVariationFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let z = new Complex(pAffineTP.x, pAffineTP.y); z.Sqrt(); z.AcosH(); z.Scale(pAmount * M_2_PI); if (pContext.random() < 0.5) { pVarTP.y += z.im; pVarTP.x += z.re; } else  { pVarTP.y +=  -z.im; pVarTP.x +=  -z.re; } if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getName() { return "sqrt_acosh"; }
+}
+Sqrt_AcoshFunc.serialVersionUID = 1;
+CLASSES.Sqrt_AcoshFunc = Sqrt_AcoshFunc;
+
+// ---- Sqrt_AcothFunc.java
+// Sqrt AcotH by Whittaker Courtney 12-19-2018
+class Sqrt_AcothFunc extends SimpleVariationFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let z = new Complex(pAffineTP.x, pAffineTP.y); z.Sqrt(); z.AcotH(); z.Scale(pAmount * M_2_PI); if (pContext.random() < 0.5) { pVarTP.y += z.im; pVarTP.x += z.re; } else  { pVarTP.y +=  -z.im; pVarTP.x +=  -z.re; } if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getName() { return "sqrt_acoth"; }
+}
+Sqrt_AcothFunc.serialVersionUID = 1;
+CLASSES.Sqrt_AcothFunc = Sqrt_AcothFunc;
+
+// ---- Sqrt_AsechFunc.java
+// Sqrt AsecH by Whittaker Courtney 12-19-2018
+class Sqrt_AsechFunc extends SimpleVariationFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let z = new Complex(pAffineTP.x, pAffineTP.y); z.Sqrt(); z.AsecH(); z.Scale(pAmount * M_2_PI); if (pContext.random() < 0.5) { pVarTP.y += z.im; pVarTP.x += z.re; } else  { pVarTP.y +=  -z.im; pVarTP.x +=  -z.re; } if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getName() { return "sqrt_asech"; }
+}
+Sqrt_AsechFunc.serialVersionUID = 1;
+CLASSES.Sqrt_AsechFunc = Sqrt_AsechFunc;
+
+// ---- Sqrt_AsinhFunc.java
+// Sqrt AsinH by Whittaker Courtney 12-19-2018
+class Sqrt_AsinhFunc extends SimpleVariationFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let z = new Complex(pAffineTP.x, pAffineTP.y); z.Sqrt(); z.AsinH(); z.Scale(pAmount * M_2_PI); if (pContext.random() < 0.5) { pVarTP.y += z.im; pVarTP.x += z.re; } else  { pVarTP.y +=  -z.im; pVarTP.x +=  -z.re; } if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getName() { return "sqrt_asinh"; }
+}
+Sqrt_AsinhFunc.serialVersionUID = 1;
+CLASSES.Sqrt_AsinhFunc = Sqrt_AsinhFunc;
+
+// ---- Sqrt_AtanhFunc.java
+// Sqrt AtanH by Whittaker Courtney 12-19-2018
+class Sqrt_AtanhFunc extends SimpleVariationFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let z = new Complex(pAffineTP.x, pAffineTP.y); z.Sqrt(); z.AtanH(); z.Scale(pAmount * M_2_PI); if (pContext.random() < 0.5) { pVarTP.y += z.im; pVarTP.x += z.re; } else  { pVarTP.y +=  -z.im; pVarTP.x +=  -z.re; } if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getName() { return "sqrt_atanh"; }
+}
+Sqrt_AtanhFunc.serialVersionUID = 1;
+CLASSES.Sqrt_AtanhFunc = Sqrt_AtanhFunc;
+
 // ---- Square3DFunc.java
 class Square3DFunc extends SimpleVariationFunc {
   constructor() { super();  }
@@ -10125,6 +12064,22 @@ StarBlurFunc.PARAM_RANGE = "range";
 StarBlurFunc.paramNames = [StarBlurFunc.PARAM_POWER, StarBlurFunc.PARAM_RANGE];
 CLASSES.StarBlurFunc = StarBlurFunc;
 
+// ---- StarFractalFunc.java
+class StarFractalFunc extends VariationFunc {
+  constructor() { super(); this.m = 3; this.a = null; this.b = null; this.x = 1; this.y = 1; this.x1 = 0; this.y1 = 0; this.randomize = new Random(1000); }
+  init(pContext, pLayer, pXForm, pAmount) { this.a = new Float64Array(25); this.b = new Float64Array(25); for (let i = 0; i < this.m; i++) { this.a[Math.imul(2, i)] = JMath.cos(2 * JMath.PI * (i + 1) / this.m); this.b[Math.imul(2, i)] = JMath.sin(2 * JMath.PI * (i + 1) / this.m); } for (let i = 0; i < this.m; i++) { this.a[Math.imul(2, i) + 1] = 0.5 * (JMath.cos(2 * JMath.PI * (i + 1) / this.m) + JMath.cos(2 * JMath.PI * i / this.m)); this.b[Math.imul(2, i) + 1] = 0.5 * (JMath.sin(2 * JMath.PI * (i + 1) / this.m) + JMath.sin(2 * JMath.PI * i / this.m)); } }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let c = 0; c = __toInt((JMath.abs(this.randomize.nextInt()) % (Math.imul(2, this.m)))); this.x1 = (this.x / (this.x * this.x + this.y * this.y)) / 3 + this.a[c]; this.y1 = ( -this.y / (this.x * this.x + this.y * this.y)) / 3 + this.b[c]; this.x = this.x1 / (this.x1 * this.x1 + this.y1 * this.y1); this.y = this.y1 / (this.x1 * this.x1 + this.y1 * this.y1); pVarTP.x = this.x * pAmount; pVarTP.y = this.y * pAmount; }
+  getName() { return "starfractal"; }
+  getParameterNames() { return StarFractalFunc.paramNames; }
+  getParameterValues() { return [this.m]; }
+  setParameter(pName, pValue) { if (__strEq(pName, StarFractalFunc.PARAM_M, true)) { this.m = __toInt(Tools.limitValue(pValue, 3, 10)); } else  throw new Error("StarFractalFunc"); }
+  static get __paramKinds() { return "i"; }
+}
+StarFractalFunc.serialVersionUID = 1;
+StarFractalFunc.PARAM_M = "m";
+StarFractalFunc.paramNames = [StarFractalFunc.PARAM_M];
+CLASSES.StarFractalFunc = StarFractalFunc;
+
 // ---- StereographicFunc.java
 class StereographicFunc extends VariationFunc {
   constructor() { super(); this.scale = 1.0; }
@@ -10208,6 +12163,40 @@ SublimationFunc.PARAM_FREQ = "freq";
 SublimationFunc.PARAM_AMP = "amp";
 SublimationFunc.paramNames = [SublimationFunc.PARAM_LIFT, SublimationFunc.PARAM_SPREAD, SublimationFunc.PARAM_FREQ, SublimationFunc.PARAM_AMP];
 CLASSES.SublimationFunc = SublimationFunc;
+
+// ---- SuperShape3DFunc.java
+// SuperShape3d by David Young, http://fractal-resources.deviantart.com/gallery/24660058#/d1o8z8x
+class SuperShape3DFunc extends VariationFunc {
+  constructor() { super(); this.rho = 9.9; this.phi = 2.5; this.m1 = 6.0; this.m2 = 3.0; this.a1 = 1.0; this.a2 = 1.0; this.b1 = 1.0; this.b2 = 1.0; this.n1_1 = 1.0; this.n1_2 = 1.0; this.n2_1 = 1.0; this.n2_2 = 1.0; this.n3_1 = 1.0; this.n3_2 = 1.0; this.spiral = 0.0; this.toroidmap = 0; this.n1n_1 = 0; this.n1n_2 = 0; this.m4_1 = 0; this.m4_2 = 0; this.an2_1 = 0; this.an2_2 = 0; this.bn3_1 = 0; this.bn3_2 = 0; this.rho_pi = 0; this.phi_pi = 0; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let rho1 = pContext.random() * this.rho_pi; let phi1 = pContext.random() * this.phi_pi; let p = __toInt(fmod(pContext.random(Integer.MAX_VALUE), 2)); if (p === 1) { phi1 = ( -phi1); } let sinr = sin(rho1); let cosr = cos(rho1); let sinp = sin(phi1); let cosp = cos(phi1); let msinr = 0, mcosr = 0; { let a = this.m4_1 * rho1; msinr = sin(a); mcosr = cos(a); } let msinp = 0, mcosp = 0; { let a = this.m4_2 * phi1; msinp = sin(a); mcosp = cos(a); } let pr1 = this.an2_1 * pow(fabs(mcosr), this.n2_1) + this.bn3_1 * pow(fabs(msinr), this.n3_1); let pr2 = this.an2_2 * pow(fabs(mcosp), this.n2_2) + this.bn3_2 * pow(fabs(msinp), this.n3_2); let r1 = pow(pr1, this.n1n_1) + this.spiral * rho1; let r2 = pow(pr2, this.n1n_2); if (this.toroidmap === 1) { pVarTP.x += pAmount * cosr * (r1 + r2 * cosp); pVarTP.y += pAmount * sinr * (r1 + r2 * cosp); pVarTP.z += pAmount * r2 * sinp; } else  { pVarTP.x += pAmount * r1 * cosr * r2 * cosp; pVarTP.y += pAmount * r1 * sinr * r2 * cosp; pVarTP.z += pAmount * r2 * sinp; } }
+  getParameterNames() { return SuperShape3DFunc.paramNames; }
+  getParameterValues() { return [this.rho, this.phi, this.m1, this.m2, this.a1, this.a2, this.b1, this.b2, this.n1_1, this.n1_2, this.n2_1, this.n2_2, this.n3_1, this.n3_2, this.spiral, this.toroidmap]; }
+  setParameter(pName, pValue) { if (__strEq(SuperShape3DFunc.PARAM_RHO, pName, true)) this.rho = pValue; else  if (__strEq(SuperShape3DFunc.PARAM_PHI, pName, true)) this.phi = pValue; else  if (__strEq(SuperShape3DFunc.PARAM_M1, pName, true)) this.m1 = pValue; else  if (__strEq(SuperShape3DFunc.PARAM_M2, pName, true)) this.m2 = pValue; else  if (__strEq(SuperShape3DFunc.PARAM_A1, pName, true)) this.a1 = pValue; else  if (__strEq(SuperShape3DFunc.PARAM_A2, pName, true)) this.a2 = pValue; else  if (__strEq(SuperShape3DFunc.PARAM_B1, pName, true)) this.b1 = pValue; else  if (__strEq(SuperShape3DFunc.PARAM_B2, pName, true)) this.b2 = pValue; else  if (__strEq(SuperShape3DFunc.PARAM_N1_1, pName, true)) this.n1_1 = pValue; else  if (__strEq(SuperShape3DFunc.PARAM_N1_2, pName, true)) this.n1_2 = pValue; else  if (__strEq(SuperShape3DFunc.PARAM_N2_1, pName, true)) this.n2_1 = pValue; else  if (__strEq(SuperShape3DFunc.PARAM_N2_2, pName, true)) this.n2_2 = pValue; else  if (__strEq(SuperShape3DFunc.PARAM_N3_1, pName, true)) this.n3_1 = pValue; else  if (__strEq(SuperShape3DFunc.PARAM_N3_2, pName, true)) this.n3_2 = pValue; else  if (__strEq(SuperShape3DFunc.PARAM_SPIRAL, pName, true)) this.spiral = pValue; else  if (__strEq(SuperShape3DFunc.PARAM_TOROIDMAP, pName, true)) { this.toroidmap = Tools.FTOI(pValue); if (this.toroidmap < 0) { this.toroidmap = 0; } else  if (this.toroidmap > 1) { this.toroidmap = 1; } } else  throw new Error("SuperShape3DFunc"); }
+  getName() { return "superShape3d"; }
+  init(pContext, pLayer, pXForm, pAmount) { this.n1n_1 = ( -1.0 / this.n1_1); this.n1n_2 = ( -1.0 / this.n1_2); this.an2_1 = pow(fabs(1.0 / this.a1), this.n2_1); this.an2_2 = pow(fabs(1.0 / this.a2), this.n2_2); this.bn3_1 = pow(fabs(1.0 / this.b1), this.n3_1); this.bn3_2 = pow(fabs(1.0 / this.b2), this.n3_2); this.m4_1 = this.m1 / 4.0; this.m4_2 = this.m2 / 4.0; this.rho_pi = this.rho * M_2_PI; this.phi_pi = this.phi * M_2_PI; }
+  randomize() { this.rho = JMath.random() * 17.272 + 2.467; this.phi = JMath.random() * 17.272 + 2.467; this.m1 = JMath.random() * 9.0 + 3.0; if (JMath.random() < 0.5) this.m1 = __toInt(this.m1); this.m2 = JMath.random() * 9.0 + 3.0; if (JMath.random() < 0.5) this.m2 = __toInt(this.m2); this.a1 = JMath.random() * 1.5 + 0.5; this.a2 = JMath.random() * 1.5 + 0.5; this.b1 = JMath.random() * 1.5 + 0.5; this.b2 = JMath.random() * 1.5 + 0.5; this.n1_1 = JMath.random() * 5.0 - 2.5; this.n1_2 = JMath.random() * 5.0 - 2.5; this.n2_1 = JMath.random() * 5.0 - 2.5; this.n2_2 = JMath.random() * 5.0 - 2.5; this.n3_1 = JMath.random() * 5.0 - 2.5; this.n3_2 = JMath.random() * 5.0 - 2.5; this.spiral = (JMath.random() < 0.5) ? 0.0 : JMath.random() * 2.0 - 1.0; this.toroidmap = __toInt((JMath.random() * 2)); }
+  mutate(pAmount) { switch (__toInt((JMath.random() * 18))) { case 0: this.rho += this.mutateStep(this.rho, pAmount); break; case 1: this.phi += this.mutateStep(this.phi, pAmount); break; case 2: this.m1 = __toInt((this.m1 + pAmount)); break; case 3: this.m1 += this.mutateStep(this.m1, pAmount); break; case 4: this.m2 = __toInt((this.m2 + pAmount)); break; case 5: this.m2 += this.mutateStep(this.m2, pAmount); break; case 6: this.a1 += this.mutateStep(this.a1, pAmount); break; case 7: this.a2 += this.mutateStep(this.a2, pAmount); break; case 8: this.b1 += this.mutateStep(this.b1, pAmount); break; case 9: this.b2 += this.mutateStep(this.b2, pAmount); break; case 10: this.n1_1 += this.mutateStep(this.n1_1, pAmount); break; case 11: this.n1_2 += this.mutateStep(this.n1_2, pAmount); break; case 12: this.n2_1 += this.mutateStep(this.n2_1, pAmount); break; case 13: this.n2_2 += this.mutateStep(this.n2_2, pAmount); break; case 14: this.n3_1 += this.mutateStep(this.n3_1, pAmount); break; case 15: this.n3_2 += this.mutateStep(this.n3_2, pAmount); break; case 16: this.spiral += this.mutateStep(this.spiral, pAmount); break; case 17: this.toroidmap += 1; if (this.toroidmap > 1) this.toroidmap = 0; break; } }
+  static get __paramKinds() { return "dddddddddddddddi"; }
+}
+SuperShape3DFunc.serialVersionUID = 1;
+SuperShape3DFunc.PARAM_RHO = "rho";
+SuperShape3DFunc.PARAM_PHI = "phi";
+SuperShape3DFunc.PARAM_M1 = "m1";
+SuperShape3DFunc.PARAM_M2 = "m2";
+SuperShape3DFunc.PARAM_A1 = "a1";
+SuperShape3DFunc.PARAM_A2 = "a2";
+SuperShape3DFunc.PARAM_B1 = "b1";
+SuperShape3DFunc.PARAM_B2 = "b2";
+SuperShape3DFunc.PARAM_N1_1 = "n1_1";
+SuperShape3DFunc.PARAM_N1_2 = "n1_2";
+SuperShape3DFunc.PARAM_N2_1 = "n2_1";
+SuperShape3DFunc.PARAM_N2_2 = "n2_2";
+SuperShape3DFunc.PARAM_N3_1 = "n3_1";
+SuperShape3DFunc.PARAM_N3_2 = "n3_2";
+SuperShape3DFunc.PARAM_SPIRAL = "spiral";
+SuperShape3DFunc.PARAM_TOROIDMAP = "toroidmap";
+SuperShape3DFunc.paramNames = [SuperShape3DFunc.PARAM_RHO, SuperShape3DFunc.PARAM_PHI, SuperShape3DFunc.PARAM_M1, SuperShape3DFunc.PARAM_M2, SuperShape3DFunc.PARAM_A1, SuperShape3DFunc.PARAM_A2, SuperShape3DFunc.PARAM_B1, SuperShape3DFunc.PARAM_B2, SuperShape3DFunc.PARAM_N1_1, SuperShape3DFunc.PARAM_N1_2, SuperShape3DFunc.PARAM_N2_1, SuperShape3DFunc.PARAM_N2_2, SuperShape3DFunc.PARAM_N3_1, SuperShape3DFunc.PARAM_N3_2, SuperShape3DFunc.PARAM_SPIRAL, SuperShape3DFunc.PARAM_TOROIDMAP];
+CLASSES.SuperShape3DFunc = SuperShape3DFunc;
 
 // ---- SuperShapeFunc.java
 // based on code from the cudaLibrary.xml compilation, created by Steven Brodhead Sr.
@@ -10350,7 +12339,6 @@ CLASSES.SymmetricIconFunc = SymmetricIconFunc;
 // Blur effect based on line segment
 // Mapping function y = fn(x) based on quadratic Bezier curves for smooth type 1
 // Deliberate divide by zero to rule out code causing a bug
-class SynthFunc$SinCosPair { constructor() { this.s = 0; this.c = 0; } }
 class SynthFunc extends VariationFunc {
   constructor() { super(); this.a = 1.0; this.mode = 3; this.power =  -2.0; this.mix = 1.0; this.smooth = 0; this.b = 0.0; this.b_type = 0; this.b_skew = 0.0; this.b_frq = 1.0; this.b_phs = 0.0; this.b_layer = 0; this.c = 0.0; this.c_type = 0; this.c_skew = 0.0; this.c_frq = 1.0; this.c_phs = 0.0; this.c_layer = 0; this.d = 0.0; this.d_type = 0; this.d_skew = 0.0; this.d_frq = 1.0; this.d_phs = 0.0; this.d_layer = 0; this.e = 0.0; this.e_type = 0; this.e_skew = 0.0; this.e_frq = 1.0; this.e_phs = 0.0; this.e_layer = 0; this.f = 0.0; this.f_type = 0; this.f_skew = 0.0; this.f_frq = 1.0; this.f_phs = 0.0; this.f_layer = 0; this.description = "org.jwildfire.create.tina.variation.reference.ReferenceFile synth.txt"; }
   transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let Vx = 0, Vy = 0, radius = 0, theta = 0; let theta_factor = 0; let s = 0, c = 0, mu = 0; let pair = new SynthFunc$SinCosPair(); switch (this.mode) { case SynthFunc.MODE_RAWCIRCLE: Vx = pAffineTP.x; Vy = pAffineTP.y; radius = sqrt(Vx * Vx + Vy * Vy); theta = atan2(Vx, Vy); theta_factor = this.synth_value(theta); radius = this.interpolate(radius, theta_factor, this.smooth); s = sin(theta); c = cos(theta); pVarTP.x += pAmount * radius * s; pVarTP.y += pAmount * radius * c; break; case SynthFunc.MODE_RAWY: Vx = pAffineTP.x; Vy = pAffineTP.y; theta_factor = this.synth_value(Vx); pVarTP.x += pAmount * Vx; pVarTP.y += pAmount * this.interpolate(Vy, theta_factor, this.smooth); break; case SynthFunc.MODE_RAWX: Vx = pAffineTP.x; Vy = pAffineTP.y; theta_factor = this.synth_value(Vy); pVarTP.x += pAmount * this.interpolate(Vx, theta_factor, this.smooth); pVarTP.y += pAmount * Vy; break; case SynthFunc.MODE_RAWXY: Vx = pAffineTP.x; Vy = pAffineTP.y; theta_factor = this.synth_value(Vy); pVarTP.x += pAmount * this.interpolate(Vx, theta_factor, this.smooth); theta_factor = this.synth_value(Vx); pVarTP.y += pAmount * this.interpolate(Vy, theta_factor, this.smooth); break; case SynthFunc.MODE_SPHERICAL: Vx = pAffineTP.x; Vy = pAffineTP.y; radius = pow(Vx * Vx + Vy * Vy + SynthFunc.EPS, (this.power + 1.0) / 2.0); theta = atan2(Vx, Vy); theta_factor = this.synth_value(theta); radius = this.interpolate(radius, theta_factor, this.smooth); s = sin(theta); c = cos(theta); pVarTP.x += pAmount * radius * s; pVarTP.y += pAmount * radius * c; break; case SynthFunc.MODE_BUBBLE: Vx = pAffineTP.x; Vy = pAffineTP.y; radius = sqrt(Vx * Vx + Vy * Vy) / ((Vx * Vx + Vy * Vy) / 4 + 1); theta = atan2(Vx, Vy); theta_factor = this.synth_value(theta); radius = this.interpolate(radius, theta_factor, this.smooth); s = sin(theta); c = cos(theta); pVarTP.x += pAmount * radius * s; pVarTP.y += pAmount * radius * c; break; case SynthFunc.MODE_BLUR_LEGACY: radius = (pContext.random() + pContext.random() + 0.002 * pContext.random()) / 2.002; theta = 2.0 * M_PI * pContext.random() - M_PI; Vx = radius * sin(theta); Vy = radius * cos(theta); radius = pow(radius * radius + SynthFunc.EPS, this.power / 2.0); theta_factor = this.synth_value(theta); radius = pAmount * this.interpolate(radius, theta_factor, this.smooth); pVarTP.x += Vx * radius; pVarTP.y += Vy * radius; break; case SynthFunc.MODE_BLUR_NEW: radius = 0.5 * (pContext.random() + pContext.random()); theta = 2 * M_PI * pContext.random() - M_PI; radius = pow(radius * radius + SynthFunc.EPS,  -this.power / 2.0); theta_factor = this.synth_value(theta); radius = this.interpolate(radius, theta_factor, this.smooth); s = sin(theta); c = cos(theta); pVarTP.x += pAmount * radius * s; pVarTP.y += pAmount * radius * c; break; case SynthFunc.MODE_BLUR_RING: radius = 1.0 + 0.1 * (pContext.random() + pContext.random() - 1.0) * this.power; theta = 2 * M_PI * pContext.random() - M_PI; theta_factor = this.synth_value(theta); radius = this.interpolate(radius, theta_factor, this.smooth); s = sin(theta); c = cos(theta); pVarTP.x += pAmount * radius * s; pVarTP.y += pAmount * radius * c; break; case SynthFunc.MODE_BLUR_RING2: theta = 2 * M_PI * pContext.random() - M_PI; radius = pow(pContext.random() + SynthFunc.EPS, this.power); radius = this.synth_value(theta) + 0.1 * radius; s = sin(theta); c = cos(theta); pVarTP.x += pAmount * radius * s; pVarTP.y += pAmount * radius * c; break; case SynthFunc.MODE_SHIFTNSTRETCH: Vx = pAffineTP.x; Vy = pAffineTP.y; radius = pow(Vx * Vx + Vy * Vy + SynthFunc.EPS, this.power / 2.0); theta = atan2(Vx, Vy) - 1.0 + this.synth_value(radius); s = sin(theta); c = cos(theta); pVarTP.x += pAmount * radius * s; pVarTP.y += pAmount * radius * c; break; case SynthFunc.MODE_SHIFTTANGENT: Vx = pAffineTP.x; Vy = pAffineTP.y; radius = pow(Vx * Vx + Vy * Vy + SynthFunc.EPS, this.power / 2.0); theta = atan2(Vx, Vy); s = sin(theta); c = cos(theta); mu = this.synth_value(radius) - 1.0; Vx += mu * c; Vy -= mu * s; pVarTP.x += pAmount * Vx; pVarTP.y += pAmount * Vy; break; case SynthFunc.MODE_SHIFTTHETA: Vx = pAffineTP.x; Vy = pAffineTP.y; radius = pow(Vx * Vx + Vy * Vy + SynthFunc.EPS, this.power / 2.0); theta = atan2(Vx, Vy) - 1.0 + this.synth_value(radius); s = sin(theta); c = cos(theta); radius = sqrt(Vx * Vx + Vy * Vy); pVarTP.x += pAmount * radius * s; pVarTP.y += pAmount * radius * c; break; case SynthFunc.MODE_BLUR_ZIGZAG: Vy = 1.0 + 0.1 * (pContext.random() + pContext.random() - 1.0) * this.power; theta = 2.0 * asin((pContext.random() - 0.5) * 2.0); theta_factor = this.synth_value(theta); Vy = this.interpolate(Vy, theta_factor, this.smooth); pVarTP.x += pAmount * (theta / M_PI); pVarTP.y += pAmount * (Vy - 1.0); break; case SynthFunc.MODE_SHIFTX: Vx = pAffineTP.x; Vy = pAffineTP.y; pVarTP.x += pAmount * (Vx + this.synth_value(Vy) - 1.0); pVarTP.y += pAmount * Vy; break; case SynthFunc.MODE_SHIFTY: Vx = pAffineTP.x; Vy = pAffineTP.y; pVarTP.x += pAmount * Vx; pVarTP.y += pAmount * (Vy + this.synth_value(Vx) - 1.0); break; case SynthFunc.MODE_SHIFTXY: Vx = pAffineTP.x; Vy = pAffineTP.y; pVarTP.x += pAmount * (Vx + this.synth_value(Vy) - 1.0); pVarTP.y += pAmount * (Vy + this.synth_value(Vx) - 1.0); break; case SynthFunc.MODE_SINUSOIDAL: Vx = pAffineTP.x; Vy = pAffineTP.y; pVarTP.x += pAmount * (this.synth_value(Vx) - 1.0 + (1.0 - this.mix) * sin(Vx)); pVarTP.y += pAmount * (this.synth_value(Vy) - 1.0 + (1.0 - this.mix) * sin(Vy)); break; case SynthFunc.MODE_SWIRL: Vx = pAffineTP.x; Vy = pAffineTP.y; radius = pow(Vx * Vx + Vy * Vy + SynthFunc.EPS, this.power / 2.0); this.synthsincos(radius, pair, this.smooth); s = pair.s; c = pair.c; pVarTP.x += pAmount * (s * Vx - c * Vy); pVarTP.y += pAmount * (c * Vx + s * Vy); break; case SynthFunc.MODE_HYPERBOLIC: Vx = pAffineTP.x; Vy = pAffineTP.y; radius = pow(Vx * Vx + Vy * Vy + SynthFunc.EPS, this.power / 2.0); theta = atan2(Vx, Vy); this.synthsincos(theta, pair, this.smooth); s = pair.s; c = pair.c; pVarTP.x += pAmount * s / radius; pVarTP.y += pAmount * c * radius; break; case SynthFunc.MODE_JULIA: Vx = pAffineTP.x; Vy = pAffineTP.y; radius = pow(Vx * Vx + Vy * Vy + SynthFunc.EPS, this.power / 4.0); theta = atan2(Vx, Vy) / 2.0; if (pContext.random() < 0.5) theta += M_PI; this.synthsincos(theta, pair, this.smooth); s = pair.s; c = pair.c; pVarTP.x += pAmount * radius * c; pVarTP.y += pAmount * radius * s; break; case SynthFunc.MODE_DISC: Vx = pAffineTP.x; Vy = pAffineTP.y; theta = atan2(Vx, Vy) / M_PI; radius = M_PI * pow(Vx * Vx + Vy * Vy + SynthFunc.EPS, this.power / 2.0); this.synthsincos(radius, pair, this.smooth); s = pair.s; c = pair.c; pVarTP.x = pAmount * s * theta; pVarTP.y = pAmount * c * theta; break; case SynthFunc.MODE_RINGS: Vx = pAffineTP.x; Vy = pAffineTP.y; radius = sqrt(Vx * Vx + Vy * Vy); theta = atan2(Vx, Vy); mu = this.power * this.power + SynthFunc.EPS; radius +=  -2.0 * mu * __toInt(((radius + mu) / (2.0 * mu))) + radius * (1.0 - mu); this.synthsincos(theta, pair, this.smooth); s = pair.s; c = pair.c; pVarTP.x += pAmount * s * radius; pVarTP.y += pAmount * c * radius; break; case SynthFunc.MODE_CYLINDER: Vx = pAffineTP.x; Vy = pAffineTP.y; radius = pow(Vx * Vx + Vy * Vy + SynthFunc.EPS, this.power / 2.0); this.synthsincos(Vx, pair, this.smooth); s = pair.s; c = pair.c; pVarTP.x += pAmount * radius * s; pVarTP.y += pAmount * radius * Vy; break; case SynthFunc.MODE_XMIRROR: Vx = pAffineTP.x; Vy = pAffineTP.y; mu = this.synth_value(Vx) - 1.0; Vy = 2.0 * mu - Vy; pVarTP.x += pAmount * Vx; pVarTP.y += pAmount * Vy; break; case SynthFunc.MODE_XYMIRROR: Vx = pAffineTP.x; Vy = pAffineTP.y; mu = this.synth_value(Vx) - 1.0; radius = this.synth_value(Vy) - 1.0; Vy = 2.0 * mu - Vy; Vx = 2.0 * radius - Vx; pVarTP.x += pAmount * Vx; pVarTP.y += pAmount * Vy; break; case SynthFunc.MODE_SPHERICAL2: Vx = pAffineTP.x; Vy = pAffineTP.y; radius = sqrt(Vx * Vx + Vy * Vy); theta = atan2(Vx, Vy); theta_factor = this.synth_value(theta); radius = this.interpolate(radius, theta_factor, this.smooth); radius = pow(radius, this.power); s = sin(theta); c = cos(theta); pVarTP.x += pAmount * radius * s; pVarTP.y += pAmount * radius * c; break; default: break; } if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
@@ -10450,6 +12438,9 @@ SynthFunc.LERP_BEZIER = 1;
 SynthFunc.SINCOS_MULTIPLY = 0;
 SynthFunc.SINCOS_MIXIN = 1;
 SynthFunc.EPS = SMALL_EPSILON;
+class SynthFunc$SinCosPair {
+  constructor() { this.s = 0; this.c = 0; }
+}
 CLASSES.SynthFunc = SynthFunc;
 
 // ---- TQMirrorFunc.java
@@ -10578,6 +12569,26 @@ class TanhFunc extends SimpleVariationFunc {
 }
 TanhFunc.serialVersionUID = 1;
 CLASSES.TanhFunc = TanhFunc;
+
+// ---- TanhqFunc.java
+// Tanhq by zephyrtronium http://zephyrtronium.deviantart.com/art/Quaternion-Apo-Plugin-Pack-165451482 */
+class TanhqFunc extends SimpleVariationFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let abs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z); let sysz = sqr(pAffineTP.y) + sqr(pAffineTP.z); let ni = pAmount / (sqr(pAffineTP.x) + sysz); let s = sin(abs_v); let c = cos(abs_v); let sh = sinh(pAffineTP.x); let ch = cosh(pAffineTP.x); let C = ch * s / abs_v; let B = sh * s / abs_v; let stcv = sh * c; let nstcv =  -stcv; let ctcv = ch * c; pVarTP.x += (stcv * ctcv + C * B * sysz) * ni; pVarTP.y += (nstcv * B * pAffineTP.y + C * pAffineTP.y * ctcv) * ni; pVarTP.z += (nstcv * B * pAffineTP.z + C * pAffineTP.z * ctcv) * ni; }
+  getName() { return "tanhq"; }
+}
+TanhqFunc.serialVersionUID = 1;
+CLASSES.TanhqFunc = TanhqFunc;
+
+// ---- TanqFunc.java
+// Tanq by zephyrtronium http://zephyrtronium.deviantart.com/art/Quaternion-Apo-Plugin-Pack-165451482 */
+class TanqFunc extends SimpleVariationFunc {
+  constructor() { super();  }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let abs_v = FastMath.hypot(pAffineTP.y, pAffineTP.z); let s = sin(pAffineTP.x); let sysz = sqr(pAffineTP.y) + sqr(pAffineTP.z); let ni = pAmount / (sqr(pAffineTP.x) + sysz); let c = cos(pAffineTP.x); let sh = sinh(abs_v); let ch = cosh(abs_v); let C = c * sh / abs_v; let B =  -s * sh / abs_v; let stcv = s * ch; let nstcv =  -stcv; let ctcv = c * ch; pVarTP.x += (stcv * ctcv + C * B * sysz) * ni; pVarTP.y += (nstcv * B * pAffineTP.y + C * pAffineTP.y * ctcv) * ni; pVarTP.z += (nstcv * B * pAffineTP.z + C * pAffineTP.z * ctcv) * ni; }
+  getName() { return "tanq"; }
+}
+TanqFunc.serialVersionUID = 1;
+CLASSES.TanqFunc = TanqFunc;
 
 // ---- TaperFunc.java
 class TaperFunc extends VariationFunc {
@@ -10839,6 +12850,51 @@ TradeFunc.PARAM_D2 = "d2";
 TradeFunc.paramNames = [TradeFunc.PARAM_R1, TradeFunc.PARAM_D1, TradeFunc.PARAM_R2, TradeFunc.PARAM_D2];
 CLASSES.TradeFunc = TradeFunc;
 
+// ---- TreeFunc.java
+// specified by the minimum capacity argument.
+// determine sign based on orientation of endpoint2 relative to endpoint1
+class TreeFunc extends VariationFunc {
+  constructor() { super(); this.nl = 0; this.level = 2; this.show_lines_param = 1; this.line_thickness_param = 0.5; this.line_thickness = 0; this.show_points_param = 0; this.point_thickness_param = 3.0; this.point_thickness = 0; this.line_fraction = 0; this.point_fraction = 0; this.line_threshold = 0; this.point_threshold = 0; this.bend_angle = 15.0; this.branch_angle = 37.0; this.branch_ratio = 0.65; this.xpoints = new TreeFunc$DynamicArray(1000); this.ypoints = new TreeFunc$DynamicArray(1000); this.endpoint1 = new TreeFunc$DoublePoint2D(); this.endpoint2 = new TreeFunc$DoublePoint2D(); }
+  tree(n, x, y, a, branchRadius) { let bendAngle = JMath.toRadians(this.bend_angle); let branchAngle = JMath.toRadians(this.branch_angle); let branchRatio = this.branch_ratio; let cx = x + MathLib.cos(a) * branchRadius; let cy = y + MathLib.sin(a) * branchRadius; this.xpoints.add(x); this.ypoints.add(y); this.xpoints.add(cx); this.ypoints.add(cy); if (n === 0) return ; this.tree(n - 1, cx, cy, a + bendAngle - branchAngle, branchRadius * branchRatio); this.tree(n - 1, cx, cy, a + bendAngle + branchAngle, branchRadius * branchRatio); this.tree(n - 1, cx, cy, a + bendAngle, branchRadius * (1 - branchRatio)); }
+  init(pContext, pLayer, pXForm, pAmount) { this.line_thickness = this.line_thickness_param / 100; this.nl = 0; let show_sum = this.show_lines_param + this.show_points_param; this.line_fraction = this.show_lines_param / show_sum; this.point_fraction = this.show_points_param / show_sum; this.line_threshold = this.line_fraction; this.point_threshold = this.line_fraction + this.point_fraction; this.line_thickness = this.line_thickness_param / 100; this.point_thickness = this.point_thickness_param / 100; }
+  getPointT(result) { result.x = this.xpoints.get(this.nl); result.y = this.ypoints.get(this.nl); this.nl++; if (this.nl >= this.xpoints.size()) this.nl = 0; }
+  plotLine(pContext, x1, y1, x2, y2) { let ydiff = y2 - y1; let xdiff = x2 - x1; let m = 0; if (xdiff === 0) m = 10000; else  m = ydiff / xdiff; let line_length = MathLib.sqrt((xdiff * xdiff) + (ydiff * ydiff)); let xout = 0, yout = 0; let xoffset = 0, yoffset = 0; let d = pContext.random() * line_length; xoffset = d / MathLib.sqrt(1 + m * m); if (x2 < x1) { xoffset =  -1 * xoffset; } yoffset = JMath.abs(m * xoffset); if (y2 < y1) { yoffset =  -1 * yoffset; } if (this.line_thickness !== 0) { xoffset += ((pContext.random() - 0.5) * this.line_thickness); yoffset += ((pContext.random() - 0.5) * this.line_thickness); } xout = x1 + xoffset; yout = y1 + yoffset; let value = new TreeFunc$DoublePoint2D(); value.x = xout; value.y = yout; return value; }
+  plotPoint(pContext, x1, y1) { let xout = 0, yout = 0; let xoffset = 0, yoffset = 0; if (this.point_thickness !== 0) { let roffset = pContext.random() * this.point_thickness; let rangle = (pContext.random() * M_2PI); xoffset = roffset * cos(rangle); yoffset = roffset * sin(rangle); } else  { xoffset = 0; yoffset = 0; } xout = x1 + xoffset; yout = y1 + yoffset; let value = new TreeFunc$DoublePoint2D(); value.x = xout; value.y = yout; return value; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let x1 = 0.0; let y1 = 0.0; let x2 = 0.0; let y2 = 0.0; let out = new TreeFunc$DoublePoint2D(); this.getPointT(this.endpoint1); x1 = this.endpoint1.x; y1 = this.endpoint1.y; this.getPointT(this.endpoint2); x2 = this.endpoint2.x; y2 = this.endpoint2.y; let rnd = pContext.random(); if (rnd < this.line_threshold) { out = this.plotLine(pContext, x1, y1, x2, y2); } else  if (rnd <= this.point_threshold) { out = this.plotPoint(pContext, x1, y1); } pVarTP.x += pAmount * out.x; pVarTP.y += pAmount * out.y; pVarTP.x += pAmount * out.x; pVarTP.y += pAmount * out.y; if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getParameterNames() { return TreeFunc.paramNames; }
+  getParameterValues() { return [this.level, this.show_lines_param, this.line_thickness_param, this.bend_angle, this.branch_angle, this.branch_ratio, this.show_points_param, this.point_thickness_param]; }
+  setParameter(pName, pValue) { if (__strEq(TreeFunc.PARAM_LEVEL, pName, true)) { this.level = this.limitIntVal(Tools.FTOI(pValue), 1, 10); this.xpoints.clear(); this.ypoints.clear(); this.tree(this.level, 0.0, 0.0, JMath.PI / 2.0, 2); } else  if (__strEq(TreeFunc.PARAM_SHOW_LINES, pName, true)) this.show_lines_param = __toInt(pValue); else  if (__strEq(TreeFunc.PARAM_LINE_THICKNESS, pName, true)) this.line_thickness_param = pValue; else  if (__strEq(TreeFunc.PARAM_BEND_ANGLE, pName, true)) { this.bend_angle = pValue; this.xpoints.clear(); this.ypoints.clear(); this.tree(this.level, 0.0, 0.0, JMath.PI / 2.0, 2); } else  if (__strEq(TreeFunc.PARAM_BRANCH_ANGLE, pName, true)) { this.branch_angle = pValue; this.xpoints.clear(); this.ypoints.clear(); this.tree(this.level, 0.0, 0.0, JMath.PI / 2.0, 2); } else  if (__strEq(TreeFunc.PARAM_BRANCH_RATIO, pName, true)) { this.branch_ratio = pValue; this.xpoints.clear(); this.ypoints.clear(); this.tree(this.level, 0.0, 0.0, JMath.PI / 2.0, 2); } else  if (__strEq(TreeFunc.PARAM_SHOW_POINTS, pName, true)) this.show_points_param = __toInt(pValue); else  if (__strEq(TreeFunc.PARAM_POINT_THICKNESS, pName, true)) this.point_thickness_param = pValue; else  throw new Error("TreeFunc"); }
+  getName() { return "tree_js"; }
+  randomize() { this.show_points_param = __toInt((JMath.random() * 11)); this.show_lines_param = (this.show_points_param === 0) ? 1 : __toInt((JMath.random() * 11)); this.line_thickness_param = JMath.random() * 10.0; this.point_thickness_param = JMath.random() * 10.0; this.bend_angle = JMath.random() * 180.0 - 90.0; this.branch_angle = JMath.random() * 180.0 - 90.0; this.branch_ratio = JMath.random() * 0.8 + 0.1; this.level = __toInt((JMath.random() * 10 + 1)); this.setParameter(TreeFunc.PARAM_LEVEL, this.level); }
+  static get __paramKinds() { return "iiddddid"; }
+}
+TreeFunc.serialVersionUID = 1;
+TreeFunc.PARAM_LEVEL = "level";
+TreeFunc.PARAM_SHOW_LINES = "show_lines";
+TreeFunc.PARAM_LINE_THICKNESS = "line_thickness";
+TreeFunc.PARAM_SHOW_POINTS = "show_points";
+TreeFunc.PARAM_POINT_THICKNESS = "point_thickness";
+TreeFunc.PARAM_BEND_ANGLE = "bend_angle";
+TreeFunc.PARAM_BRANCH_ANGLE = "branch_angle";
+TreeFunc.PARAM_BRANCH_RATIO = "branch_ratio";
+TreeFunc.paramNames = [TreeFunc.PARAM_LEVEL, TreeFunc.PARAM_SHOW_LINES, TreeFunc.PARAM_LINE_THICKNESS, TreeFunc.PARAM_BEND_ANGLE, TreeFunc.PARAM_BRANCH_ANGLE, TreeFunc.PARAM_BRANCH_RATIO, TreeFunc.PARAM_SHOW_POINTS, TreeFunc.PARAM_POINT_THICKNESS];
+class TreeFunc$DynamicArray {
+  constructor(...__a) { this.data = null; this.f$size = 0; if (__a.length === 0) {  this.data = new Float64Array(16); this.f$size = 0; } else if (__a.length === 1) { let capacity = __a[0]; if (capacity < 16) capacity = 16; this.data = new Float64Array(capacity); this.f$size = 0; } }
+  ensureCapacity(minCapacity) { let oldCapacity = this.data.length; if (minCapacity > oldCapacity) { let newCapacity = (Math.imul(oldCapacity, 2)); if (newCapacity < minCapacity) newCapacity = minCapacity; this.data = Arrays.copyOf(this.data, newCapacity); } }
+  size() { return this.f$size; }
+  isEmpty() { return this.f$size === 0; }
+  rangeCheck(index) { if (index >= this.f$size || index < 0) throw new Error("TreeFunc$DynamicArray"); }
+  get(index) { this.rangeCheck(index); return this.data[index]; }
+  add(element) { this.ensureCapacity(this.f$size + 1); this.data[this.f$size++] = element; return true; }
+  clear() { this.f$size = 0; }
+  set(index, element) { this.rangeCheck(index); let oldValue = this.data[index]; this.data[index] = element; return oldValue; }
+  capacity() { return this.data.length; }
+}
+class TreeFunc$DoublePoint2D {
+  constructor() { this.x = 0; this.y = 0; }
+}
+CLASSES.TreeFunc = TreeFunc;
+
 // ---- TriLatticeFunc.java
 class TriLatticeFunc extends VariationFunc {
   constructor() { super(); this.scale = 2.0; this.morph = 1.0; }
@@ -10854,6 +12910,31 @@ TriLatticeFunc.PARAM_SCALE = "scale";
 TriLatticeFunc.PARAM_MORPH = "morph";
 TriLatticeFunc.paramNames = [TriLatticeFunc.PARAM_SCALE, TriLatticeFunc.PARAM_MORPH];
 CLASSES.TriLatticeFunc = TriLatticeFunc;
+
+// ---- TriangleFunc.java
+// Reference http://math.stackexchange.com/questions/18686/uniform-random-point-in-triangle
+// uniform sampling:  http://math.stackexchange.com/questions/18686/uniform-random-point-in-triangle
+class TriangleFunc extends VariationFunc {
+  constructor() { super(); this.x1 =  -0.20; this.y1 =  -0.10; this.z1 = 0.0; this.x2 = 0.20; this.y2 =  -0.10; this.z2 = 0.0; this.x3 = 0.20; this.y3 = 0.10; this.z3 = 0.0; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let sqrt_r1 = MathLib.sqrt(pContext.random()); let r2 = pContext.random(); let a = 1.0 - sqrt_r1; let b = sqrt_r1 * (1.0 - r2); let c = r2 * sqrt_r1; let dx = a * this.x1 + b * this.x2 + c * this.x3; let dy = a * this.y1 + b * this.y2 + c * this.y3; let dz = a * this.z1 + b * this.z2 + c * this.z3; pVarTP.x = pAmount * dx; pVarTP.y = pAmount * dy; pVarTP.z = pAmount * dz; }
+  getName() { return "triangle"; }
+  getParameterNames() { return TriangleFunc.additionalParamNames; }
+  getParameterValues() { return [this.x1, this.y1, this.z1, this.x2, this.y2, this.z2, this.x3, this.y3, this.z3]; }
+  setParameter(pName, pValue) { if (__strEq(pName, TriangleFunc.PARAM_X1, true)) { this.x1 = pValue; } else  if (__strEq(pName, TriangleFunc.PARAM_Y1, true)) { this.y1 = pValue; } else  if (__strEq(pName, TriangleFunc.PARAM_Z1, true)) { this.z1 = pValue; } else  if (__strEq(pName, TriangleFunc.PARAM_X2, true)) { this.x2 = pValue; } else  if (__strEq(pName, TriangleFunc.PARAM_Y2, true)) { this.y2 = pValue; } else  if (__strEq(pName, TriangleFunc.PARAM_Z2, true)) { this.z2 = pValue; } else  if (__strEq(pName, TriangleFunc.PARAM_X3, true)) { this.x3 = pValue; } else  if (__strEq(pName, TriangleFunc.PARAM_Y3, true)) { this.y3 = pValue; } else  if (__strEq(pName, TriangleFunc.PARAM_Z3, true)) { this.z3 = pValue; } else  throw new Error("TriangleFunc"); }
+  static get __paramKinds() { return "ddddddddd"; }
+}
+TriangleFunc.serialVersionUID = 1;
+TriangleFunc.PARAM_X1 = "x1";
+TriangleFunc.PARAM_Y1 = "y1";
+TriangleFunc.PARAM_Z1 = "z1";
+TriangleFunc.PARAM_X2 = "x2";
+TriangleFunc.PARAM_Y2 = "y2";
+TriangleFunc.PARAM_Z2 = "z2";
+TriangleFunc.PARAM_X3 = "x3";
+TriangleFunc.PARAM_Y3 = "y3";
+TriangleFunc.PARAM_Z3 = "z3";
+TriangleFunc.additionalParamNames = [TriangleFunc.PARAM_X1, TriangleFunc.PARAM_Y1, TriangleFunc.PARAM_Z1, TriangleFunc.PARAM_X2, TriangleFunc.PARAM_Y2, TriangleFunc.PARAM_Z2, TriangleFunc.PARAM_X3, TriangleFunc.PARAM_Y3, TriangleFunc.PARAM_Z3];
+CLASSES.TriangleFunc = TriangleFunc;
 
 // ---- Truchet2Func.java
 // truchet2 by tatasz
@@ -10963,6 +13044,29 @@ TruchetFunc.PARAM_SEED = "seed";
 TruchetFunc.PARAM_DIRECT_COLOR = "direct_color";
 TruchetFunc.paramNames = [TruchetFunc.PARAM_EXTENDED, TruchetFunc.PARAM_EXPONENT, TruchetFunc.PARAM_ARC_WIDTH, TruchetFunc.PARAM_ROTATION, TruchetFunc.PARAM_SIZE, TruchetFunc.PARAM_SEED, TruchetFunc.PARAM_DIRECT_COLOR];
 CLASSES.TruchetFunc = TruchetFunc;
+
+// ---- TruchetHexCropFunc.java
+// truchet_hex_crop from Tatyana Zabanova converted by Brad Stefanov
+// https://www.deviantart.com/tatasz/art/Truchet-Hex-Crop-and-Truchet-Hex-Fill-Plugins-801687540
+class TruchetHexCropFunc extends VariationFunc {
+  constructor() { super(); this.wd = 0.05; this.mode = 0; this.inv = 0; this.seed = 13; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let x = 0.57735026918962576450914878050196 * pAffineTP.x - pAffineTP.y / 3.0; let z = 2.0 * pAffineTP.y / 3.0; let y =  -x - z; let rx = round(x); let ry = round(y); let rz = round(z); let x_diff = JMath.abs(rx - x); let y_diff = JMath.abs(ry - y); let z_diff = JMath.abs(rz - z); if ((x_diff > y_diff) && (x_diff > z_diff)) { rx =  -ry - rz; } else  if (y_diff > z_diff) { ry =  -rx - rz; } else  { rz =  -rx - ry; } let FX_h = TruchetHexCropFunc.M_SQRT3 * rx + TruchetHexCropFunc.M_SQRT3_2 * rz; let FY_h = 1.5 * rz; let FX = pAffineTP.x - FX_h; let FY = pAffineTP.y - FY_h; let add = 0.0; if (this.seed === 1) { if (((rx) % 2 === 0) && ((rz) % 2 === 0)) { add = 1.0471975511965977461542144610932; } } if (this.seed >= 2) { let hash_f = sin(FX_h * 12.9898 + FY_h * 78.233 + (this.seed)) * 43758.5453; hash_f = hash_f - floor(hash_f); if (hash_f < 0.5) { add = 1.0471975511965977461542144610932; } } let angle = atan2(FY, FX) + 0.52359877559829887307710723054658 - add; let coef = 0.47746482927568600730665129011754; let angle2 = floor(angle * coef) / coef + 0.52359877559829887307710723054658 + add; let x0 = cos(angle2); let y0 = sin(angle2); let dist = sqrt(sqr(FX - x0) + sqr(FY - y0)); let d1 = 0.5 + this.wd; let d2 = 0.5 - this.wd; if (this.inv === 1) { if ((dist > d1) || (dist < d2)) { if (this.mode < 0.5) { FX = 0.0; FY = 0.0; } else  { if (this.mode < 1.5) { FX = x0; FY = y0; } else  { let rangle = atan2(FY - y0, FX - x0); let D = 0; if (pContext.random() < 0.5) { D = d1; } else  { D = d2; } FX = x0 + cos(rangle) * D; FY = y0 + sin(rangle) * D; } } } } else  { if ((dist < d1) && (dist > d2)) { if (this.mode < 0.5) { FX = 0.0; FY = 0.0; } else  { if (this.mode < 1.5) { FX = x0; FY = y0; } else  { let rangle = atan2(FY - y0, FX - x0); let D = 0; if (pContext.random() < 0.5) { D = d1; } else  { D = d2; } FX = x0 + cos(rangle) * D; FY = y0 + sin(rangle) * D; } } } } pVarTP.x += (FX + FX_h) * pAmount; pVarTP.y += (FY + FY_h) * pAmount; }
+  getParameterNames() { return TruchetHexCropFunc.paramNames; }
+  getParameterValues() { return [this.wd, this.mode, this.inv, this.seed]; }
+  setParameter(pName, pValue) { if (__strEq(TruchetHexCropFunc.PARAM_WD, pName, true)) this.wd = this.limitVal(pValue, 0, 5); else  if (__strEq(TruchetHexCropFunc.PARAM_MODE, pName, true)) this.mode = __toInt(this.limitVal(pValue, 0, 2)); else  if (__strEq(TruchetHexCropFunc.PARAM_INV, pName, true)) this.inv = __toInt(this.limitVal(pValue, 0, 1)); else  if (__strEq(TruchetHexCropFunc.PARAM_SEED, pName, true)) this.seed = __toInt(pValue); else  throw new Error("TruchetHexCropFunc"); }
+  getName() { return "truchet_hex_crop"; }
+  randomize() { this.wd = JMath.random() * 0.5; this.mode = __toInt((JMath.random() * 3)); this.inv = __toInt((JMath.random() * 2)); this.seed = __toInt((JMath.random() * 1000000)); }
+  static get __paramKinds() { return "diii"; }
+}
+TruchetHexCropFunc.serialVersionUID = 1;
+TruchetHexCropFunc.PARAM_WD = "wd";
+TruchetHexCropFunc.PARAM_MODE = "mode";
+TruchetHexCropFunc.PARAM_INV = "inv";
+TruchetHexCropFunc.PARAM_SEED = "seed";
+TruchetHexCropFunc.paramNames = [TruchetHexCropFunc.PARAM_WD, TruchetHexCropFunc.PARAM_MODE, TruchetHexCropFunc.PARAM_INV, TruchetHexCropFunc.PARAM_SEED];
+TruchetHexCropFunc.M_SQRT3_2 = 0.86602540378443864676372317075249;
+TruchetHexCropFunc.M_SQRT3 = 1.7320508075688772935274463415059;
+CLASSES.TruchetHexCropFunc = TruchetHexCropFunc;
 
 // ---- TruchetHexFillFunc.java
 // truchet_hex_fill from Tatyana Zabanova converted by Brad Stefanov and
@@ -11867,6 +13971,41 @@ XHeartFunc.RESSOURCE_DESCRIPTION = "description";
 XHeartFunc.ressourceNames = [XHeartFunc.RESSOURCE_DESCRIPTION];
 CLASSES.XHeartFunc = XHeartFunc;
 
+// ---- XTrbFunc.java
+// // xtrb by Xyrus02, http://xyrus02.deviantart.com/art/XTrb-Plugin-for-Apophysis-136800563
+// xtrb by Xyrus02, http://xyrus02.deviantart.com/art/XTrb-Plugin-for-Apophysis-136800563
+class XTrbFunc extends VariationFunc {
+  constructor() { super(); this.power = 2; this.radius = 1.0; this.width = 0.5; this.dist = 1.0; this.a = 1.0; this.b = 1.0; this.width1 = 0; this.width2 = 0; this.width3 = 0; this.sinC = 0; this.cosC = 0; this.ab = 0; this.ac = 0; this.ba = 0; this.bc = 0; this.ca = 0; this.cb = 0; this.Ha = 0; this.Hb = 0; this.Hc = 0; this.S2a = 0; this.S2b = 0; this.S2c = 0; this.S2bc = 0; this.S2ab = 0; this.S2ac = 0; this.absN = 0; this.cN = 0; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let Alpha = 0, Beta = 0, OffsetAl = 0, OffsetBe = 0, OffsetGa = 0, X = 0, Y = 0; let M = 0, N = 0; { let to = new XTrbFunc$DirectTrilinearTO(); this.DirectTrilinear(pAffineTP.x, pAffineTP.y, to); Alpha = to.Al; Beta = to.Be; } M = __toInt(JMath.floor(Alpha / this.S2a)); OffsetAl = Alpha - M * this.S2a; N = __toInt(JMath.floor(Beta / this.S2b)); OffsetBe = Beta - N * this.S2b; OffsetGa = this.S2c - this.ac * OffsetAl - this.bc * OffsetBe; if (OffsetGa > 0) { let to = new XTrbFunc$HexTo(); this.Hex(pContext, OffsetAl, OffsetBe, OffsetGa, to); Alpha = to.Al1; Beta = to.Be1; } else  { OffsetAl = this.S2a - OffsetAl; OffsetBe = this.S2b - OffsetBe; OffsetGa =  -OffsetGa; { let to = new XTrbFunc$HexTo(); this.Hex(pContext, OffsetAl, OffsetBe, OffsetGa, to); Alpha = to.Al1; Beta = to.Be1; } Alpha = this.S2a - Alpha; Beta = this.S2b - Beta; } Alpha = Alpha + M * this.S2a; Beta = Beta + N * this.S2b; { let to = new XTrbFunc$InverseTrilinearTO(); this.InverseTrilinear(pContext, pAmount, Alpha, Beta, to); X = to.x; Y = to.y; } pVarTP.x += pAmount * X; pVarTP.y += pAmount * Y; if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getParameterNames() { return XTrbFunc.paramNames; }
+  getParameterValues() { return [this.power, this.radius, this.width, this.dist, this.a, this.b]; }
+  setParameter(pName, pValue) { if (__strEq(XTrbFunc.PARAM_POWER, pName, true)) this.power = Tools.FTOI(pValue); else  if (__strEq(XTrbFunc.PARAM_RADIUS, pName, true)) this.radius = pValue; else  if (__strEq(XTrbFunc.PARAM_WIDTH, pName, true)) this.width = pValue; else  if (__strEq(XTrbFunc.PARAM_DIST, pName, true)) this.dist = pValue; else  if (__strEq(XTrbFunc.PARAM_A, pName, true)) this.a = pValue; else  if (__strEq(XTrbFunc.PARAM_B, pName, true)) this.b = pValue; else  throw new Error("XTrbFunc"); }
+  getName() { return "xtrb"; }
+  init(pContext, pLayer, pXForm, pAmount) { let angle_Br = 0.047 + this.a; let angle_Cr = 0.047 + this.b; let angle_Ar = M_PI - angle_Br - angle_Cr; let sinA2 = 0, cosA2 = 0; sinA2 = sin(0.5 * angle_Ar); cosA2 = cos(0.5 * angle_Ar); let sinB2 = 0, cosB2 = 0; sinB2 = sin(0.5 * angle_Br); cosB2 = cos(0.5 * angle_Br); let sinC2 = 0, cosC2 = 0; sinC2 = sin(0.5 * angle_Cr); cosC2 = cos(0.5 * angle_Cr); this.sinC = sin(angle_Cr); this.cosC = cos(angle_Cr); let a = this.radius * (sinC2 / cosC2 + sinB2 / cosB2); let b = this.radius * (sinC2 / cosC2 + sinA2 / cosA2); let c = this.radius * (sinB2 / cosB2 + sinA2 / cosA2); this.width1 = 1.0 - this.width; this.width2 = 2.0 * this.width; this.width3 = 1.0 - this.width * this.width; let S2 = this.radius * (a + b + c); this.Ha = S2 / a / 6.0; this.Hb = S2 / b / 6.0; this.Hc = S2 / c / 6.0; this.ab = a / b; this.ac = a / c; this.ba = b / a; this.bc = b / c; this.ca = c / a; this.cb = c / b; this.S2a = 6.0 * this.Ha; this.S2b = 6.0 * this.Hb; this.S2c = 6.0 * this.Hc; this.S2bc = S2 / (b + c) / 6.0; this.S2ab = S2 / (a + b) / 6.0; this.S2ac = S2 / (a + c) / 6.0; this.absN = __toInt(fabs(this.power)); this.cN = this.dist / this.power / 2.0; }
+  DirectTrilinear(x, y, res) { let U = y + this.radius; let V = x * this.sinC - y * this.cosC + this.radius; res.Al = U; res.Be = V; }
+  InverseTrilinear(pContext, pAmount, Al, Be, res) { let inx = (Be - this.radius + (Al - this.radius) * this.cosC) / this.sinC; let iny = Al - this.radius; let angle = (atan2(iny, inx) + M_2PI * (pContext.random(Integer.MAX_VALUE) % this.absN)) / this.power; let r = pAmount * pow(inx * inx + iny * iny, this.cN); let sina = sin(angle); let cosa = cos(angle); res.x = r * cosa; res.y = r * sina; }
+  Hex(pContext, Al, Be, Ga, res) { let Ga1 = 0, De1 = 0, R = 0; R = pContext.random(); if (Be < Al) { if (Ga < Be) { if (R >= this.width3) { De1 = this.width * Be; Ga1 = this.width * Ga; } else  { Ga1 = this.width1 * Ga + this.width2 * this.Hc * Ga / Be; De1 = this.width1 * Be + this.width2 * this.S2ab * (3 - Ga / Be); } res.Al1 = this.S2a - this.ba * De1 - this.ca * Ga1; res.Be1 = De1; } else  { if (Ga < Al) { if (R >= this.width3) { Ga1 = this.width * Ga; De1 = this.width * Be; } else  { De1 = this.width1 * Be + this.width2 * this.Hb * Be / Ga; Ga1 = this.width1 * Ga + this.width2 * this.S2ac * (3 - Be / Ga); } res.Al1 = this.S2a - this.ba * De1 - this.ca * Ga1; res.Be1 = De1; } else  { if (R >= this.width3) { res.Al1 = this.width * Al; res.Be1 = this.width * Be; } else  { res.Be1 = this.width1 * Be + this.width2 * this.Hb * Be / Al; res.Al1 = this.width1 * Al + this.width2 * this.S2ac * (3 - Be / Al); } } } } else  { if (Ga < Al) { if (R >= this.width3) { De1 = this.width * Al; Ga1 = this.width * Ga; } else  { Ga1 = this.width1 * Ga + this.width2 * this.Hc * Ga / Al; De1 = this.width1 * Al + this.width2 * this.S2ab * (3 - Ga / Al); } res.Be1 = this.S2b - this.ab * De1 - this.cb * Ga1; res.Al1 = De1; } else  { if (Ga < Be) { if (R >= this.width3) { Ga1 = this.width * Ga; De1 = this.width * Al; } else  { De1 = this.width1 * Al + this.width2 * this.Ha * Al / Ga; Ga1 = this.width1 * Ga + this.width2 * this.S2bc * (3 - Al / Ga); } res.Be1 = this.S2b - this.ab * De1 - this.cb * Ga1; res.Al1 = De1; } else  { if (R >= this.width3) { res.Be1 = this.width * Be; res.Al1 = this.width * Al; } else  { res.Al1 = this.width1 * Al + this.width2 * this.Ha * Al / Be; res.Be1 = this.width1 * Be + this.width2 * this.S2bc * (3 - Al / Be); } } } } }
+  static get __paramKinds() { return "iddddd"; }
+}
+XTrbFunc.serialVersionUID = 1;
+XTrbFunc.PARAM_POWER = "power";
+XTrbFunc.PARAM_RADIUS = "radius";
+XTrbFunc.PARAM_WIDTH = "width";
+XTrbFunc.PARAM_DIST = "dist";
+XTrbFunc.PARAM_A = "a";
+XTrbFunc.PARAM_B = "b";
+XTrbFunc.paramNames = [XTrbFunc.PARAM_POWER, XTrbFunc.PARAM_RADIUS, XTrbFunc.PARAM_WIDTH, XTrbFunc.PARAM_DIST, XTrbFunc.PARAM_A, XTrbFunc.PARAM_B];
+class XTrbFunc$DirectTrilinearTO {
+  constructor() { this.Al = 0; this.Be = 0; }
+}
+class XTrbFunc$InverseTrilinearTO {
+  constructor() { this.x = 0; this.y = 0; }
+}
+class XTrbFunc$HexTo {
+  constructor() { this.Al1 = 0; this.Be1 = 0; }
+}
+CLASSES.XTrbFunc = XTrbFunc;
+
 // ---- YFunc.java
 // y by Michael Faber,  http://michaelfaber.deviantart.com/art/The-Lost-Variations-258913970 */
 class YFunc extends VariationFunc {
@@ -12033,3 +14172,11 @@ ZigzagFunc.serialVersionUID = 1;
 ZigzagFunc.PARAM_PERIOD = "period";
 ZigzagFunc.paramNames = [ZigzagFunc.PARAM_PERIOD];
 CLASSES.ZigzagFunc = ZigzagFunc;
+
+// parameter kinds taken from the Java run (values built at run time)
+Object.defineProperty(FractDragonWFFunc, '__paramKinds', { value: "iddddiddidiiiidddddii" });
+Object.defineProperty(FractJuliaWFFunc, '__paramKinds', { value: "iddddiiddidiiiidddddii" });
+Object.defineProperty(FractMandelbrotWFFunc, '__paramKinds', { value: "iddddiiidiiiidddddii" });
+Object.defineProperty(FractMeteorsWFFunc, '__paramKinds', { value: "iddddiidiiiidddddii" });
+Object.defineProperty(FractPearlsWFFunc, '__paramKinds', { value: "iddddiddidiiiidddddii" });
+Object.defineProperty(FractSalamanderWFFunc, '__paramKinds', { value: "iddddiddidiiiidddddii" });

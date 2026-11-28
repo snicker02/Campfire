@@ -82,6 +82,7 @@ export const JMath = {
   copySign: (m, s) => (s < 0 || Object.is(s, -0)) ? -Math.abs(m) : Math.abs(m),
   toRadians: (d) => d / 180.0 * Math.PI, toDegrees: (r) => r * 180.0 / Math.PI,
   floorMod: (a, b) => ((a % b) + b) % b, floorDiv: (a, b) => Math.floor(a / b),
+  IEEEremainder: (x, y) => x - y * Math.round(x / y),
   random: Math.random,
 };
 
@@ -103,7 +104,7 @@ export const Double = {
   isNaN: (x) => x !== x, isInfinite: (x) => x === Infinity || x === -Infinity,
 };
 export const Float = { MAX_VALUE: 3.4028234663852886e38, MIN_VALUE: 1.401298464324817e-45 };
-export const Integer = { MAX_VALUE: 2147483647, MIN_VALUE: -2147483648 };
+export const Integer = { MAX_VALUE: 2147483647, MIN_VALUE: -2147483648, hashCode: (x) => x | 0, valueOf: (x) => x | 0 };
 export const Long = { MAX_VALUE: 9223372036854775807, MIN_VALUE: -9223372036854775808 };
 export const System = {
   arraycopy(src, sp, dst, dp, n) {
