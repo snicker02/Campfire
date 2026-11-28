@@ -67,6 +67,7 @@ label.inline { display: inline-flex; align-items: center; gap: 4px; color: var(-
 .btnrow { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 .btnrow.small button { padding: 3px 7px; font-size: 12px; }
 .muted { color: var(--mut); font-size: 12px; }
+.credit { color: var(--mut); font-size: 11px; text-align: center; margin: 18px 0 4px; opacity: .8; }
 .seg { display: inline-flex; }
 .seg button { border-radius: 0; margin-left: -1px; }
 .seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }

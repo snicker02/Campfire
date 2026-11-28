@@ -86,7 +86,7 @@ JWF=/path/to/JWildfire/src/org/jwildfire/create/tina/variation tools/build_varia
 
 ## Changelog
 
-- **0.1.3**: faster. Preview now renders at screen (CSS) pixels like JWildfire's preview instead of device pixels (about 4× less work on HiDPI screens; "Device pixels" is still an option). Uses all CPU cores by default, with a Threads setting. The iteration loop is about 25% faster (leaner point setup, no per-sample copy when there's no final transform, folded projection). Tone mapping reuses its buffers.
+- **0.1.3**: added a "Created with help from Claude AI" credit to the About panel and README. Faster. Preview now renders at screen (CSS) pixels like JWildfire's preview instead of device pixels (about 4× less work on HiDPI screens; "Device pixels" is still an option). Uses all CPU cores by default, with a Threads setting. The iteration loop is about 25% faster (leaner point setup, no per-sample copy when there's no final transform, folded projection). Tone mapping reuses its buffers.
 - **0.1.2**: renamed to Campfire. Saved settings and the last flame move to `campfire.*` storage keys; anything saved under the earlier names is carried over on first load.
 - **0.1.1**: renamed from Ekpyrosis to Spark; added a not-affiliated note.
 - **0.1.0**: first release: worker renderer, JWildfire-compatible files, 630 validated variations, triangle editor, random generator, PNG render, phone layout.
@@ -97,3 +97,7 @@ The renderer pipeline, filters, tone mapping and all variation code are derived 
 (Copyright © 1995–2021 Andreas Maschke and the JWildfire contributors). JWildfire is licensed under the GNU LGPL 2.1 or later.
 Individual variation authors are credited in the comments of `generated.js`, copied from the Java sources.
 The example flames are JWildfire's own. Campfire is distributed under the same licence: GNU LGPL 2.1 or later (see `LICENSE`).
+
+---
+
+Created with help from Claude AI
