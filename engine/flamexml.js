@@ -1,7 +1,7 @@
 // flamexml.js — read/write JWildfire, flam3 and Apophysis .flame XML.
 // Attribute names and semantics follow JWildfire's AbstractFlameReader / JWFFlameWriter.
 import { newFlame, newLayer, newXForm, identity6, isIdentity, PALETTE_SIZE } from './flame.js';
-import { hasVariation, resolveName, variationInfo, isKnownUnsupported, createVariation } from './variations/registry.js';
+import { hasVariation, resolveName, variationInfo, isKnownUnsupported, createVariation, isDynamicVariation, allParamNames, visibleParams } from './variations/registry.js';
 
 const unesc = (s) => s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -133,6 +133,8 @@ function parseXForm(attrs, isFinal, warnings) {
         if (attrs.has(pk)) { params[p.name] = num(attrs.get(pk)); used.add(pk); }
         else params[p.name] = p.value;
       }
+      // a variation with a dynamic parameter list may have saved parameters that are hidden at its defaults
+      if (isDynamicVariation(name)) for (const pn of allParamNames(name)) { const pk = raw + '_' + pn; if (!(pn in params) && attrs.has(pk)) { params[pn] = num(attrs.get(pk)); used.add(pk); } }
       const vr = { name, amount: num(val), params, priority: null };
       // text resources (formulas of the plot variations), hex-encoded UTF-8 as JWildfire writes them
       const resNames = resourceNames(name);
@@ -270,7 +272,9 @@ function xformXML(xf, tag, isFinal) {
     const n = seen.get(v.name) || 0; seen.set(v.name, n + 1);
     const raw = n ? `${v.name}#${n}` : v.name;
     s += attr(raw, fmt(v.amount));
-    for (const [pn, pv] of Object.entries(v.params || {})) s += attr(raw + '_' + pn, fmt(pv));
+    // as JWildfire: the parameters that apply (a dynamic variation hides the others, which keep their values here)
+    if (isDynamicVariation(v.name)) for (const p of visibleParams(v.name, v.params)) s += attr(raw + '_' + p.name, fmt(p.value));
+    else for (const [pn, pv] of Object.entries(v.params || {})) s += attr(raw + '_' + pn, fmt(pv));
     if (v.priority !== null && v.priority !== undefined) s += attr(raw + '_fx_priority', String(v.priority));
     for (const [rn, rv] of Object.entries(v.res || {})) s += attr(raw + '_' + rn, textToHex(rv));
   }
@@ -315,7 +319,7 @@ function flameAttrsXML(f, appVersion) {
   return s;
 }
 
-export function flameToXML(f, appVersion = '0.6.4') {
+export function flameToXML(f, appVersion = '0.6.5') {
   if (f.layers.length === 1) {
     const L = f.layers[0];
     let s = `<flame${flameAttrsXML(f, appVersion)}>\n`;

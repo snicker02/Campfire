@@ -27,6 +27,12 @@ float c_cbrt(float x) { return x < 0.0 ? -pow(-x, 1.0 / 3.0) : pow(x, 1.0 / 3.0)
 float c_hypot(float x, float y) { return sqrt(x * x + y * y); }
 float c_copysign(float m, float s) { return s < 0.0 ? -abs(m) : abs(m); }
 bool c_isfinite(float x) { return !isnan(x) && !isinf(x); }
+// space_group's cell hash: int h = a * 73856093 ^ b * 19349663 ^ c * 83492791; h ^= h >>> 13; h *= 0x5bd1e995; h ^= h >>> 15
+float c_jhash3(int a, int b, int c) {
+  uint h = (uint(a) * 73856093u) ^ (uint(b) * 19349663u) ^ (uint(c) * 83492791u);
+  h ^= h >> 13u; h *= 0x5bd1e995u; h ^= h >> 15u;
+  return float(h & 0x7fffffffu) / 2147483648.0;
+}
 float c_erf(float z) {
   float t = 1.0 / (1.0 + 0.5 * abs(z));
   float a = 1.0 - t * exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));

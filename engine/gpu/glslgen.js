@@ -6,6 +6,7 @@
 import { GPU_VARS } from './gpuvars.js';
 import { GLSL_PRELUDE } from './prelude.js';
 import { createVariation, resolveName } from '../variations/registry.js';
+import { tableFor } from './gputables.js';
 
 const EPS = 1e-8;
 export const PAR_W = 4096;
@@ -49,8 +50,9 @@ function paramValues(v, g) {
   if (f) {
     for (const [pn, pv] of Object.entries(v.params || {})) { try { f.setParameter(pn, pv); } catch (e) { } }
     for (const [pn, pv] of Object.entries(v.params || {})) { try { f.setParameter(pn, pv); } catch (e) { } }
-    const names = f.getParameterNames() || [], vals = f.getParameterValues() || [];
-    names.forEach((n, i) => { out[n] = Number(vals[i]); });
+    // a dynamic parameter list (JWildfire's dynamicParameterExpansion): the GPU code reads the hidden ones too
+    if (f.constructor.ALL_PARAMS && f.allParameterValues) { const av = f.allParameterValues(); f.constructor.ALL_PARAMS.forEach((n, i) => { out[n] = Number(av[i]); }); }
+    else { const names = f.getParameterNames() || [], vals = f.getParameterValues() || []; names.forEach((n, i) => { out[n] = Number(vals[i]); }); }
   }
   return g.params.map(p => { const x = out[p]; return x === x && x !== undefined ? x : 0; });
 }
@@ -81,9 +83,12 @@ function packXForm(xf, fin, arr, st) {
     const g = GPU_VARS[resolveName(v.name)];
     const off = arr.length;
     arr.push(v.amount, ...paramValues(v, g));
+    // a variation with a table (numbers its CPU instance computes from the parameters) gets it right after them
+    let tb = -1;
+    if (g.table) { tb = arr.length; const t = tableFor(resolveName(v.name), v); for (let i = 0; i < t.length; i++) arr.push(t[i]); }
     const slot = st.init.length;
     if (g.state) st.init.push(...g.state);
-    vars.push({ g, off, slot });
+    vars.push({ g, off, slot, tb });
   }
   return { base, colorType, vars };
 }
@@ -154,7 +159,7 @@ function xformFunc(name, x, preserveZ) {
       if (preserveZ && v.g.zAdd) code += '\nS_pz += @AMT@ * S_z;';
       // xform->a..f = x' = a*x + b*y + c, y' = d*x + e*y + f  (coefs[0..5] = 00 01 10 11 20 21)
       const XFI = { a: 0, b: 2, c: 4, d: 1, e: 3, f: 5 };
-      code = code.replace(/@XF:(p?)([a-f])@/g, (m, q, l) => P(b + (q ? 18 : 0) + XFI[l])).replace(/@ST([0-2])@/g, (m, i) => 'W_st' + (v.slot + +i)).replace(/@AMT@/g, P(v.off)).replace(/@P:([A-Za-z0-9_ ]+)@/g, (m, pn) => P(v.off + 1 + v.g.params.indexOf(pn)));
+      code = code.replace(/@XF:(p?)([a-f])@/g, (m, q, l) => P(b + (q ? 18 : 0) + XFI[l])).replace(/@ST([0-2])@/g, (m, i) => 'W_st' + (v.slot + +i)).replace(/@TB@/g, String(v.tb)).replace(/@AMT@/g, P(v.off)).replace(/@P:([A-Za-z0-9_ ]+)@/g, (m, pn) => P(v.off + 1 + v.g.params.indexOf(pn)));
       lines.push('  {', code.split('\n').map(l => '    ' + l).join('\n'), '  }');
       if (gi === 0) lines.push('  precalc();');
     }
@@ -197,6 +202,7 @@ float rnd() {
   return float(w >> 8) * (1.0 / 16777216.0);
 }
 float PAR(int k) { return texelFetch(uPar, ivec2(k & ${PAR_W - 1}, k >> ${Math.log2(PAR_W)}), 0).r; }
+float PART(int b, int i) { return PAR(b + i); }
 ${GLSL_PRELUDE}
 float S_x, S_y, S_z, S_px, S_py, S_pz, S_pal, S_r2, S_r, S_rinv, S_phi, S_theta, S_x0, S_y0, S_z0;
 bool S_doHide;

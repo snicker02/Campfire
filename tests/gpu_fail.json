@@ -86,7 +86,8 @@
    "name": "complex",
    "key": "ComplexFunc",
    "ok": false,
-   "why": "ERROR: 0:509: '[]' : array index out of range\n"
+   "match": 0,
+   "why": "ERROR: 0:516: '[]' : array index out of range\n"
   },
   {
    "name": "cos2_bs",
@@ -352,7 +353,8 @@
    "name": "quaternion",
    "key": "QuaternionFunc",
    "ok": false,
-   "why": "ERROR: 0:520: '[]' : array index out of range\nERROR: 0:525: '[]' : array index out of range\nERROR: 0:526: '[]' : array index out of range\nERROR: 0:527: '[]' : array index out of range\nERROR: 0:528: '[]' : array index out of range\nERROR: 0:529: '[]' : array index out of range\nERROR: 0:530: '[]' : arr"
+   "match": 0,
+   "why": "ERROR: 0:527: '[]' : array index out of range\nERROR: 0:532: '[]' : array index out of range\nERROR: 0:533: '[]' : array index out of range\nERROR: 0:534: '[]' : array index out of range\nERROR: 0:535: '[]' : array index out of range\nERROR: 0:536: '[]' : array index out of range\nERROR: 0:537: '[]' : arr"
   },
   {
    "name": "xtrb",
@@ -385,13 +387,15 @@
    "name": "complex",
    "key": "auto:ComplexFunc|auto",
    "ok": false,
-   "why": "ERROR: 0:515: '[]' : array index out of range\n"
+   "match": 0,
+   "why": "ERROR: 0:522: '[]' : array index out of range\n"
   },
   {
    "name": "quaternion",
    "key": "auto:QuaternionFunc|auto",
    "ok": false,
-   "why": "ERROR: 0:524: '[]' : array index out of range\nERROR: 0:529: '[]' : array index out of range\nERROR: 0:530: '[]' : array index out of range\nERROR: 0:531: '[]' : array index out of range\nERROR: 0:532: '[]' : array index out of range\nERROR: 0:533: '[]' : array index out of range\nERROR: 0:534: '[]' : arr"
+   "match": 0,
+   "why": "ERROR: 0:531: '[]' : array index out of range\nERROR: 0:536: '[]' : array index out of range\nERROR: 0:537: '[]' : array index out of range\nERROR: 0:538: '[]' : array index out of range\nERROR: 0:539: '[]' : array index out of range\nERROR: 0:540: '[]' : array index out of range\nERROR: 0:541: '[]' : arr"
   },
   {
    "name": "r_circleblur",

@@ -1,7 +1,10 @@
 // gpu_validate.js — runs in a browser page (tools/gpu_validate.html).
 // For every translated GPU variation: run the GLSL on 64 test points and the validated CPU (JS)
 // version on the same float32 inputs with the same random-number sequence, then compare.
-import { CLASSES } from '../engine/variations/generated.js';
+import { CLASSES as GEN } from '../engine/variations/generated.js';
+import { EXTRA_CLASSES } from '../engine/variations/extra.js';
+const CLASSES = { ...GEN, ...EXTRA_CLASSES };
+import { instanceTable } from '../engine/gpu/gputables.js';
 import { XYZPoint } from '../engine/variations/varbase.js';
 import { GLSL_PRELUDE } from './cuda2glsl.mjs';
 
@@ -48,16 +51,34 @@ export async function validate(cands) {
     // each variation gets its own random sequence, so a result doesn't depend on which others are validated
     { let h = 777; for (const ch of c.name) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; R2 = mkRand(h); }
     const C = CLASSES[c.cls];
-    const res = { name: c.name, key: c.key, ok: false };
+    const res0 = { name: c.name, key: c.key, ok: false };
+    // the defaults, then the parameter sets the snippet lists ("// set:" lines); zAdd is decided on the defaults
+    const evalSet = (over, fixedZAdd) => {
+    const res = {};
     try {
       // some variations pick random default parameters (julian2's power, ...): make those repeatable too
-      const mr = Math.random; Math.random = mkRand(31337); let inst0; try { inst0 = new C(); } finally { Math.random = mr; }
-      const pn = inst0.getParameterNames() || [];
-      const pv = (inst0.getParameterValues() || []).map(Number);
+      const mr = Math.random; Math.random = mkRand(31337); let inst0;
+      try { inst0 = new C(); if (over) for (let q = 0; q < 2; q++) for (const [k, v] of Object.entries(over)) inst0.setParameter(k, v); } finally { Math.random = mr; }
+      // a dynamic parameter list: the snippet reads all parameters, hidden ones included
+      const vals = {};
+      if (C.ALL_PARAMS && inst0.allParameterValues) { const av = inst0.allParameterValues(); C.ALL_PARAMS.forEach((n, i) => { vals[n] = Number(av[i]); }); }
+      else (inst0.getParameterNames() || []).forEach((n, i) => { vals[n] = Number(inst0.getParameterValues()[i]); });
+      const pn = c.params || inst0.getParameterNames() || [];
+      const pv = pn.map(n => vals[n] === undefined ? 0 : vals[n]);
+      // a variation with a table: the numbers its CPU instance computes, in a texture
+      let tabTex = null;
+      if (c.table) {
+        const t = instanceTable(c.name, null, null, inst0);
+        const h = Math.max(1, Math.ceil(t.length / 4096)), data = new Float32Array(4096 * h); data.set(t);
+        tabTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tabTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, 4096, h, 0, gl.RED, gl.FLOAT, data);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      }
       const amount = 0.8;
       const fragFor = (body, stat) => `#version 300 es
 precision highp float; precision highp int;
-uniform sampler2D uIn; uniform sampler2D uRnd; uniform float uP[64]; uniform float uX[12];
+uniform sampler2D uIn; uniform sampler2D uRnd; uniform sampler2D uTab; uniform float uP[64]; uniform float uX[12];
+float PART(int b, int i) { int k = b + i; return texelFetch(uTab, ivec2(k & 4095, k >> 12), 0).r; }
 layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
 int g_ri; int g_pi;
 uint g_s;
@@ -76,7 +97,7 @@ void main() {
   float S_phi = atan(S_x, S_y); float S_theta = 0.5 * PI - S_phi; if (S_theta > PI) S_theta -= 2.0 * PI;
   ${(c.state || []).map((v, i) => `float W_st${i} = ${Number(v).toFixed(8)};`).join(' ')}
   {
-${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) => `uX[${(q ? 6 : 0) + 'abcdef'.indexOf(l)}]`).replace(/@AMT@/g, 'uP[0]').replace(/@P:([A-Za-z0-9_ ]+)@/g, (m, p) => `uP[${1 + pn.indexOf(p)}]`)}
+${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) => `uX[${(q ? 6 : 0) + 'abcdef'.indexOf(l)}]`).replace(/@TB@/g, '0').replace(/@AMT@/g, 'uP[0]').replace(/@P:([A-Za-z0-9_ ]+)@/g, (m, p) => `uP[${1 + pn.indexOf(p)}]`)}
   }
   o0 = vec4(S_px, S_py, S_pz, S_pal); o1 = vec4(S_x, S_y, S_z, S_doHide ? 1.0 : 0.0);
 }`;
@@ -87,6 +108,7 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
         gl.useProgram(pr);
         gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tIn); gl.uniform1i(gl.getUniformLocation(pr, 'uIn'), 0);
         gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tRnd); gl.uniform1i(gl.getUniformLocation(pr, 'uRnd'), 1);
+        if (tabTex) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tabTex); gl.uniform1i(gl.getUniformLocation(pr, 'uTab'), 2); }
         const P = new Float32Array(64); P[0] = amount; pv.forEach((v, i) => { P[1 + i] = v; });
         gl.uniform1fv(gl.getUniformLocation(pr, 'uP'), P);
         gl.uniform1fv(gl.getUniformLocation(pr, 'uX'), new Float32Array([XC[0], XC[2], XC[4], XC[1], XC[3], XC[5], XP[0], XP[2], XP[4], XP[1], XP[3], XP[5]]));
@@ -137,7 +159,8 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
       const s0 = score(false, c.code);
       let s1 = score(true, c.codeZ);
       res.zAdd = false;
-      if (s1.r < 0.9 && c.prio === 0) {
+      if (fixedZAdd !== undefined) { res.zAdd = fixedZAdd; if (fixedZAdd) s1 = score(true, c.codeZ + '\nS_pz += @AMT@ * S_z;'); }
+      else if (s1.r < 0.9 && c.prio === 0) {
         const s2 = score(true, c.codeZ + '\nS_pz += @AMT@ * S_z;');
         if (s2.r > s1.r) { s1 = s2; res.zAdd = true; }
       }
@@ -209,15 +232,28 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
         if (s1.r < 0.9) {
           const t = statBoth(true, c.codeZ + (res.zAdd ? '\nS_pz += @AMT@ * S_z;' : ''));
           if (t.r > s1.r) { s1.r = t.r; s1.firstBad = t.firstBad; res.stat = true; }
-          if (s1.r < 0.9 && c.prio === 0 && !res.zAdd) { const t2 = statBoth(true, c.codeZ + '\nS_pz += @AMT@ * S_z;'); if (t2.r > s1.r) { s1.r = t2.r; s1.firstBad = t2.firstBad; res.zAdd = true; res.stat = true; } }
+          if (s1.r < 0.9 && c.prio === 0 && !res.zAdd && fixedZAdd === undefined) { const t2 = statBoth(true, c.codeZ + '\nS_pz += @AMT@ * S_z;'); if (t2.r > s1.r) { s1.r = t2.r; s1.firstBad = t2.firstBad; res.zAdd = true; res.stat = true; } }
         }
       }
       const matched = Math.min(s0.r, s1.r), total = 1, firstBad = s0.r <= s1.r ? s0.firstBad : s1.firstBad;
       res.match = matched / total;
-      res.ok = res.match >= 0.9;
+      // snippets checked on several parameter sets are held to a stricter match
+      res.ok = res.match >= (c.sets ? 0.98 : 0.9);
       if (!res.ok) res.why = firstBad;
-    } catch (e) { res.why = String(e.message || e).slice(0, 300); }
-    results.push(res);
+      if (tabTex) gl.deleteTexture(tabTex);
+    } catch (e) { res.match = 0; res.ok = false; res.why = String(e.message || e).slice(0, 300); }
+    return res;
+    };
+    const sets = [null, ...(c.sets || [])];
+    let first = null;
+    for (let si = 0; si < sets.length; si++) {
+      const r = evalSet(sets[si], first ? first.zAdd : undefined);
+      if (!first) { first = r; Object.assign(res0, { zAdd: r.zAdd, stat: r.stat, match: r.match, ok: r.ok, why: r.why }); }
+      else if (!r.ok || r.match < res0.match) { res0.match = Math.min(res0.match, r.match); if (!r.ok) { res0.ok = false; res0.why = 'set ' + si + ' ' + JSON.stringify(sets[si]) + ': ' + r.why; } }
+      if (r.stat) res0.stat = true;
+      if (!res0.ok) break;
+    }
+    results.push(res0);
   }
   return results;
 }

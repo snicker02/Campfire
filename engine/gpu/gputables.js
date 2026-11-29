@@ -1,0 +1,146 @@
+// gputables.js — tables for GPU variations that need more than their parameters: numbers the CPU instance
+// computes in init() from the parameters (space_group's symmetry operations, ...). The GPU code reads them
+// with TABLE(i) (tools/gpu_manual/*.cu with a "// table" line); glslgen.js packs them after the parameters.
+import { createVariation } from '../variations/registry.js';
+import { EXTRA_CLASSES } from '../variations/extra.js';
+const { IfsTileFunc } = EXTRA_CLASSES;
+
+const CTX = { random: () => 0.5, isPreserveZCoordinate: () => false, isPreview: () => false, getFrame: () => 1, getThreadId: () => 0 };
+const ID = [1, 0, 0, 1, 0, 0];
+const XF = new Proxy({}, { get: (o, k) => /^isHas/.test(k) ? () => false : /Coeff(\d\d)$/.test(k) ? () => ID[['00', '01', '10', '11', '20', '21'].indexOf(k.slice(-2))] : () => 0 });
+
+export const GPU_TABLES = {
+  // header (64): rot, m, mi, u, ui (9 each), nOps, nRep, idRep, ref x y z, na nb nc la lb lc, mode;
+  // then per operation W (9), w (3), its representative; then per representative A (9), b (3)
+  space_group(f) {
+    const t = [...f._rot, ...f._m, ...f._mi, ...f._u, ...f._ui, f._ops.length, f._nRep, f._idRep, f._rx, f._ry, f._rz, f._na, f._nb, f._nc, f._la, f._lb, f._lc, f._mode];
+    while (t.length < 64) t.push(0);
+    f._ops.forEach((o, i) => { for (let k = 0; k < 12; k++) t.push(o[k]); t.push(f._opClass[i]); });
+    for (let j = 0; j < f._nRep; j++) t.push(...f._repA[j], ...f._repB[j]);
+    return Float32Array.from(t);
+  },
+  // header (32): n, nProto, nClasses, nActive, cosR, sinR, curve amplitude, grid x0 y0 cell nx ny, offsets of
+  // the prototile directory, tiles, active list, fill weights, per-prototile active lists, grid starts, grid
+  // indices, total fill weight. Prototile directory: polygon offset, vertices, triangles offset, triangles,
+  // cumulative areas offset (6 each). Tile (21 each): prototile, m (6), mi (6), class, reflected, orientation,
+  // random, supertile colour, centre x y, active.
+  aperiodic_tiles(f) {
+    const p = f._p;
+    if (!p || !f._active || !f._active.length) return new Float32Array(32);
+    const h = new Array(32).fill(0);
+    const body = [];
+    const at = () => 32 + body.length;
+    const push = a => { for (let i = 0; i < a.length; i++) body.push(a[i]); };
+    h[0] = p.n; h[1] = p.nProto; h[2] = p.nClasses; h[3] = f._active.length; h[4] = f._cosR; h[5] = f._sinR; h[6] = f._curveAmp;
+    h[7] = p.gx0; h[8] = p.gy0; h[9] = p.gcell; h[10] = p.gnx; h[11] = p.gny;
+    h[12] = at(); const dir = body.length; for (let q = 0; q < p.nProto; q++) body.push(0, 0, 0, 0, 0, 0);
+    for (let q = 0; q < p.nProto; q++) {
+      body[dir + 6 * q] = at(); body[dir + 6 * q + 1] = p.protoPoly[q].length / 2; push(p.protoPoly[q]);
+      body[dir + 6 * q + 2] = at(); body[dir + 6 * q + 3] = p.protoTri[q].length / 6; push(p.protoTri[q]);
+      body[dir + 6 * q + 4] = at(); push(p.protoTriCum[q]);
+    }
+    const sup = f.direct_color === 5;
+    h[13] = at();
+    for (let t = 0; t < p.n; t++) {
+      body.push(p.proto[t]);
+      for (let k = 0; k < 6; k++) body.push(p.m[t * 6 + k]);
+      for (let k = 0; k < 6; k++) body.push(p.mi[t * 6 + k]);
+      body.push(p.cls[t], p.refl[t] ? 1 : 0, p.ang[t], p.rnd[t], sup ? f.superColour(p, t) : 0, p.cx[t], p.cy[t], f._isActive[t] ? 1 : 0);
+    }
+    h[14] = at(); push(f._active);
+    h[15] = at(); push(f._fillCum); h[19] = f._fillCum[f._fillCum.length - 1];
+    h[16] = at(); const bp = body.length; for (let q = 0; q < p.nProto; q++) body.push(0, 0);
+    for (let q = 0; q < p.nProto; q++) { body[bp + 2 * q] = at(); body[bp + 2 * q + 1] = f._activeByProto[q].length; push(f._activeByProto[q]); }
+    h[17] = at(); push(p.gstart);
+    h[18] = at(); push(p.gidx);
+    const out = new Float32Array(32 + body.length);
+    out.set(h); out.set(body, 32);
+    return out;
+  },
+  // ifs_tile. Maps are stored as 3x4 rows (x' = M x + t, unused rows zero). Header (32): valid, D, nSets, shown
+  // set, scale, cosR, sinR, centre (3), subtiles, offsets of the set directory, subtiles, iterate directory,
+  // boundary nodes. Set (8): pieces, pieces offset, centre (3), radius, boundary-node list offset, length.
+  // Piece (16): target, cumulative weight, scale, map (12). Subtile (15): map (12), cumulative area, type,
+  // colour. Iterate list per set: count, offset; entries (4): cumulative weight, set, piece, colour.
+  // Boundary node (6): edges, edges offset, point (3), -; edge (3): cumulative weight, piece (global, -1 =
+  // identity), child.
+  ifs_tile(f) {
+    const t = f._t;
+    if (!t) return new Float32Array(32);
+    const D = t.D;
+    const rows = (m) => {
+      const r = new Array(12).fill(0);
+      for (let i = 0; i < D; i++) { for (let k = 0; k < D; k++) r[4 * i + k] = m[i * D + k]; r[4 * i + 3] = m[D * D + i]; }
+      return r;
+    };
+    const h = new Array(32).fill(0);
+    const body = [];
+    const at = () => 32 + body.length;
+    h[0] = 1; h[1] = D; h[2] = t.nSets; h[3] = f._set; h[4] = f._scale; h[5] = f._cosR; h[6] = f._sinR;
+    for (let k = 0; k < D; k++) h[7 + k] = f._cen[k];
+    h[10] = f._nt;
+    // sets and their pieces
+    h[11] = at(); const sd = body.length; for (let i = 0; i < t.nSets; i++) body.push(0, 0, 0, 0, 0, 0, 0, 0);
+    const pieceIndex = [];
+    let pieces = 0;
+    for (let i = 0; i < t.nSets; i++) {
+      const o = sd + 8 * i;
+      body[o] = t.target[i].length; body[o + 1] = at();
+      for (let k = 0; k < D; k++) body[o + 2 + k] = t.cen[i][k];
+      body[o + 5] = t.rad[i];
+      pieceIndex[i] = [];
+      for (let a = 0; a < t.target[i].length; a++) { pieceIndex[i][a] = at(); pieces++; body.push(t.target[i][a], t.pieceCum[i][a], t.pieceScale[i][a], ...rows(t.map[i][a]), 0); }
+    }
+    // subtiles (fill / map)
+    h[12] = at();
+    for (let s = 0; s < f._nt; s++) body.push(...rows(f._sub[s]), f._acum[s], f._atype[s], f._acol[s]);
+    // iterate mode: per current set, the pieces that take its points, with their colours
+    h[13] = at(); const idir = body.length; for (let c = 0; c < t.nSets; c++) body.push(0, 0);
+    const dc = f.direct_color;
+    for (let c = 0; c < t.nSets; c++) {
+      body[idir + 2 * c] = f._iterCum[c].length; body[idir + 2 * c + 1] = at();
+      for (let k = 0; k < f._iterCum[c].length; k++) {
+        const i = f._iterSet[c][k], a = f._iterPiece[c][k];
+        const col = dc === 1 ? (i + 0.5) / t.nSets : (dc === 2 || dc === 9) ? (a + 0.5) / t.target[i].length : dc === 3 ? IfsTileFunc.orientation(D, t.map[i][a]) : dc === 10 ? t.pieceScale[i][a] : IfsTileFunc.hash01(BigInt(i * 1024 + a));
+        body.push(f._iterCum[c][k], i, a, col);
+      }
+    }
+    // boundary graph (fill mode's edges)
+    if (t.bBySet && t.bn > 0) {
+      h[14] = at(); const nd = body.length; for (let b = 0; b < t.bn; b++) body.push(0, 0, 0, 0, 0, 0);
+      for (let b = 0; b < t.bn; b++) {
+        body[nd + 6 * b] = t.bCum[b].length; body[nd + 6 * b + 1] = at();
+        for (let k = 0; k < D; k++) body[nd + 6 * b + 2 + k] = f._b[b][k];
+        for (let e = 0; e < t.bCum[b].length; e++) {
+          const mp = t.bMap[b][e];
+          body.push(t.bCum[b][e], mp >= 0 ? pieceIndex[mp >> 10][mp & 1023] : -1, t.bChild[b][e]);
+        }
+      }
+      for (let i = 0; i < t.nSets; i++) { body[sd + 8 * i + 6] = at(); body[sd + 8 * i + 7] = t.bBySet[i].length; for (const b of t.bBySet[i]) body.push(b); }
+      h[15] = 1;
+    }
+    const out = new Float32Array(32 + body.length);
+    out.set(h); out.set(body, 32);
+    return out;
+  },
+};
+
+// the table of model variation v (name resolved); cached, since the parameter texture is repacked on every edit
+const cache = new Map();
+export function tableFor(name, v) {
+  const key = name + '|' + JSON.stringify(v.params || {}) + '|' + JSON.stringify(v.res || {});
+  if (cache.has(key)) return cache.get(key);
+  const t = instanceTable(name, v.params, v.res);
+  cache.set(key, t);
+  if (cache.size > 16) cache.delete(cache.keys().next().value);
+  return t;
+}
+export function instanceTable(name, params, res, inst) {
+  const f = inst || createVariation(name);
+  if (!inst) {
+    if (res && f.setRessource) for (const [rn, rv] of Object.entries(res)) { try { f.setRessource(rn, rv); } catch (e) { } }
+    for (let p = 0; p < 2; p++) for (const [pn, pv] of Object.entries(params || {})) { try { f.setParameter(pn, pv); } catch (e) { } }
+  }
+  f.init(CTX, null, XF, 1);
+  return GPU_TABLES[name](f);
+}
