@@ -4,7 +4,7 @@ A browser flame fractal editor and renderer that reads and writes JWildfire `.fl
 The renderer pipeline and the variations are ported from [JWildfire](https://github.com/thargor6/JWildfire)
 (Andreas Maschke and contributors). No dependencies, no build step: open `index.html` from any static server.
 
-**Version 0.6.6**
+**Version 0.6.7**
 
 Campfire is an independent project and is not affiliated with or endorsed by the JWildfire project.
 
@@ -213,6 +213,7 @@ node tools/build_scripts.mjs /path/to/JWildfire/resources/org/jwildfire/create/t
 
 ## Changelog
 
+- **0.6.7**: **Iris…** and **🎲 Iris** in the Palette panel pick from the shared [Iris](https://snicker02.github.io/Iris/) gradient library: your saved gradients plus 6,000+ community gradients (Lea Wiggins, RK, Jane's Jux, C-91, Tatasz, the flam3 set and more). **Save to Iris** puts the current palette into your library, so other snicker02 apps can use it.
 - **0.6.6**: Brad Stefanov's **JWildfire extensions v1.15** (see *JWildfire extensions v1.15*): dihedral symmetry, the 17 wallpaper groups, 7 frieze groups, quasiperiodic tilings, hyperbolic {p, q} tilings (disk, half-plane, band, Möbius pan), the 230 space groups and the 7 polyhedral groups, with Cut / Gap and random symmetry generators (new **Symmetry** tab; post symmetry moved there from Coloring); Droste, log, exp, Möbius and inversion maps (new **Conformal** tab); trail mode, relief and contour lines with SVG export (new **Effects** tab); 15 new colour types (Color mode). All checked against the compiled Java. Dihedral, wallpaper, frieze, hyperbolic and polyhedral symmetry, the conformal maps and the colour types also run on the GPU. complex and quaternion now run on the GPU too: they have more than 63 parameters, which the GPU check couldn't pass before (675 GPU variations). The point symmetry's angles are now summed as in JWildfire. Fixed: random flames failed now and then when a picked variation lists documentation resources (auger, flora, synth, ...).
 - **0.6.5**: Seven variations Brad Stefanov wrote for JWildfire that aren't in its repository yet: **aperiodic_tiles** (hat, spectre, Penrose and de Bruijn multigrid tilings), **friezeGroups**, **ifs_tile** (self-similar tiles from IFStile, with its sample library and spec text box), **inversion3D**, **kleinian3D**, **polyhedral_sphere** and **space_group** (the 230 crystallographic space groups). Translated by a new typed translator (`tools/j2js.mjs`) and checked against the Java on 706 parameter sets. All but polyhedral_sphere run on the GPU (673 GPU variations), checked on 11 to 22 parameter sets each (defaults included). GPU variations can now read tables their CPU instance builds. Variations whose parameter list depends on their settings show the parameters that apply, and save as JWildfire does. polyhedral_sphere's projection 5 reads the transform's YZ / ZX affines, which variations now see.
 - **0.6.4**: The six **formula plot variations** from JWildfire's `plot` package: parplot2d_wf, yplot2d_wf, yplot3d_wf, polarplot2d_wf, polarplot3d_wf and isosfplot3d_wf (738 variations). Their formulas are editable in the Variations panel, load and save in .flame files like JWildfire's, and `preset_id` picks from JWildfire's presets. They run on the CPU. VARIATIONS.md now also lists the variations in JWildfire's sub-packages (plot, mesh, iflames): 1027 in all.
