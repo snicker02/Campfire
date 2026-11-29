@@ -3,7 +3,7 @@ import { newFlame, newXForm, newVariation, cloneFlame, identity6, PALETTE_SIZE }
 import { parseFlames, flameToXML, parseGradientFile } from './engine/flamexml.js';
 import { Renderer } from './engine/renderer.js';
 import { GPURenderer, gpuSupport, gpuFlameProblems } from './engine/gpu/gpurenderer.js';
-import { variationNames, variationInfo, defaultParams, variationCount, hasVariation, resolveName, createVariation, newVariationState, variationResources } from './engine/variations/registry.js';
+import { variationNames, variationInfo, defaultParams, variationCount, hasVariation, resolveName, createVariation, newVariationState, variationResources, isDynamicVariation } from './engine/variations/registry.js';
 import { SCRIPT_LIST } from './engine/scripts/list.js';
 import { GENERATOR_LIST, SYMMETRY_LIST, GRADIENT_LIST } from './engine/randgen/list.js';
 import { GENERATORS, goodRandomFlame, mutateFlame, fitView, randomPalette, PALETTE_PRESETS, presetPalette, NICE, randomVariation } from './engine/random.js';
@@ -12,7 +12,7 @@ import { el, numRow, selectRow, toast, download, fmtNum } from './ui/widgets.js'
 import { initTabs } from './ui/tabs.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.6.4';
+const VERSION = '0.6.5';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -552,9 +552,24 @@ function buildVars() {
       }
       showErr();
       card.append(err);
+    } else if (inst && inst.getRessourceNames && inst.getRessourceNames()) {
+      // text resources (ifs_tile's spec: an IFStile name, a pasted .aifs file or IFStile flames)
+      for (const rn of inst.getRessourceNames()) {
+        const ta = el('textarea', { class: 'formula', rows: 3, spellcheck: false, title: RES_HELP[v.name] || rn });
+        ta.value = (v.res && v.res[rn]) || '';
+        ta.addEventListener('change', () => {
+          v.res = { ...(v.res || {}), [rn]: ta.value };
+          syncVariation(v);
+          buildVars(); changed('render', true);
+        });
+        card.append(el('label', { class: 'frow' }, el('span', { text: rn }), ta));
+      }
     }
     if (info) {
-      for (const p of info.params) {
+      // a dynamic variation shows the parameters that apply to its current settings
+      const dyn = isDynamicVariation(v.name);
+      const plist = dyn && inst ? inst.getParameterNames().map((n, i) => ({ name: n, kind: inst.paramKinds()[i] || 'd', value: Number(inst.getParameterValues()[i]) })) : info.params;
+      for (const p of plist) {
         if (!(p.name in v.params)) v.params[p.name] = p.value;
         const isInt = p.kind === 'i';
         const cur = v.params[p.name];
@@ -563,6 +578,7 @@ function buildVars() {
           v.params[p.name] = val;
           // a preset id loads that preset's formulas and ranges; editing a range unlinks the preset
           if (formulaVar && fin) { syncVariation(v); buildVars(); }
+          else if (dyn && fin && inst.dynamicParameterExpansion(p.name)) { syncVariation(v); buildVars(); }
           changed('render', fin);
         };
         const smin = p.name === 'preset_id' ? -1 : isInt ? Math.min(-10, Math.floor(cur) - 5) : -span;
@@ -578,17 +594,19 @@ function buildVars() {
 // ranges; an edited formula or range clears the preset id). Returns the instance.
 // formulaEdited: a formula was just typed, so it goes in after the parameters (and unlinks the preset);
 // otherwise resources first, as when a file is read, so a changed preset id loads its formulas
+const RES_HELP = { ifs_tile: 'preset 0: an IFStile name such as [a2.b2-b.2a.b2]B4[x^4+x^2-2x+1] (searched for tiles), a pasted .aifs file, or pasted IFStile flames' };
 function syncVariation(v, formulaEdited = false) {
   const f = createVariation(v.name);
   if (!f) return null;
-  if (!f.getRessourceNames || !f.getRessourceNames()) return f;
+  const hasRes = !!(f.getRessourceNames && f.getRessourceNames());
+  if (!hasRes && !isDynamicVariation(v.name)) return f;
   const setRes = () => { if (v.res) for (const [rn, rv] of Object.entries(v.res)) { try { f.setRessource(rn, rv); } catch (e) { } } };
   if (!formulaEdited) setRes();
   for (const [pn, pv] of Object.entries(v.params || {})) { try { f.setParameter(pn, pv); } catch (e) { } }
   if (formulaEdited) setRes();
   const names = f.getParameterNames(), vals = f.getParameterValues();
   names.forEach((n, i) => { v.params[n] = Number(vals[i]); });
-  v.res = variationResources(f);
+  if (hasRes) v.res = variationResources(f);
   return f;
 }
 function addVariation(name) {

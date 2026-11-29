@@ -166,7 +166,12 @@ export class VariationFunc {
   limitVal(v, mn, mx) { return v < mn ? mn : v > mx ? mx : v; }
   limitIntVal(v, mn, mx) { return v < mn ? mn : v > mx ? mx : v; }
   // 'i' or 'd' per parameter
-  paramKinds() { return this.constructor.__paramKinds || ''; }
+  paramKinds() {
+    // variations whose parameter list changes with their settings give the kinds by name
+    const m = this.constructor.__paramKindMap;
+    if (m) return (this.getParameterNames() || []).map(n => m[n] || 'd').join('');
+    return this.constructor.__paramKinds || '';
+  }
   isIntParam(idx) { return this.paramKinds()[idx] === 'i'; }
   mutateStep(pVal, pAmount) {
     let step;

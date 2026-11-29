@@ -1,7 +1,10 @@
 // registry.js — name -> variation class lookup over the validated JWildfire translations.
 import { CLASSES as GENERATED } from './generated.js';
 import { PLOT_CLASSES } from './plots.js';
-const CLASSES = { ...GENERATED, ...PLOT_CLASSES };
+import { EXTRA_CLASSES } from './extra.js';
+// JWildfire's own variations first; extra.js holds variations written for JWildfire that aren't in its
+// repository yet (tools/jwf_extra), so a later JWildfire release of the same name takes precedence
+const CLASSES = { ...GENERATED, ...PLOT_CLASSES, ...EXTRA_CLASSES };
 import { JWF_ALIASES, JWF_VARIATION_NAMES } from './jwfnames.js';
 
 const byName = new Map();
@@ -79,6 +82,33 @@ export function randomizedParams(name) {
   const out = {};
   names.forEach((n, i) => { const v = Number(vals[i]); out[n] = isFinite(v) ? v : 0; });
   return out;
+}
+// variations whose parameter list depends on their settings (JWildfire's dynamicParameterExpansion):
+// only the parameters that apply are shown and saved, the others keep their values
+const dynCache = new Map();
+export function isDynamicVariation(name) {
+  name = resolveName(name);
+  if (!dynCache.has(name)) { const f = createVariation(name); let d = false; try { d = !!(f && f.dynamicParameterExpansion()); } catch (e) { } dynCache.set(name, d); }
+  return dynCache.get(name);
+}
+// every parameter name a variation accepts (for a dynamic one also those hidden at its defaults)
+export function allParamNames(name) {
+  const info = variationInfo(name);
+  if (!info) return [];
+  const names = info.params.map(p => p.name);
+  if (isDynamicVariation(name)) {
+    const C = byName.get(resolveName(name));
+    for (const n of [...(C.ALL_PARAMS || []), ...(C.paramNames || [])]) if (!names.includes(n)) names.push(n);
+  }
+  return names;
+}
+// the parameters of a variation with the given values that apply ([{name, kind, value}])
+export function visibleParams(name, params) {
+  const f = createVariation(name);
+  if (!f) return [];
+  for (let pass = 0; pass < 2; pass++) for (const [pn, pv] of Object.entries(params || {})) { try { f.setParameter(pn, pv); } catch (e) { } }
+  const names = f.getParameterNames() || [], vals = f.getParameterValues() || [], kinds = f.paramKinds();
+  return names.map((n, i) => ({ name: n, kind: kinds[i] || 'd', value: Number(vals[i]) }));
 }
 export const variationCount = () => byName.size;
 // a JWildfire variation name this build does not implement

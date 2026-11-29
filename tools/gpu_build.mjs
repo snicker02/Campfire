@@ -7,7 +7,9 @@ import { createRequire } from 'module';
 import { spawn } from 'child_process';
 import { translateVariation, compileHelpers, Unsupported, COMPLEX_GLSL } from './cuda2glsl.mjs';
 import { variationInfo } from '../engine/variations/registry.js';
-import { CLASSES } from '../engine/variations/generated.js';
+import { CLASSES as GEN } from '../engine/variations/generated.js';
+import { EXTRA_CLASSES } from '../engine/variations/extra.js';
+const CLASSES = { ...GEN, ...EXTRA_CLASSES };
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 // the FARender Complex helpers, compiled to GLSL, go into every shader's prelude
@@ -23,6 +25,8 @@ if (!src) { console.error('usage: node tools/gpu_build.mjs gpu.jsonl'); process.
 // after a line "// helpers" is helper functions (like JWildfire's getGPUFunctions). "// zextra: stmt" adds a
 // statement for flames that keep z (the validator adds the usual z line itself only for normal variations).
 const passCls = new Map(JSON.parse(fs.readFileSync(path.join(root, 'tests/variation_pass.json'), 'utf8')).map(p => [p.name, p.cls]));
+// variations translated by tools/j2js.mjs (tools/jwf_extra), checked against their Java by tools/build_extra.sh
+for (const [cls, C] of Object.entries(EXTRA_CLASSES)) passCls.set(new C().getName(), cls);
 const manual = [];
 for (const f of fs.readdirSync(path.join(root, 'tools/gpu_manual')).filter(f => f.endsWith('.cu')).sort()) {
   const name = f.slice(0, -3), txt = fs.readFileSync(path.join(root, 'tools/gpu_manual', f), 'utf8');
@@ -30,7 +34,11 @@ for (const f of fs.readdirSync(path.join(root, 'tools/gpu_manual')).filter(f => 
   const [code, fn = ''] = txt.split(/^\/\/ helpers[^\n]*$/m);
   if (!passCls.get(name)) { console.log('manual: no validated CPU variation', name); continue; }
   const zx = txt.match(/^\/\/ zextra:([^\n]*)/m); // appended when the flame keeps z (post / pre variations)
-  manual.push({ cls: passCls.get(name), name, gpu: true, manual: true, code, codeZ: zx ? code + '\n' + zx[1] : code, fn, state: st ? st[1].trim().split(/\s+/).map(Number) : undefined });
+  // "// set: {json}" lines: parameter sets the GPU code is checked on besides the defaults
+  const sets = [...txt.matchAll(/^\/\/ set:([^\n]*)/mg)].map(m => JSON.parse(m[1]));
+  // "// table": the code reads TABLE(i), numbers its CPU instance computes (engine/gpu/gputables.js)
+  const table = /^\/\/ table\b/m.test(txt) || undefined;
+  manual.push({ table, cls: passCls.get(name), name, gpu: true, manual: true, code, codeZ: zx ? code + '\n' + zx[1] : code, fn, state: st ? st[1].trim().split(/\s+/).map(Number) : undefined, sets: sets.length ? sets : undefined });
 }
 const CHECK = process.env.GPU_CHECK ? new Set(process.env.GPU_CHECK.split(',')) : null; // check these manual snippets only, write nothing
 const L0 = srcs.flatMap(f => fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse));
@@ -52,14 +60,16 @@ const cands = [], fails = {};
 for (const x of L) {
   const info = variationInfo(x.name);
   if (!info || !CLASSES[x.cls] || EXCLUDE.has(x.name)) continue;
-  const params = info.params.map(p => p.name);
+  // a variation with a dynamic parameter list (JWildfire's dynamicParameterExpansion) gets all of them
+  const C0 = CLASSES[x.cls];
+  const params = C0 && C0.ALL_PARAMS ? [...C0.ALL_PARAMS] : info.params.map(p => p.name);
   try {
     const h = compileHelpers(x.fn, x.name);
     const opt = { varName: x.name, params, amountExpr: '@AMT@', paramExpr: p => `@P:${p}@`, helpers: h.helpers };
     const a = translateVariation(x.code, opt), b = translateVariation(x.codeZ || x.code, opt);
     const prio = new CLASSES[x.cls]().getPriority();
     if ((a.uses.state || 0) > (x.state || []).length) throw new Unsupported('state without initial values');
-    cands.push({ key: x.key, auto: !!x.auto, manual: !!x.manual, state: x.state, name: x.name, cls: x.cls, prio, params, code: a.body, codeZ: b.body, fn: h.glsl, uses: a.uses });
+    cands.push({ key: x.key, auto: !!x.auto, manual: !!x.manual, state: x.state, sets: x.sets, table: x.table, name: x.name, cls: x.cls, prio, params, code: a.body, codeZ: b.body, fn: h.glsl, uses: a.uses });
   } catch (e) {
     if (x.manual) console.log('manual: translate', x.name, e.message);
     const k = e instanceof Unsupported ? e.message.split(' ').slice(0, 3).join(' ') : 'CRASH ' + e.message;
@@ -90,7 +100,7 @@ const good = new Map(results.filter(r => r.ok).map(r => [r.key, r]));
 console.log(`validated ${good.size} / ${cands.length}`);
 fs.writeFileSync(path.join(root, 'tests/gpu_fail.json'), JSON.stringify({ translate: fails, validate: results.filter(r => !r.ok) }, null, 1));
 const out = {};
-for (const c of cands) if (good.has(c.key) && !out[c.name]) out[c.name] = { prio: c.prio, auto: c.auto || undefined, manual: c.manual || undefined, state: c.state || undefined, zAdd: good.get(c.key).zAdd || undefined, params: c.params, code: c.code, codeZ: c.codeZ === c.code ? undefined : c.codeZ, fn: c.fn || undefined };
+for (const c of cands) if (good.has(c.key) && !out[c.name]) out[c.name] = { prio: c.prio, auto: c.auto || undefined, manual: c.manual || undefined, table: c.table || undefined, state: c.state || undefined, zAdd: good.get(c.key).zAdd || undefined, params: c.params, code: c.code, codeZ: c.codeZ === c.code ? undefined : c.codeZ, fn: c.fn || undefined };
 fs.mkdirSync(path.join(root, 'engine/gpu'), { recursive: true });
 fs.writeFileSync(path.join(root, 'engine/gpu/gpuvars.js'),
   '// GENERATED by tools/gpu_build.mjs from JWildfire\'s GPU variation code (LGPL-2.1-or-later).\n' +

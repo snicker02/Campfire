@@ -540,6 +540,27 @@ class Compiler {
     {
       if (this.is('(') && this.peek(1) && this.peek(1).v === '&') fail('pointer arg to ' + name);
     }
+    // TABLE(i): element i of the variation's table (numbers its CPU instance computes, see engine/gpu/gputables.js)
+    if (name === 'TABLE' || name === 'TABLEI') {
+      const as = this.args();
+      if (as.length !== 1) fail('arity ' + name);
+      const c = `PART(@TB@, ${this.coerce(as[0], 'int')})`;
+      return name === 'TABLE' ? { code: c, type: 'float' } : { code: `int(${c})`, type: 'int' };
+    }
+    // TBASE(): the table's offset, for helper functions that read it with TABLEB(base, i) / TABLEBI(base, i)
+    if (name === 'TBASE') { this.args(); return { code: '@TB@', type: 'int' }; }
+    if (name === 'TABLEB' || name === 'TABLEBI') {
+      const as = this.args();
+      if (as.length !== 2) fail('arity ' + name);
+      const c = `PART(${this.coerce(as[0], 'int')}, ${this.coerce(as[1], 'int')})`;
+      return name === 'TABLEB' ? { code: c, type: 'float' } : { code: `int(${c})`, type: 'int' };
+    }
+    // Java's 32-bit int hash of three ints (wrapping multiplication): (h & 0x7fffffff) / 2^31
+    if (name === 'jhash3') {
+      const as = this.args();
+      if (as.length !== 3) fail('arity jhash3');
+      return { code: `c_jhash3(${as.map(a => this.coerce(a, 'int')).join(', ')})`, type: 'float' };
+    }
     const m = MATH[name];
     if (!m) fail('unknown function ' + name);
     const as = this.args();

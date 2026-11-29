@@ -28,12 +28,20 @@ function makeRandom(seed) {
 // ------------------------------------------------------------------ xform proxy (what variations see as pXForm)
 function xformProxy(m, owner) {
   const c = m.coefs, p = m.post;
-  return {
+  const o = {
     getXYCoeff00: () => c[0], getXYCoeff01: () => c[1], getXYCoeff10: () => c[2], getXYCoeff11: () => c[3], getXYCoeff20: () => c[4], getXYCoeff21: () => c[5],
     getXYPostCoeff00: () => p[0], getXYPostCoeff01: () => p[1], getXYPostCoeff10: () => p[2], getXYPostCoeff11: () => p[3], getXYPostCoeff20: () => p[4], getXYPostCoeff21: () => p[5],
     getColor: () => m.color, getColorSymmetry: () => m.colorSymmetry, getWeight: () => m.weight, getOpacity: () => m.opacity,
     getOwner: () => owner,
   };
+  // the YZ / ZX affines and JWildfire's "has coefficients" flags (polyhedral_sphere's projection 5 reads them)
+  const ID = [1, 0, 0, 1, 0, 0];
+  for (const [nm, key] of [['XY', 'coefs'], ['XYPost', 'post'], ['YZ', 'yz'], ['YZPost', 'yzPost'], ['ZX', 'zx'], ['ZXPost', 'zxPost']]) {
+    const arr = () => m[key] || ID;
+    ['00', '01', '10', '11', '20', '21'].forEach((sfx, i) => { o['get' + nm + 'Coeff' + sfx] = () => arr()[i]; });
+    o['isHas' + nm + 'Coeffs'] = () => hasCoeffs(arr());
+  }
+  return o;
 }
 
 function hasCoeffs(c) {
