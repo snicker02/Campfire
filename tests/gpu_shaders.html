@@ -12,7 +12,7 @@ window.check = async () => {
   const out = { ok: 0, fail: [] };
   const comp = (type, src, label) => {
     const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
-    if (gl.getShaderParameter(s, gl.COMPILE_STATUS)) out.ok++; else out.fail.push(label + ': ' + gl.getShaderInfoLog(s).slice(0, 200));
+    if (gl.getShaderParameter(s, gl.COMPILE_STATUS)) out.ok++; else out.fail.push(label + ': ' + gl.getShaderInfoLog(s).split('\n').filter(l => !/WARNING/.test(l)).join(' ').slice(0, 300));
   };
   for (let i = 1; i <= 33; i++) {
     const f = `TINA${String(i).padStart(4, '0')}.flame`;
@@ -20,7 +20,13 @@ window.check = async () => {
     for (const pz of [false, true]) { fl.preserveZ = pz; comp(gl.FRAGMENT_SHADER, iterateShader(fl, packLayer(fl, fl.layers[0])), f + (pz ? ' z' : '')); }
   }
   const f = newFlame(); const L = newLayer(); f.layers = [L];
-  const names = Object.keys(GPU_VARS);
+  // variations that keep per-walker state share three slots per layer: those get a flame each
+  const names = Object.keys(GPU_VARS).filter(n => !GPU_VARS[n].state);
+  for (const nm of Object.keys(GPU_VARS).filter(n => GPU_VARS[n].state)) {
+    const g = newFlame(); const GL = newLayer(); g.layers = [GL];
+    GL.xforms.push(newXForm({ variations: [{ name: nm, amount: 0.5, params: {}, priority: null }, { name: 'linear', amount: 0.5, params: {}, priority: null }] }));
+    for (const pz of [false, true]) { g.preserveZ = pz; comp(gl.FRAGMENT_SHADER, iterateShader(g, packLayer(g, GL)), nm + (pz ? ' z' : '')); }
+  }
   for (let k = 0; k < names.length; k += 25) L.xforms.push(newXForm({ variations: names.slice(k, k + 25).map(nm => ({ name: nm, amount: 0.1, params: {}, priority: null })) }));
   for (const pz of [false, true]) { f.preserveZ = pz; comp(gl.FRAGMENT_SHADER, iterateShader(f, packLayer(f, L)), 'all variations' + (pz ? ' z' : '')); }
   for (const sym of ['NONE', 'POINT', 'X_AXIS', 'Y_AXIS']) {

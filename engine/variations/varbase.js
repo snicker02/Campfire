@@ -83,7 +83,7 @@ export const JMath = {
   toRadians: (d) => d / 180.0 * Math.PI, toDegrees: (r) => r * 180.0 / Math.PI,
   floorMod: (a, b) => ((a % b) + b) % b, floorDiv: (a, b) => Math.floor(a / b),
   IEEEremainder: (x, y) => x - y * Math.round(x / y),
-  random: Math.random,
+  random: () => Math.random(), // looked up on each call, so a seeded Math.random (tests, validation) applies
 };
 
 export const Tools = {

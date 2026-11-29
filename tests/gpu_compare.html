@@ -24,6 +24,12 @@ function lum(img, bw, bh) {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = (y * W + x) * 4; out[Math.floor(y / sy) * bw + Math.floor(x / sx)] += 0.3 * img[k] + 0.59 * img[k + 1] + 0.11 * img[k + 2]; }
   return out.map(v => v / (sx * sy));
 }
+// colour balance per block: red minus blue (a wrong palette index shows up here, not in luminance)
+function chroma(img, bw, bh) {
+  const out = new Float64Array(bw * bh), sx = W / bw, sy = H / bh;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = (y * W + x) * 4; out[Math.floor(y / sy) * bw + Math.floor(x / sx)] += img[k] - img[k + 2]; }
+  return out.map(v => v / (sx * sy));
+}
 function corr(a, b) {
   let ma = 0, mb = 0; for (let i = 0; i < a.length; i++) { ma += a[i]; mb += b[i]; } ma /= a.length; mb /= a.length;
   let sab = 0, saa = 0, sbb = 0; for (let i = 0; i < a.length; i++) { const da = a[i] - ma, db = b[i] - mb; sab += da * db; saa += da * da; sbb += db * db; }
@@ -37,9 +43,9 @@ window.compare = async (files) => {
       const t0 = performance.now(); const c = cpuRender(fl); const t1 = performance.now();
       const g = await gpuRender(fl); const t2 = performance.now();
       const a = lum(c, 40, 30), b = lum(g, 40, 30);
-      const k = corr(a, b);
+      const k = corr(a, b), kc = corr(chroma(c, 40, 30), chroma(g, 40, 30));
       let mad = 0; for (let i = 0; i < a.length; i++) mad += Math.abs(a[i] - b[i]); mad /= a.length;
-      out.push({ f, r: +k.r.toFixed(4), meanCpu: +k.ma.toFixed(1), meanGpu: +k.mb.toFixed(1), mad: +mad.toFixed(2), hitC: +window.LASTC.toFixed(3), hitG: +window.LASTG.toFixed(3), cpuMs: Math.round(t1 - t0), gpuMs: Math.round(t2 - t1) });
+      out.push({ f, r: +k.r.toFixed(4), rColour: +kc.r.toFixed(4), meanCpu: +k.ma.toFixed(1), meanGpu: +k.mb.toFixed(1), mad: +mad.toFixed(2), hitC: +window.LASTC.toFixed(3), hitG: +window.LASTG.toFixed(3), cpuMs: Math.round(t1 - t0), gpuMs: Math.round(t2 - t1) });
       if (window.SAVE) window.SAVE[f] = { c: Array.from(c), g: Array.from(g) };
     } catch (e) { out.push({ f, err: String(e.message || e).slice(0, 300) }); }
   }

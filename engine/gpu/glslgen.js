@@ -12,6 +12,8 @@ export const PAR_W = 4096;
 export const TABLE = 1024;
 export const FUSE = 43;
 
+export const MAX_STATE = 3; // per-walker floats for variations that remember something between iterations
+
 export function gpuSupportsVariation(name) { return !!GPU_VARS[resolveName(name)]; }
 
 // why a flame can't run on the GPU (null = it can)
@@ -19,6 +21,10 @@ export function gpuUnsupportedReason(flame) {
   const bad = new Set();
   for (const L of flame.layers) {
     if (!L.visible || !L.xforms.length) continue;
+    // variations that keep state between iterations share MAX_STATE floats per walker
+    let st = 0;
+    for (const xf of [...L.xforms, ...L.finalXForms]) for (const v of xf.variations) { const g = (v.amount || v.amount === 0) && GPU_VARS[resolveName(v.name)]; if (g && g.state) st += g.state.length; }
+    if (st > MAX_STATE) bad.add('more than ' + MAX_STATE + ' state values (dc_dmodulus, ...) in one layer');
     for (const xf of [...L.xforms, ...L.finalXForms]) {
       const ct = xf.colorType;
       if (ct && !['DIFFUSION', 'NONE', 'CYCLIC'].includes(ct)) bad.add('color type ' + ct);
@@ -60,7 +66,7 @@ export function layerKey(flame, L) {
 //            [36] c1, [37] c2, [38] colorSymmetry, [39] opacity, then per variation: amount, params...
 const XF_FIXED = 40;
 
-function packXForm(xf, fin, arr) {
+function packXForm(xf, fin, arr, st) {
   const base = arr.length;
   const id = [1, 0, 0, 1, 0, 0];
   for (const k of ['coefs', 'yz', 'zx', 'post', 'yzPost', 'zxPost']) arr.push(...(xf[k] || id).slice(0, 6));
@@ -75,15 +81,18 @@ function packXForm(xf, fin, arr) {
     const g = GPU_VARS[resolveName(v.name)];
     const off = arr.length;
     arr.push(v.amount, ...paramValues(v, g));
-    vars.push({ g, off });
+    const slot = st.init.length;
+    if (g.state) st.init.push(...g.state);
+    vars.push({ g, off, slot });
   }
   return { base, colorType, vars };
 }
 
 export function packLayer(flame, L) {
   const arr = [];
-  const xfs = L.xforms.map(x => packXForm(x, false, arr));
-  const fin = L.finalXForms.map(x => packXForm(x, true, arr));
+  const st = { init: [] };
+  const xfs = L.xforms.map(x => packXForm(x, false, arr, st));
+  const fin = L.finalXForms.map(x => packXForm(x, true, arr, st));
   // next-xform tables (same as Layer.refreshModWeightTables)
   const n = L.xforms.length;
   const next = new Float32Array(TABLE * n);
@@ -114,11 +123,12 @@ export function packLayer(flame, L) {
     const c = L.palette[i] || [0, 0, 0];
     pal[i * 4] = c[0] * 200.0 / 256.0; pal[i * 4 + 1] = c[1] * 200.0 / 256.0; pal[i * 4 + 2] = c[2] * 200.0 / 256.0; pal[i * 4 + 3] = 1;
   }
-  return { par, parH: h, next, nXf: n, xfs, fin, pal };
+  return { par, parH: h, next, nXf: n, xfs, fin, pal, stateInit: st.init };
 }
 
 // ------------------------------------------------------------------ shader source
 const P = (k) => `PAR(${k})`;
+const fmtF = (v) => { const t = String(Number(v)); return /[.eE]/.test(t) ? t : t + '.0'; };
 
 function xformFunc(name, x, preserveZ) {
   const b = x.base;
@@ -144,7 +154,7 @@ function xformFunc(name, x, preserveZ) {
       if (preserveZ && v.g.zAdd) code += '\nS_pz += @AMT@ * S_z;';
       // xform->a..f = x' = a*x + b*y + c, y' = d*x + e*y + f  (coefs[0..5] = 00 01 10 11 20 21)
       const XFI = { a: 0, b: 2, c: 4, d: 1, e: 3, f: 5 };
-      code = code.replace(/@XF:(p?)([a-f])@/g, (m, q, l) => P(b + (q ? 18 : 0) + XFI[l])).replace(/@AMT@/g, P(v.off)).replace(/@P:([A-Za-z0-9_]+)@/g, (m, pn) => P(v.off + 1 + v.g.params.indexOf(pn)));
+      code = code.replace(/@XF:(p?)([a-f])@/g, (m, q, l) => P(b + (q ? 18 : 0) + XFI[l])).replace(/@ST([0-2])@/g, (m, i) => 'W_st' + (v.slot + +i)).replace(/@AMT@/g, P(v.off)).replace(/@P:([A-Za-z0-9_ ]+)@/g, (m, pn) => P(v.off + 1 + v.g.params.indexOf(pn)));
       lines.push('  {', code.split('\n').map(l => '    ' + l).join('\n'), '  }');
       if (gi === 0) lines.push('  precalc();');
     }
@@ -172,7 +182,7 @@ export function iterateShader(flame, packed) {
   const opac = packed.xfs.map((x, i) => `${i ? 'else ' : ''}if (k == ${i}) op = ${P(x.base + 39)};`).join(' ');
   return `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
-uniform sampler2D uS0, uS1, uPar, uNext;
+uniform sampler2D uS0, uS1, uPar, uNext, uS3;
 uniform uint uSeed;
 uniform float uDens2;
 layout(location=0) out vec4 o0;
@@ -190,6 +200,7 @@ float PAR(int k) { return texelFetch(uPar, ivec2(k & ${PAR_W - 1}, k >> ${Math.l
 ${GLSL_PRELUDE}
 float S_x, S_y, S_z, S_px, S_py, S_pz, S_pal, S_r2, S_r, S_rinv, S_phi, S_theta, S_x0, S_y0, S_z0;
 bool S_doHide;
+float W_st0, W_st1, W_st2;   // per-walker variation state, kept in o3.yzw
 float T_x, T_y, T_z, T_col, T_rgb; bool T_hide;
 void precalc() {
   S_r2 = S_x * S_x + S_y * S_y; S_r = sqrt(S_r2); S_rinv = 1.0 / S_r;
@@ -200,7 +211,8 @@ ${funcs.join('\n')}
 bool bad(float v) { return isnan(v) || isinf(v); }
 void main() {
   ivec2 id = ivec2(gl_FragCoord.xy);
-  vec4 s0 = texelFetch(uS0, id, 0), s1 = texelFetch(uS1, id, 0);
+  vec4 s0 = texelFetch(uS0, id, 0), s1 = texelFetch(uS1, id, 0), s3 = texelFetch(uS3, id, 0);
+  W_st0 = s3.y; W_st1 = s3.z; W_st2 = s3.w;
   g_s = uint(id.x) | (uint(id.y) << 12);
   g_s = g_s * 747796405u + 2891336453u ^ uSeed; rnd(); g_s ^= uSeed * 2654435761u; rnd();
   float px = s0.x, py = s0.y, pz = s0.z, pcol = s0.w;
@@ -232,11 +244,12 @@ void main() {
   if (reset) {
     px = 2.0 * rnd() - 1.0; py = 2.0 * rnd() - 1.0; pz = 0.0; pcol = rnd(); prgb = pcol;
     xf = 0; fuse = ${FUSE}.0; phide = false; plot = false;
+    ${(packed.stateInit || []).map((v, i) => `W_st${i} = ${fmtF(v)};`).join(' ')}
   }
   o0 = vec4(px, py, pz, pcol);
   o1 = vec4(float(xf), fuse, prgb, phide ? 1.0 : 0.0);
   o2 = vec4(qx, qy, qz, plot ? 1.0 : 0.0);
-  o3 = vec4(qrgb, 0.0, 0.0, 0.0);
+  o3 = vec4(qrgb, W_st0, W_st1, W_st2);
 }
 `;
 }

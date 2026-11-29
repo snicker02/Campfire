@@ -39,10 +39,13 @@ export class Overlay {
 
   // ------------------------------------------------------------ drawing
   coefsOf(xf) { return this.app.editPost ? xf.post : xf.coefs; }
+  // JWildfire draws triangles in Apophysis's layout (FlamePanel / AbstractControlShape.affineTransformedX/Y):
+  // O = (c20, c21) and X = O + (c00, c01) sit where they act on the image, but the Y corner is O - (c10, c11),
+  // so an identity transform shows Y pointing up. Same here, so triangles look and drag like JWildfire's.
   triPoints(v, c) {
     const O = this.w2s(v, c[4], c[5]);
     const X = this.w2s(v, c[4] + c[0], c[5] + c[1]);
-    const Y = this.w2s(v, c[4] + c[2], c[5] + c[3]);
+    const Y = this.w2s(v, c[4] - c[2], c[5] - c[3]);
     return { O, X, Y };
   }
   draw() {
@@ -172,11 +175,11 @@ export class Overlay {
       const part = d.h.part, mode = this.app.triMode;
       if (part === 'O') {
         // move origin only, X and Y stay where they are
-        const Xa = [b[4] + b[0], b[5] + b[1]], Ya = [b[4] + b[2], b[5] + b[3]];
+        const Xa = [b[4] + b[0], b[5] + b[1]], Ya = [b[4] - b[2], b[5] - b[3]];
         c[4] = b[4] + dx; c[5] = b[5] + dy;
-        c[0] = Xa[0] - c[4]; c[1] = Xa[1] - c[5]; c[2] = Ya[0] - c[4]; c[3] = Ya[1] - c[5];
+        c[0] = Xa[0] - c[4]; c[1] = Xa[1] - c[5]; c[2] = c[4] - Ya[0]; c[3] = c[5] - Ya[1];
       } else if (part === 'X') { c[0] = b[0] + dx; c[1] = b[1] + dy; }
-      else if (part === 'Y') { c[2] = b[2] + dx; c[3] = b[3] + dy; }
+      else if (part === 'Y') { c[2] = b[2] - dx; c[3] = b[3] - dy; }
       else if (mode === 'move') { c[4] = b[4] + dx; c[5] = b[5] + dy; }
       else {
         const O = d.h.P.O;

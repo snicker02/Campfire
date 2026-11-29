@@ -112,7 +112,7 @@ export class GPURenderer {
     const gl = this.gl;
     if (!gl) return;
     for (const L of this.layers || []) {
-      [...L.s0, ...L.s1, L.p0, L.p1, L.parTex, L.nextTex, L.palTex].forEach(t => t && gl.deleteTexture(t));
+      [...L.s0, ...L.s1, L.p0, ...L.p1, L.parTex, L.nextTex, L.palTex].forEach(t => t && gl.deleteTexture(t));
       L.fb.forEach(f => gl.deleteFramebuffer(f));
     }
     for (const T of this.tiles || []) { gl.deleteTexture(T.tex); gl.deleteFramebuffer(T.fb); }
@@ -160,8 +160,9 @@ export class GPURenderer {
         const prog = this.program(FS_TRI, iterateShader(flame, pk));
         const s0 = [this.tex(SW, SH, gl.RGBA32F, gl.RGBA), this.tex(SW, SH, gl.RGBA32F, gl.RGBA)];
         const s1 = [this.tex(SW, SH, gl.RGBA32F, gl.RGBA, init1), this.tex(SW, SH, gl.RGBA32F, gl.RGBA, init1)];
-        const p0 = this.tex(SW, SH, gl.RGBA32F, gl.RGBA), p1 = this.tex(SW, SH, gl.RGBA32F, gl.RGBA);
-        const fb = [this.fbo([s0[1], s1[1], p0, p1]), this.fbo([s0[0], s1[0], p0, p1])];
+        // p1 = (plot colour, variation state x3); it ping-pongs too, because the state is read back
+        const p0 = this.tex(SW, SH, gl.RGBA32F, gl.RGBA), p1 = [this.tex(SW, SH, gl.RGBA32F, gl.RGBA), this.tex(SW, SH, gl.RGBA32F, gl.RGBA)];
+        const fb = [this.fbo([s0[1], s1[1], p0, p1[1]]), this.fbo([s0[0], s1[0], p0, p1[0]])];
         const parTex = this.tex(PAR_W, pk.parH, gl.R32F, gl.RED, pk.par);
         const nextTex = this.tex(TABLE, pk.nXf, gl.R32F, gl.RED, pk.next);
         const palTex = this.tex(256, 1, gl.RGBA32F, gl.RGBA, pk.pal);
@@ -280,7 +281,8 @@ export class GPURenderer {
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, L.s1[L.cur]);
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, L.parTex);
       gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, L.nextTex);
-      gl.uniform1i(u.uS0, 0); gl.uniform1i(u.uS1, 1); gl.uniform1i(u.uPar, 2); gl.uniform1i(u.uNext, 3);
+      gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, L.p1[L.cur]);
+      gl.uniform1i(u.uS0, 0); gl.uniform1i(u.uS1, 1); gl.uniform1i(u.uPar, 2); gl.uniform1i(u.uNext, 3); gl.uniform1i(u.uS3, 4);
       gl.uniform1ui(u.uSeed, seed);
       gl.uniform1f(u.uDens2, L.density < 1 ? L.density * L.density : 1);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -290,7 +292,7 @@ export class GPURenderer {
       gl.useProgram(Q.pr);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.blendEquation(gl.FUNC_ADD);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, L.p0);
-      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, L.p1);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, L.p1[L.cur]);
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, L.palTex);
       gl.uniform1i(q.uP0, 0); gl.uniform1i(q.uP1, 1); gl.uniform1i(q.uPal, 2);
       this.plotUniforms(q, L, seed);
