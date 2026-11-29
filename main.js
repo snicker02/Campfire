@@ -15,7 +15,7 @@ import { traceContours, contoursSVG } from './engine/relief.js';
 import { COLOR_TYPES } from './engine/colortypes.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.6.6';
+const VERSION = '0.6.7';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -820,6 +820,31 @@ $('filePal').addEventListener('change', async () => {
   }
   list.hidden = false;
 });
+
+// Iris: the shared snicker02 gradient library (your gradients saved in Iris + its community collections).
+// Picks load as the layer's 256-colour palette; "Save to Iris" puts the current palette into the library.
+{
+  const SG = window.SnickerGradients, box = $('palIris');
+  if (!SG || !SG.buttons) box.hidden = true;
+  else {
+    const [pick, rand] = SG.buttons({
+      title: 'Palette for this flame',
+      onPick: (rec, how) => {
+        resetPalAdjust(); setPalette(SG.rgb(rec));
+        toast(`${how === 'random' ? '🎲 ' : ''}${rec.name}${rec.collection ? ' — ' + rec.collection + ' · ' + rec.author : ''}`);
+      },
+      onError: e => toast(e.message),
+    });
+    const save = el('button', { text: 'Save to Iris', title: 'Put this palette in your shared Iris gradient library' });
+    save.onclick = () => {
+      try {
+        const r = SG.saveLut(`Campfire · ${app.flame.name || 'palette'}`, app.layer().palette, ['campfire']);
+        toast(`Saved “${r.name}” to your Iris library`);
+      } catch (e) { toast(e.message); }
+    };
+    box.append(pick, rand, save);
+  }
+}
 
 const palRows = [];
 function applyPalAdjust(final) {
