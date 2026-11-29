@@ -12,7 +12,7 @@ import { el, numRow, selectRow, toast, download, fmtNum } from './ui/widgets.js'
 import { initTabs } from './ui/tabs.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.6.1';
+const VERSION = '0.6.2';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
