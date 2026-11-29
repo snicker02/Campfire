@@ -12,9 +12,7 @@
   "unknown param freqx": 1,
   "unknown function RANDINT": 1,
   "unknown identifier Jacobi_elliptic_result": 1,
-  "helper param type": 6,
-  "float %": 3,
-  "unknown param rotate": 1
+  "helper param type": 6
  },
  "validate": [
   {
@@ -390,22 +388,6 @@
    "why": "ERROR: 0:515: '[]' : array index out of range\n"
   },
   {
-   "name": "post_crosscrop",
-   "key": "auto:PostCrosscropFunc|auto",
-   "ok": false,
-   "zAdd": false,
-   "match": 0.265625,
-   "why": "pt0 z=true gpu=0.88620,-0.33545,0.44862,0.45530 cpu=0.88620,-0.33545,0.49846,0.45530"
-  },
-  {
-   "name": "pressure_wave",
-   "key": "auto:Pressure_WaveFunc|auto",
-   "ok": false,
-   "zAdd": false,
-   "match": 0,
-   "why": "pt0 z=false gpu=1.7020,-0.46115,0.050000,0.45530 cpu=1.0660,-0.19727,0.050000,0.45530"
-  },
-  {
    "name": "quaternion",
    "key": "auto:QuaternionFunc|auto",
    "ok": false,
@@ -443,30 +425,6 @@
    "zAdd": false,
    "match": 0.71875,
    "why": "pt3 z=false gpu=-0.54230,-1.2553,0.050000,0.30170 cpu=-0.53959,-1.2553,0.050000,0.30170"
-  },
-  {
-   "name": "x",
-   "key": "auto:XFunc|auto",
-   "ok": false,
-   "zAdd": false,
-   "match": 0,
-   "why": "pt0 z=false gpu=1.6893,-0.40160,0.050000,0.45530 cpu=1.2478,-0.23446,0.050000,0.45530"
-  },
-  {
-   "name": "y",
-   "key": "auto:YFunc|auto",
-   "ok": false,
-   "zAdd": false,
-   "match": 0,
-   "why": "pt0 z=false gpu=-0.21468,0.31911,0.050000,0.45530 cpu=0.70037,-0.027253,0.050000,0.45530"
-  },
-  {
-   "name": "z",
-   "key": "auto:ZFunc|auto",
-   "ok": false,
-   "zAdd": false,
-   "match": 0,
-   "why": "pt0 z=false gpu=0.72916,-0.038153,0.050000,0.45530 cpu=1.7156,-0.41155,0.050000,0.45530"
   }
  ]
 }

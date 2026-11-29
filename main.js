@@ -12,7 +12,7 @@ import { el, numRow, selectRow, toast, download, fmtNum } from './ui/widgets.js'
 import { initTabs } from './ui/tabs.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.6.2';
+const VERSION = '0.6.3';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -868,6 +868,7 @@ $('bRender').onclick = () => {
     onWarnings: (w) => showRenderWarnings(w),
   };
   const fl = cloneFlame(app.flame);
+  renderXml = flameToXML(app.flame, VERSION);
   if (app.device === 'gpu' && gpuSupport().ok) {
     finalR = new GPURenderer({ ...finalOpts, toneLive: false, walkers: 512 });
     if (finalR.start(fl, w, h, q)) return;
@@ -882,10 +883,12 @@ function endRender() {
   $('bRender').disabled = false; $('bRenderCancel').hidden = true; $('rProg').hidden = true;
   if (!app.paused) preview.resume();
 }
+let lastRender = null, renderXml = ''; // { blob, xml } of the last finished PNG render (xml as at its start), for the shelf
 function finishRender(rgba, w, h) {
   const cv = el('canvas', { width: w, height: h });
   cv.getContext('2d').putImageData(new ImageData(rgba, w, h), 0, 0);
   cv.toBlob((blob) => {
+    lastRender = { blob, xml: renderXml };
     const url = URL.createObjectURL(blob);
     const name = (app.flame.name || 'campfire').replace(/[^\w\-.]+/g, '_') + `_${w}x${h}.png`;
     $('rImg').src = url; $('rDl').href = url; $('rDl').download = name;
@@ -970,4 +973,19 @@ function boot() {
   setFlame(f);
 }
 boot();
+// shared image shelf (snicker02.github.io/shared/bridge.js): "Save current" takes the last finished render of
+// this flame, otherwise the live preview. Campfire doesn't take images in, so there's no "Load here".
+if (window.SnickerShelf) {
+  const bShelf = $('bShelf');
+  bShelf.hidden = false;
+  window.SnickerShelf.mount({
+    app: 'Campfire',
+    button: bShelf,
+    getImage: () => {
+      if (lastRender && lastRender.xml === flameToXML(app.flame, VERSION)) return lastRender.blob; // unchanged since the render
+      return new Promise((res, rej) => cRender.toBlob(b => b ? res(b) : rej(new Error('encode failed')), 'image/png'));
+    },
+    getMeta: () => ({ name: (app.flame.name || 'campfire').replace(/[^\w\-.]+/g, '_') + '.png' }),
+  });
+}
 window.campfire = app; // for debugging
