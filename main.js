@@ -3,7 +3,7 @@ import { newFlame, newXForm, newVariation, cloneFlame, identity6, PALETTE_SIZE }
 import { parseFlames, flameToXML, parseGradientFile } from './engine/flamexml.js';
 import { Renderer } from './engine/renderer.js';
 import { GPURenderer, gpuSupport, gpuFlameProblems } from './engine/gpu/gpurenderer.js';
-import { variationNames, variationInfo, defaultParams, variationCount, hasVariation, resolveName } from './engine/variations/registry.js';
+import { variationNames, variationInfo, defaultParams, variationCount, hasVariation, resolveName, createVariation, newVariationState, variationResources } from './engine/variations/registry.js';
 import { SCRIPT_LIST } from './engine/scripts/list.js';
 import { GENERATOR_LIST, SYMMETRY_LIST, GRADIENT_LIST } from './engine/randgen/list.js';
 import { GENERATORS, goodRandomFlame, mutateFlame, fitView, randomPalette, PALETTE_PRESETS, presetPalette, NICE, randomVariation } from './engine/random.js';
@@ -12,7 +12,7 @@ import { el, numRow, selectRow, toast, download, fmtNum } from './ui/widgets.js'
 import { initTabs } from './ui/tabs.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.6.3';
+const VERSION = '0.6.4';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -534,24 +534,71 @@ function buildVars() {
     const del = el('button', { text: '✕', title: 'Remove', onclick: () => { xf.variations.splice(k, 1); buildVars(); buildXforms(); changed('render', true); } });
     card.append(el('div', { class: 'vh' }, el('b', { text: v.name }), prSel, up, del));
     card.append(numRow('amount', { get: () => v.amount, set: (val, fin) => { v.amount = val; changed('render', fin); }, step: 0.01, slider: true, smin: -2, smax: 2 }));
+    const inst = info ? syncVariation(v) : null; // also fills v.res for the formula variations
+    const formulaVar = !!(inst && inst.isFormulaRessource);
+    if (formulaVar) {
+      // the plot variations' formulas: Java expressions over their own variables (see formulaArgs())
+      const err = el('div', { class: 'muted ferr' });
+      const showErr = () => { const e = inst.checkFormulas(); err.textContent = e ? '⚠ ' + e : ''; err.hidden = !e; };
+      for (const rn of inst.getRessourceNames().filter(r => inst.isFormulaRessource(r))) {
+        const ta = el('textarea', { class: 'formula', rows: 2, spellcheck: false, title: `Java expression in ${inst.formulaArgs().join(', ')}, param_a … param_f and pi; MathLib functions (sin, cos, sqr, pow, fabs, …)` });
+        ta.value = (v.res && v.res[rn]) || '';
+        ta.addEventListener('change', () => {
+          v.res = { ...(v.res || {}), [rn]: ta.value.trim() };
+          syncVariation(v, true);
+          buildVars(); changed('render', true);
+        });
+        card.append(el('label', { class: 'frow' }, el('span', { text: rn }), ta));
+      }
+      showErr();
+      card.append(err);
+    }
     if (info) {
       for (const p of info.params) {
         if (!(p.name in v.params)) v.params[p.name] = p.value;
         const isInt = p.kind === 'i';
         const cur = v.params[p.name];
         const span = Math.max(1, Math.abs(cur) * 2);
-        card.append(numRow(p.name, { get: () => v.params[p.name], set: (val, fin) => { v.params[p.name] = val; changed('render', fin); }, int: isInt, step: isInt ? 1 : 0.01, slider: true, smin: isInt ? Math.min(-10, Math.floor(cur) - 5) : -span, smax: isInt ? Math.max(10, Math.ceil(cur) + 5) : span }));
+        const set = (val, fin) => {
+          v.params[p.name] = val;
+          // a preset id loads that preset's formulas and ranges; editing a range unlinks the preset
+          if (formulaVar && fin) { syncVariation(v); buildVars(); }
+          changed('render', fin);
+        };
+        const smin = p.name === 'preset_id' ? -1 : isInt ? Math.min(-10, Math.floor(cur) - 5) : -span;
+        const smax = p.name === 'preset_id' && formulaVar ? inst.presetCount() - 1 : isInt ? Math.max(10, Math.ceil(cur) + 5) : span;
+        card.append(numRow(p.name, { get: () => v.params[p.name], set, int: isInt, step: isInt ? 1 : 0.01, slider: true, smin, smax }));
       }
     }
     box.append(card);
   });
   if (xf.unsupported && xf.unsupported.length) box.append(el('div', { class: 'muted', text: 'Not supported (kept on save): ' + xf.unsupported.map(u => u.raw).join(', ') }));
 }
+// apply a model variation to a fresh instance and read its state back (a preset id sets formulas and
+// ranges; an edited formula or range clears the preset id). Returns the instance.
+// formulaEdited: a formula was just typed, so it goes in after the parameters (and unlinks the preset);
+// otherwise resources first, as when a file is read, so a changed preset id loads its formulas
+function syncVariation(v, formulaEdited = false) {
+  const f = createVariation(v.name);
+  if (!f) return null;
+  if (!f.getRessourceNames || !f.getRessourceNames()) return f;
+  const setRes = () => { if (v.res) for (const [rn, rv] of Object.entries(v.res)) { try { f.setRessource(rn, rv); } catch (e) { } } };
+  if (!formulaEdited) setRes();
+  for (const [pn, pv] of Object.entries(v.params || {})) { try { f.setParameter(pn, pv); } catch (e) { } }
+  if (formulaEdited) setRes();
+  const names = f.getParameterNames(), vals = f.getParameterValues();
+  names.forEach((n, i) => { v.params[n] = Number(vals[i]); });
+  v.res = variationResources(f);
+  return f;
+}
 function addVariation(name) {
   const xf = app.curXf(); if (!xf) return;
   name = resolveName(name.trim());
   if (!hasVariation(name)) { toast(`Unknown variation “${name}”`); return; }
-  xf.variations.push(newVariation(name, xf.variations.length ? 0.5 : 1, defaultParams(name)));
+  const st = newVariationState(name);
+  const nv = newVariation(name, xf.variations.length ? 0.5 : 1, st.params);
+  if (st.res) nv.res = st.res;
+  xf.variations.push(nv);
   $('varSearch').value = '';
   buildVars(); buildXforms(); changed('render', true);
 }

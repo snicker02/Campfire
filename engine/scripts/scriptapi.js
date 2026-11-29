@@ -4,7 +4,7 @@
 // on their prototypes; toModel() turns the result back into plain JSON.
 // Ported from JWildfire (C) Andreas Maschke, GNU LGPL 2.1 or later.
 import { newFlame, newLayer, newXForm, defaultPalette } from '../flame.js';
-import { createVariation, resolveName, variationNames } from '../variations/registry.js';
+import { createVariation, resolveName, variationNames, variationResources } from '../variations/registry.js';
 import { CLASSES } from '../variations/generated.js';
 import { randomPalette } from '../random.js';
 import { MathLib, JMath } from '../variations/varbase.js';
@@ -390,6 +390,7 @@ function reviveXForm(o, layer) {
   o.modWeights = mw;
   o.variations = o.variations.map(v => {
     const f = createVariation(v.name);
+    if (f && v.res && f.setRessource) for (const [rn, rv] of Object.entries(v.res)) { try { f.setRessource(rn, rv); } catch (e) { } }
     if (f) for (const [pn, pv] of Object.entries(v.params || {})) { try { f.setParameter(pn, pv); } catch (e) { } }
     const vv = Object.setPrototypeOf(v, Variation.prototype);
     if (f) def(vv, '__func', f);
@@ -424,6 +425,8 @@ function finalizeXForm(x, keepAll) {
       const names = f.getParameterNames() || [], vals = f.getParameterValues() || [];
       o.params = {};
       names.forEach((n, i) => { const val = vals[i]; if (typeof val === 'number' && isFinite(val)) o.params[n] = val; });
+      const res = variationResources(f);
+      if (res) o.res = res;
     }
     return o;
   });

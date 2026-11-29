@@ -116,5 +116,19 @@ for (const st of GENERATORS) {
   ok(m.layers[0].xforms.length === f.layers[0].xforms.length, 'mutation keeps xform count');
 }
 
+// 7) plot variations: same state and outputs as JWildfire's Java classes (tests/plot_java_cases.jsonl,
+//    written by tools/harness/plot/PlotRun.java), formulas round-trip through .flame resources
+{
+  const { execFileSync } = await import('child_process');
+  let r = '';
+  try { r = execFileSync(process.execPath, [new URL('../tools/harness/plot/plotcheck.mjs', import.meta.url).pathname, new URL('./plot_java_cases.jsonl', import.meta.url).pathname], { encoding: 'utf8' }); ok(true, 'plot variations match JWildfire'); }
+  catch (e) { ok(false, 'plot variations: ' + (e.stdout || e.message).split('\n').slice(0, 4).join(' / ')); }
+  const { newFlame, newXForm } = await import('../engine/flame.js');
+  const fl = newFlame(); fl.layers[0].xforms.push(newXForm());
+  fl.layers[0].xforms[0].variations = [{ name: 'parplot2d_wf', amount: 1, params: { preset_id: -1, umin: 0, umax: 3, vmin: 0, vmax: 3 }, res: { xformula: 'u*cos(v) + param_a/2', yformula: 'sin(u)*v', zformula: '1/2 + u' }, priority: null }];
+  const back = parseFlames(flameToXML(fl)).flames[0].layers[0].xforms[0].variations[0];
+  ok(back && back.res && back.res.xformula === 'u*cos(v) + param_a/2' && back.res.zformula === '1/2 + u', 'plot formulas round-trip through .flame');
+}
+
 console.log(`${checks - fails}/${checks} checks passed`);
 process.exit(fails ? 1 : 0);
