@@ -1,5 +1,7 @@
 // registry.js — name -> variation class lookup over the validated JWildfire translations.
-import { CLASSES } from './generated.js';
+import { CLASSES as GENERATED } from './generated.js';
+import { PLOT_CLASSES } from './plots.js';
+const CLASSES = { ...GENERATED, ...PLOT_CLASSES };
 import { JWF_ALIASES, JWF_VARIATION_NAMES } from './jwfnames.js';
 
 const byName = new Map();
@@ -39,6 +41,26 @@ export function variationInfo(name) {
   return info;
 }
 // fresh randomized defaults (JWildfire picks some defaults randomly)
+// text resources of an instance (the formulas of the plot variations), or null
+export function variationResources(inst) {
+  const names = inst && inst.getRessourceNames && inst.getRessourceNames();
+  if (!names || !names.length) return null;
+  const vals = inst.getRessourceValues();
+  const out = {};
+  names.forEach((n, i) => { if (vals[i] !== null && vals[i] !== undefined) out[n] = String(vals[i]); });
+  return out;
+}
+// a fresh variation as model data: { params, res } (res only for variations with resources)
+export function newVariationState(name) {
+  const inst = createVariation(name);
+  if (!inst) return { params: {} };
+  if (inst.pickRandomPreset) inst.pickRandomPreset();
+  const names = inst.getParameterNames() || [], vals = inst.getParameterValues() || [];
+  const params = {};
+  names.forEach((n, i) => { params[n] = Number(vals[i]); });
+  const res = variationResources(inst);
+  return res ? { params, res } : { params };
+}
 export function defaultParams(name) {
   const inst = createVariation(name);
   if (!inst) return {};

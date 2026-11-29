@@ -4,7 +4,7 @@ A browser flame fractal editor and renderer that reads and writes JWildfire `.fl
 The renderer pipeline and the variations are ported from [JWildfire](https://github.com/thargor6/JWildfire)
 (Andreas Maschke and contributors). No dependencies, no build step: open `index.html` from any static server.
 
-**Version 0.6.3**
+**Version 0.6.4**
 
 Campfire is an independent project and is not affiliated with or endorsed by the JWildfire project.
 
@@ -12,7 +12,7 @@ Campfire is an independent project and is not affiliated with or endorsed by the
 
 - **Render**: progressive chaos-game renderer running in Web Workers. Uses JWildfire's transform pipeline (pre / normal / post variations, post affine, final transforms, xaos tables, colour symmetry, opacity), view projection (2D rotate, 3D pitch / yaw / bank / perspective), post symmetry, log-density tone mapping, gamma threshold, vibrancy, white level, saturation and spatial filter kernels.
 - **CPU or GPU**: a Device switch in the Render panel picks the CPU renderer (Web Workers) or the GPU renderer (WebGL2) for both the preview and the final PNG. The GPU renderer runs 667 of the variations (see *GPU* below); a flame that uses any of the others is rendered on the CPU and the status bar shows **CPU (fallback)** with the reason.
-- **732 variations** from JWildfire (see [VARIATIONS.md](VARIATIONS.md) for all 1014 of JWildfire's, with CPU / GPU support and why the missing ones are missing). Each one is a mechanical translation of its Java source, and only variations whose output matched the compiled Java code on the same inputs are included (see *Variations* below).
+- **738 variations** from JWildfire (see [VARIATIONS.md](VARIATIONS.md) for all 1027 of JWildfire's, with CPU / GPU support and why the missing ones are missing). Each one is a mechanical translation of its Java source, and only variations whose output matched the compiled Java code on the same inputs are included (see *Variations* below).
 - **Files**: opens JWildfire (`<flame>` and multi-layer `<jwf-flame>`), Apophysis and flam3 files, including several flames in one file. Saves `.flame` files JWildfire can open. Variations this build does not support yet are kept in the file when you save, but are not rendered.
 - **Edit**: transforms list, weight / colour / symmetry / opacity, numeric affine and post affine, a draggable triangle editor (corners, move / rotate / scale), variations with parameters and pre / normal / post placement, xaos matrix, camera, colouring, filter and post symmetry, palette presets, random palettes, shift / hue / saturation / lightness, `.map` / `.ugr` gradient import.
 - **Random batch**: JWildfire's own random flame generators (51 of them, from Black&White and Brokat to Galaxies, Julians, Tile Ball and Xenomorph) with its Symmetry and Gradient generator choices and batch quality, in the Flame panel. A batch renders as thumbnails; click one to load it (see *Random batch* below).
@@ -71,6 +71,9 @@ engine/
     generated.js    GENERATED: translated JWildfire variations (LGPL 2.1)
     javalib.js      Java classes the variations use: Complex (from JWildfire, LGPL 2.1), java.util.Random, lists / maps / sets
     registry.js     name -> variation lookup
+    plots.js        the formula plot variations (parplot2d_wf, yplot2d_wf, ...), ported by hand (LGPL 2.1)
+    formula.js      compiles their formulas (Java expressions) to JS with Java's int arithmetic
+    plotpresets.js  GENERATED: their formula presets (LGPL 2.1)
     jwfnames.js     all JWildfire variation names and legacy aliases
 ui/                 widgets, phone tabs, triangle / camera overlay
 examples/           JWildfire's example flames
@@ -94,6 +97,12 @@ JWF=/path/to/JWildfire/src/org/jwildfire/create/tina/variation JWF_LIB=/path/to/
 ```
 
 `JWF_LIB` is optional: with it, klein_group (JEP's `Complex`) and polylogarithm (Colt) are checked against the real jars from JWildfire's `lib` folder; without it they are left out.
+
+**Formula plots.** parplot2d_wf, yplot2d_wf, yplot3d_wf, polarplot2d_wf, polarplot3d_wf and isosfplot3d_wf live in JWildfire's `variation/plot` package and draw a user formula (a Java expression that JWildfire compiles with janino) over a range. Campfire ports them by hand (`engine/variations/plots.js`) and compiles the formulas itself (`engine/variations/formula.js`, keeping Java's int arithmetic, so `1/2` is 0 as in JWildfire). The formulas are saved in the .flame file the way JWildfire saves them (hex-encoded `…_xformula` / `…_formula` attributes), and the Variations panel has a text box for each. Setting `preset_id` loads one of JWildfire's presets; editing a formula or range clears it to −1, as in JWildfire. Colour maps and displacement maps (image files) aren't supported: colour mode 0 leaves the colour as it is, as JWildfire does without a map. `tools/build_plots.sh` turns JWildfire's preset files into `plotpresets.js` using JWildfire's own preset parser, checks every preset formula against janino (238 / 238 match), and runs JWildfire's Java classes on 166 fixed cases that `node tests/run.mjs` compares the JS against (all match):
+
+```
+JWF_SRC=/path/to/JWildfire/src JWF_LIB=/path/to/JWildfire/lib tools/build_plots.sh
+```
 
 ## GPU
 
@@ -148,7 +157,7 @@ node tools/build_scripts.mjs /path/to/JWildfire/resources/org/jwildfire/create/t
 
 ## Not supported yet
 
-- 285 JWildfire variations (see [VARIATIONS.md](VARIATIONS.md)): about 190 use JWildfire's GLSL-style helpers (`js.glsl`); the rest compile user-written Java code at run time, or use noise / Voronoi tools, images, fonts, meshes, sub-flames or code the translator doesn't handle yet. They are kept on save.
+- 289 JWildfire variations (see [VARIATIONS.md](VARIATIONS.md)): about 190 use JWildfire's GLSL-style helpers (`js.glsl`); the rest compile user-written Java code at run time, or use noise / Voronoi tools, images, fonts, meshes, sub-flames or code the translator doesn't handle yet. They are kept on save.
 - Depth of field, solid / shaded rendering, weighting fields, background gradients and images, gradient maps, smooth gradients, motion curves and blur, and `mod_gamma` / `mod_contrast` / `mod_saturation` / `mod_hue`.
 - The `TARGET`, `TARGETG` and `DISTANCE` colour types (rendered as diffusion).
 - The adaptive filter approximates JWildfire's `MITCHELL_SINEPOW` choice per pixel.
@@ -157,11 +166,12 @@ node tools/build_scripts.mjs /path/to/JWildfire/resources/org/jwildfire/create/t
 ## Tests
 
 - `tests/gpu_compare.html` renders the example flames on the CPU and the GPU in the browser and compares them.
-- `node tests/run.mjs` runs 1338 checks. It exercises every variation; parses, round-trips and renders all examples; covers Apophysis / flam3 / multi-layer input, gradients, filter normalisation and the generators.
+- `node tests/run.mjs` runs 1346 checks. It exercises every variation; parses, round-trips and renders all examples; covers Apophysis / flam3 / multi-layer input, gradients, filter normalisation and the generators.
 - The UI was checked in headless Chrome at 1440×900, 390×844 and 844×390. Checks covered pan, wheel zoom, pinch, double-tap, the triangle drag, undo, adding a variation, tone-only edits, the XML round trip and the final PNG render.
 
 ## Changelog
 
+- **0.6.4**: The six **formula plot variations** from JWildfire's `plot` package: parplot2d_wf, yplot2d_wf, yplot3d_wf, polarplot2d_wf, polarplot3d_wf and isosfplot3d_wf (738 variations). Their formulas are editable in the Variations panel, load and save in .flame files like JWildfire's, and `preset_id` picks from JWildfire's presets. They run on the CPU. VARIATIONS.md now also lists the variations in JWildfire's sub-packages (plot, mesh, iflames): 1027 in all.
 - **0.6.3**: **⇄ Shelf** button: Campfire is on the snicker02.github.io shared image shelf (send the current image to the other apps). domain_fold and moebius_strip (also on the GPU) and juliascopePlus added (732 variations, 667 on the GPU). VARIATIONS.md is reorganised into *On the GPU* (with where each GPU version comes from), *CPU only* (with why) and *Not in Campfire yet* (with clearer reasons), plus a summary table.
 - **0.6.2**: All eight hypertile variations run on the GPU (665 GPU variations). hypertile2, hypertile3D1, hypertile3D2 and hypertile3D2b are written by hand: JWildfire's GPU code for them rounds the random rotation to 15 bits and loses it in 32-bit floats; Campfire draws the rotation exactly (see *GPU*).
 - **0.6.1**: **✦ New** button at the top starts from scratch: a blank flame with one linear transform and default camera, colouring and gradient, at the current image size (undo brings the old flame back). Triangles are drawn like JWildfire's: the Y corner is at O − (c10, c11) (Apophysis layout), so an identity transform's Y points up. **661 GPU variations** (was 609): 46 written by hand for Campfire (`tools/gpu_manual/`), including dc_dmodulus, falloff3 and its pre/post versions, pre/post_affine3D, the e* elliptic family, x / y / z, busybrad, mobiqN, jubiQ, meeple and boxfold, using new per-walker variation state where a variation remembers something between iterations. Several GPU-validation bugs fixed: random default parameters made results change from run to run; `random(Integer.MAX_VALUE)` only had 24 random bits; pre variations that hide a point weren't seen; and rounding values to a grid split discrete outcomes. Fixing them brings in julian2, juliac, phoenix_julia, hypertile1, checkerboard_wf, bwrands, superShape3d and pre_circlecrop as well.

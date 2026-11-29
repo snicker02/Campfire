@@ -1,7 +1,7 @@
 // flamexml.js — read/write JWildfire, flam3 and Apophysis .flame XML.
 // Attribute names and semantics follow JWildfire's AbstractFlameReader / JWFFlameWriter.
 import { newFlame, newLayer, newXForm, identity6, isIdentity, PALETTE_SIZE } from './flame.js';
-import { hasVariation, resolveName, variationInfo, isKnownUnsupported } from './variations/registry.js';
+import { hasVariation, resolveName, variationInfo, isKnownUnsupported, createVariation } from './variations/registry.js';
 
 const unesc = (s) => s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -73,6 +73,30 @@ const FLAME_ATTRS = [
 const FLAME_ATTR_MAP = new Map(FLAME_ATTRS.map(a => [a[0], a]));
 const XFORM_CORE = new Set(['name', 'weight', 'color', 'symmetry', 'color_speed', 'color_type', 'opacity', 'coefs', 'post', 'chaos', 'yzCoefs', 'yzPost', 'zxCoefs', 'zxPost', 'animate', 'var_color', 'plotmode']);
 
+// variation resources (JWildfire's Tools.byteArrayToHexString / hexStringToByteArray on UTF-8 bytes)
+const resNameCache = new Map();
+function resourceNames(name) {
+  if (!resNameCache.has(name)) {
+    const f = createVariation(name);
+    const r = f && f.getRessourceNames ? f.getRessourceNames() : null;
+    resNameCache.set(name, r && r.length ? r : null);
+  }
+  return resNameCache.get(name);
+}
+function hexToText(h) {
+  h = String(h || '').trim();
+  if (!h || h.length % 2) return '';
+  const b = new Uint8Array(h.length / 2);
+  for (let i = 0; i < b.length; i++) b[i] = parseInt(h.substr(i * 2, 2), 16) || 0;
+  return new TextDecoder().decode(b);
+}
+function textToHex(t) {
+  const b = new TextEncoder().encode(String(t || ''));
+  let s = '';
+  for (const x of b) s += (x < 16 ? '0' : '') + x.toString(16).toUpperCase();
+  return s;
+}
+
 function parseXForm(attrs, isFinal, warnings) {
   const xf = newXForm({ variations: [], weight: isFinal ? 0 : 0.5 });
   const used = new Set();
@@ -110,6 +134,12 @@ function parseXForm(attrs, isFinal, warnings) {
         else params[p.name] = p.value;
       }
       const vr = { name, amount: num(val), params, priority: null };
+      // text resources (formulas of the plot variations), hex-encoded UTF-8 as JWildfire writes them
+      const resNames = resourceNames(name);
+      if (resNames) {
+        vr.res = {};
+        for (const rn of resNames) { const rk = raw + '_' + rn; if (attrs.has(rk)) { vr.res[rn] = hexToText(attrs.get(rk)); used.add(rk); } }
+      }
       const pr = raw + '_fx_priority';
       if (attrs.has(pr)) { vr.priority = parseInt(attrs.get(pr), 10); used.add(pr); }
       xf.variations.push(vr);
@@ -242,6 +272,7 @@ function xformXML(xf, tag, isFinal) {
     s += attr(raw, fmt(v.amount));
     for (const [pn, pv] of Object.entries(v.params || {})) s += attr(raw + '_' + pn, fmt(pv));
     if (v.priority !== null && v.priority !== undefined) s += attr(raw + '_fx_priority', String(v.priority));
+    for (const [rn, rv] of Object.entries(v.res || {})) s += attr(raw + '_' + rn, textToHex(rv));
   }
   for (const u of xf.unsupported || []) for (const [k, v] of Object.entries(u.attrs)) s += attr(k, v);
   s += attr('coefs', xf.coefs.map(fmt).join(' '));
@@ -284,7 +315,7 @@ function flameAttrsXML(f, appVersion) {
   return s;
 }
 
-export function flameToXML(f, appVersion = '0.6.3') {
+export function flameToXML(f, appVersion = '0.6.4') {
   if (f.layers.length === 1) {
     const L = f.layers[0];
     let s = `<flame${flameAttrsXML(f, appVersion)}>\n`;

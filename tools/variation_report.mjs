@@ -36,7 +36,7 @@ function importReason(imps) {
   if (/java\.math\.BigInteger/.test(s)) r.push('BigInteger');
   if (/java\.util\.(\*|regex|Stack|Iterator|Deque|Queue)/.test(s)) r.push('more of java.util');
   if (/java\.io\.(\*|File|Reader|Stream)/.test(s)) r.push('file input');
-  const other = imps.filter(i => /create\.tina\.variation\.\w+Func/.test(i));
+  const other = imps.filter(i => /create\.tina\.variation\.(?!Variation|Flame|Ressource)\w+Func\b/.test(i));
   if (other.length) r.push('code from another variation (' + [...new Set(other.map(i => i.match(/variation\.(\w+)Func/)[1]))].join(', ') + ')');
   if (/import static/.test(s) && !r.length) r.push('static imports from other JWildfire classes');
   if (/RandomGenerator/.test(s)) r.push("JWildfire's seeded random generator (Marsaglia)");
@@ -44,7 +44,10 @@ function importReason(imps) {
   return 'needs ' + [...new Set(r)].join('; ');
 }
 
-const files = fs.readdirSync(dir).filter(f => f.endsWith('Func.java')).sort();
+// the variation package and its sub-packages (plot/, mesh/, iflames/)
+const files = fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory()
+  ? fs.readdirSync(path.join(dir, e.name)).filter(f => f.endsWith('Func.java')).map(f => e.name + '/' + f)
+  : (e.name.endsWith('Func.java') ? [e.name] : [])).sort((a, b) => path.basename(a).localeCompare(path.basename(b)));
 const rows = [];
 const parsed = new Map();
 for (const f of files) {
@@ -55,11 +58,12 @@ for (const f of files) {
   const name = names[0] || (nameConst && nameConst[1]) || (() => { const m = src.match(/getName\(\)\s*\{\s*return\s+(\w+)\s*;/); if (m) { const c = src.match(new RegExp(m[1] + '\\s*=\\s*"([^"]+)"')); return c && c[1]; } return null; })();
   if (!name) continue;
   const jwfGpu = /VARTYPE_SUPPORTS_GPU/.test(src) || gpuSnippet.get(name) === true;
-  const cls = f.replace('.java', '');
+  const cls = path.basename(f).replace('.java', '');
   const imps = (src.match(/^import\s+[^;]+;/gm) || []).filter(i => !ALLOWED.test(i));
   let why = '';
   if (!campfire.has(name)) {
     if (/\w+Runner\.compile\(/.test(src) && !/janino/.test(imps.join(' '))) why = 'needs Java compiler (user code)' + (imps.length ? '; ' + importReason(imps).slice(6) : '');
+    else if (/extends\s+AbstractOBJMeshWFFunc/.test(src)) why = 'needs 3D mesh (builds on the OBJ mesh variation)' + (imps.length ? '; ' + importReason(imps).slice(6) : '');
     else if (imps.length) why = importReason(imps);
     else if (valFail.has(cls)) why = 'translation differs from the Java output';
     else if (/getPriority\(\)\s*\{\s*return\s+-?2\s*;/.test(src)) why = 'pre/post inverse (needs inverse-transform support)';
@@ -67,6 +71,11 @@ for (const f of files) {
       try { parsed.set(cls, parseClass(tokenize(src), f)); } catch (e) { why = 'translator: ' + (e instanceof Fail ? e.message : 'crash'); }
       if (!why) why = 'translator: not handled yet';
     }
+  }
+  if (why.startsWith('needs ')) {
+    let parts = [...new Set(why.slice(6).split('; '))];
+    if (parts.some(x => x.startsWith('3D mesh ('))) parts = parts.filter(x => x !== '3D mesh');
+    why = 'needs ' + parts.join('; ');
   }
   rows.push({ name, cpu: campfire.has(name), gpu: !!GPU_VARS[name], jwfGpu, why, cls });
 }
@@ -94,7 +103,8 @@ for (const r of rows.filter(r => !r.cpu)) { const k = reasonKey(r.why); tally.se
 const version = (fs.readFileSync(path.join(root, 'main.js'), 'utf8').match(/const VERSION = '([^']+)'/) || [])[1] || '?';
 const nJwf = nGpu - nAuto - nManual;
 const gpuSrc = (r) => !r.gpu ? '' : GPU_VARS[r.name].auto ? 'generated' : GPU_VARS[r.name].manual ? 'hand-written' : 'JWildfire';
-const cpuOnlyWhy = (r) => r.jwfGpu ? (gpuFail.has(r.name) ? "JWildfire's GPU code doesn't match its Java code" : "JWildfire's GPU code doesn't translate yet") : 'no GPU code in JWildfire, not converted yet';
+const FORMULA_PLOTS = new Set(['parplot2d_wf', 'yplot2d_wf', 'yplot3d_wf', 'polarplot2d_wf', 'polarplot3d_wf', 'isosfplot3d_wf']);
+const cpuOnlyWhy = (r) => FORMULA_PLOTS.has(r.name) ? "JWildfire builds its GPU code from the formula at render time; Campfire doesn't yet" : r.jwfGpu ? (gpuFail.has(r.name) ? "JWildfire's GPU code doesn't match its Java code" : "JWildfire's GPU code doesn't translate yet") : 'no GPU code in JWildfire, not converted yet';
 const onGpu = rows.filter(r => r.cpu && r.gpu), cpuOnly = rows.filter(r => r.cpu && !r.gpu), missing = rows.filter(r => !r.cpu);
 const tbl = (head, list, cells) => `| ${head.join(' | ')} |\n|${head.map(() => '---').join('|')}|\n` + list.map(r => `| ${cells(r).join(' | ')} |`).join('\n');
 let md = `# Variations
@@ -112,7 +122,7 @@ Every JWildfire variation and what Campfire does with it, for Campfire **v${vers
 | &nbsp;&nbsp;CPU only | ${cpuOnly.length} |
 | Not in Campfire yet | ${nMiss} |
 
-Every variation in Campfire is a translation of its Java code that gave the same output as the compiled Java on the same inputs. Every GPU version was checked against the CPU version. A flame that uses a CPU-only variation renders on the CPU (the status bar says **CPU (fallback)**).
+Every variation in Campfire gave the same output as JWildfire's compiled Java on the same inputs: most are translated from the Java automatically; the six formula plots (parplot2d_wf, yplot2d_wf, yplot3d_wf, polarplot2d_wf, polarplot3d_wf, isosfplot3d_wf) are ported by hand. Every GPU version was checked against the CPU version. A flame that uses a CPU-only variation renders on the CPU (the status bar says **CPU (fallback)**).
 
 Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire yet](#not-in-campfire-yet)
 

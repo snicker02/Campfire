@@ -65,11 +65,14 @@ function compileXForm(m, isFinal, ctx, layerProxy, warnings) {
     const f = createVariation(v.name);
     if (!f) { warnings.add('unknown variation ' + v.name); continue; }
     try {
+      // text resources (the plot variations' formulas) first, then the parameters, as JWildfire's reader does
+      if (v.res && f.setRessource) for (const [rn, rv] of Object.entries(v.res)) { try { f.setRessource(rn, rv); } catch (e) { } }
       for (const [pn, pv] of Object.entries(v.params || {})) { try { f.setParameter(pn, pv); } catch (e) { /* unknown param */ } }
       // second pass for variations whose parameter list depends on other params
       for (const [pn, pv] of Object.entries(v.params || {})) { try { f.setParameter(pn, pv); } catch (e) { } }
       f.initOnce(ctx, layerProxy, proxy, v.amount);
       f.init(ctx, layerProxy, proxy, v.amount);
+      if (f.formulaError) warnings.add(`${v.name}: formula error (${f.formulaError})`);
     } catch (e) { warnings.add('variation ' + v.name + ' failed to init'); continue; }
     const fp = f.getPriority();
     const up = (v.priority === null || v.priority === undefined) ? fp : v.priority;
