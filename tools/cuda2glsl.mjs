@@ -456,6 +456,8 @@ class Compiler {
       if (v === '__x0' || v === '__y0' || v === '__z0') this.uses.x0 = true;
       return { code: 'S_' + v.slice(2), type: 'float', lvalue: true };
     }
+    // __st0..__st2: per-walker state a variation keeps from one iteration to the next (see GPU_VARS[].state)
+    if (/^__st[0-2]$/.test(v)) { this.uses.state = Math.max(this.uses.state || 0, +v[4] + 1); return { code: `@ST${v[4]}@`, type: 'float', lvalue: true }; }
     if (v === '__doHide') { this.uses.hide = true; return { code: 'S_doHide', type: 'bool', lvalue: true }; }
     if (v === '__' + o.varName) return { code: o.amountExpr, type: 'float', lvalue: false };
     if (v.startsWith('__' + o.varName + '_')) {

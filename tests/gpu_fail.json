@@ -48,7 +48,7 @@
    "zAdd": false,
    "stat": true,
    "match": 0.8,
-   "why": "stat p0c1 q50 cpu=2.802 gpu=2.773 spread=0.400"
+   "why": "stat p0c1 q50 cpu=2.824 gpu=2.830 spread=0.400"
   },
   {
    "name": "chrysanthemum",
@@ -97,7 +97,7 @@
    "name": "complex",
    "key": "ComplexFunc",
    "ok": false,
-   "why": "ERROR: 0:508: '[]' : array index out of range\n"
+   "why": "ERROR: 0:509: '[]' : array index out of range\n"
   },
   {
    "name": "cos2_bs",
@@ -175,8 +175,17 @@
    "ok": false,
    "zAdd": false,
    "stat": true,
-   "match": 0.4,
-   "why": "stat p0c0 q50 cpu=0.2251 gpu=0.2258 spread=1.39"
+   "match": 0.45,
+   "why": "stat p0c0 q50 cpu=-0.001156 gpu=-0.003147 spread=1.62"
+  },
+  {
+   "name": "juliac",
+   "key": "JuliaCFunc",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.6,
+   "why": "stat p0c0 q50 cpu=0.5435 gpu=0.1341 spread=0.00"
   },
   {
    "name": "julian2",
@@ -184,8 +193,17 @@
    "ok": false,
    "zAdd": false,
    "stat": true,
+   "match": 0.85,
+   "why": "stat p0c1 q50 cpu=0.1577 gpu=0.1577 spread=1.60"
+  },
+  {
+   "name": "juliaq",
+   "key": "JuliaQFunc",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
    "match": 0.6,
-   "why": "stat p0c0 q50 cpu=-0.6231 gpu=0.8231 spread=0.00"
+   "why": "stat p0c0 q50 cpu=-0.001360 gpu=0.5530 spread=1.63"
   },
   {
    "name": "linearT3D",
@@ -242,8 +260,8 @@
    "ok": false,
    "zAdd": false,
    "stat": true,
-   "match": 0.6,
-   "why": "stat p0c0 q50 cpu=-0.1563 gpu=-0.1570 spread=1.40"
+   "match": 0.775,
+   "why": "stat p0c0 q50 cpu=-0.007732 gpu=-0.007769 spread=1.58"
   },
   {
    "name": "post_point_symmetry_wf",
@@ -408,7 +426,7 @@
    "name": "quaternion",
    "key": "QuaternionFunc",
    "ok": false,
-   "why": "ERROR: 0:519: '[]' : array index out of range\nERROR: 0:524: '[]' : array index out of range\nERROR: 0:525: '[]' : array index out of range\nERROR: 0:526: '[]' : array index out of range\nERROR: 0:527: '[]' : array index out of range\nERROR: 0:528: '[]' : array index out of range\nERROR: 0:529: '[]' : arr"
+   "why": "ERROR: 0:520: '[]' : array index out of range\nERROR: 0:525: '[]' : array index out of range\nERROR: 0:526: '[]' : array index out of range\nERROR: 0:527: '[]' : array index out of range\nERROR: 0:528: '[]' : array index out of range\nERROR: 0:529: '[]' : array index out of range\nERROR: 0:530: '[]' : arr"
   },
   {
    "name": "superShape3d",
@@ -450,7 +468,7 @@
    "name": "complex",
    "key": "auto:ComplexFunc|auto",
    "ok": false,
-   "why": "ERROR: 0:514: '[]' : array index out of range\n"
+   "why": "ERROR: 0:515: '[]' : array index out of range\n"
   },
   {
    "name": "post_crosscrop",
@@ -481,7 +499,7 @@
    "name": "quaternion",
    "key": "auto:QuaternionFunc|auto",
    "ok": false,
-   "why": "ERROR: 0:523: '[]' : array index out of range\nERROR: 0:528: '[]' : array index out of range\nERROR: 0:529: '[]' : array index out of range\nERROR: 0:530: '[]' : array index out of range\nERROR: 0:531: '[]' : array index out of range\nERROR: 0:532: '[]' : array index out of range\nERROR: 0:533: '[]' : arr"
+   "why": "ERROR: 0:524: '[]' : array index out of range\nERROR: 0:529: '[]' : array index out of range\nERROR: 0:530: '[]' : array index out of range\nERROR: 0:531: '[]' : array index out of range\nERROR: 0:532: '[]' : array index out of range\nERROR: 0:533: '[]' : array index out of range\nERROR: 0:534: '[]' : arr"
   },
   {
    "name": "r_circleblur",
@@ -522,7 +540,7 @@
    "ok": false,
    "zAdd": false,
    "match": 0,
-   "why": "pt0 z=false gpu=1.4309,-0.30378,0.050000,0.45530 cpu=1.0612,-0.16382,0.050000,0.45530"
+   "why": "pt0 z=false gpu=1.6893,-0.40160,0.050000,0.45530 cpu=1.2478,-0.23446,0.050000,0.45530"
   },
   {
    "name": "y",
@@ -530,7 +548,7 @@
    "ok": false,
    "zAdd": false,
    "match": 0,
-   "why": "pt0 z=true gpu=0.098177,0.20069,-0.080632,0.45530 cpu=0.10348,0.19868,0.29923,0.45530"
+   "why": "pt0 z=false gpu=-0.21468,0.31911,0.050000,0.45530 cpu=0.70037,-0.027253,0.050000,0.45530"
   },
   {
    "name": "z",
@@ -538,7 +556,7 @@
    "ok": false,
    "zAdd": false,
    "match": 0,
-   "why": "pt0 z=false gpu=0.91403,-0.10813,0.050000,0.45530 cpu=2.1903,-0.59124,0.050000,0.45530"
+   "why": "pt0 z=false gpu=0.72916,-0.038153,0.050000,0.45530 cpu=1.7156,-0.41155,0.050000,0.45530"
   }
  ]
 }

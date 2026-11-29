@@ -12,7 +12,7 @@ import { el, numRow, selectRow, toast, download, fmtNum } from './ui/widgets.js'
 import { initTabs } from './ui/tabs.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.6.0';
+const VERSION = '0.6.1';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -367,6 +367,17 @@ async function randomFlameAction() {
   if (f) { setFlame(f); showWarnings([], ''); }
 }
 $('bRandom').onclick = randomFlameAction; $('bRandomTop').onclick = randomFlameAction;
+// start from scratch: default camera, colouring and gradient, one linear transform; the image size is kept
+function newFlameAction() {
+  const f = newFlame();
+  f.width = app.flame.width; f.height = app.flame.height;
+  const xf = newXForm({ weight: 0.5, color: 0, variations: [newVariation('linear', 1)] });
+  f.layers[0].xforms.push(xf);
+  setFlame(f);
+  showWarnings([], '');
+  toast('New flame — add transforms and variations in the Transforms panel (undo restores the previous flame)');
+}
+$('bNewTop').onclick = newFlameAction;
 $('bMutSmall').onclick = () => { setFlame(mutateFlame(app.flame, 0.35), { keepSel: true }); };
 $('bMutBig').onclick = () => { setFlame(mutateFlame(app.flame, 1.0), { keepSel: true }); };
 

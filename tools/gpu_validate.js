@@ -50,7 +50,8 @@ export async function validate(cands) {
     const C = CLASSES[c.cls];
     const res = { name: c.name, key: c.key, ok: false };
     try {
-      const inst0 = new C();
+      // some variations pick random default parameters (julian2's power, ...): make those repeatable too
+      const mr = Math.random; Math.random = mkRand(31337); let inst0; try { inst0 = new C(); } finally { Math.random = mr; }
       const pn = inst0.getParameterNames() || [];
       const pv = (inst0.getParameterValues() || []).map(Number);
       const amount = 0.8;
@@ -73,8 +74,9 @@ void main() {
   float S_x0 = S_x, S_y0 = S_y, S_z0 = S_z;
   float S_r2 = S_x * S_x + S_y * S_y; float S_r = sqrt(S_r2); float S_rinv = 1.0 / S_r;
   float S_phi = atan(S_x, S_y); float S_theta = 0.5 * PI - S_phi; if (S_theta > PI) S_theta -= 2.0 * PI;
+  ${(c.state || []).map((v, i) => `float W_st${i} = ${Number(v).toFixed(8)};`).join(' ')}
   {
-${body.replace(/@XF:(p?)([a-f])@/g, (m, q, l) => `uX[${(q ? 6 : 0) + 'abcdef'.indexOf(l)}]`).replace(/@AMT@/g, 'uP[0]').replace(/@P:([A-Za-z0-9_]+)@/g, (m, p) => `uP[${1 + pn.indexOf(p)}]`)}
+${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) => `uX[${(q ? 6 : 0) + 'abcdef'.indexOf(l)}]`).replace(/@AMT@/g, 'uP[0]').replace(/@P:([A-Za-z0-9_]+)@/g, (m, p) => `uP[${1 + pn.indexOf(p)}]`)}
   }
   o0 = vec4(S_px, S_py, S_pz, S_pal); o1 = vec4(S_x, S_y, S_z, S_doHide ? 1.0 : 0.0);
 }`;
@@ -101,7 +103,7 @@ ${body.replace(/@XF:(p?)([a-f])@/g, (m, q, l) => `uX[${(q ? 6 : 0) + 'abcdef'.in
       const xf = { getXYCoeff00: () => XC[0], getXYCoeff01: () => XC[1], getXYCoeff10: () => XC[2], getXYCoeff11: () => XC[3], getXYCoeff20: () => XC[4], getXYCoeff21: () => XC[5], getXYPostCoeff00: () => XP[0], getXYPostCoeff01: () => XP[1], getXYPostCoeff10: () => XP[2], getXYPostCoeff11: () => XP[3], getXYPostCoeff20: () => XP[4], getXYPostCoeff21: () => XP[5], getColor: () => 0.4, getColorSymmetry: () => 0.2, getWeight: () => 0.5, getOpacity: () => 1, getOwner: () => null };
       const score = (preserveZ, body) => {
         const [g0, g1] = runGPU(body);
-        const f = new C();
+        let f = new C();
         pn.forEach((n, i) => f.setParameter(n, pv[i]));
         let seq = null, k = 0;
         const ctx = { random: (n) => { const v = seq[k++]; return n === undefined ? v : Math.trunc(v * n); }, isPreserveZCoordinate: () => preserveZ, isPreview: () => false, getFrame: () => 1, getThreadId: () => 0 };
@@ -112,6 +114,7 @@ ${body.replace(/@XF:(p?)([a-f])@/g, (m, q, l) => `uX[${(q ? 6 : 0) + 'abcdef'.in
           const A = new XYZPoint(), V = new XYZPoint();
           A.x = inp[i * 4]; A.y = inp[i * 4 + 1]; A.z = inp[i * 4 + 2]; A.color = inp[i * 4 + 3];
           if (c.prio > 0) { V.x = A.x; V.y = A.y; V.z = A.z; } else { V.x = 0.1; V.y = 0.2; V.z = 0.05; } V.color = A.color;
+          if (c.state) { f = new C(); pn.forEach((n, i) => f.setParameter(n, pv[i])); seq = rnd.subarray(0, NR); k = 0; f.init(ctx, null, xf, amount); }
           seq = rnd.subarray(i * NR, i * NR + NR); k = 0;
           f.transform(ctx, xf, A, V, amount);
           const gpu = c.prio < 0 ? [g1[i * 4], g1[i * 4 + 1], g1[i * 4 + 2]] : [g0[i * 4], g0[i * 4 + 1], g0[i * 4 + 2], g0[i * 4 + 3]];
@@ -142,7 +145,7 @@ ${body.replace(/@XF:(p?)([a-f])@/g, (m, q, l) => `uX[${(q ? 6 : 0) + 'abcdef'.in
       // compare output distributions instead of individual points
       const stat = (preserveZ, body) => {
         const [g0, g1] = runGPU(body, true);
-        const f = new C();
+        let f = new C();
         pn.forEach((n, i) => f.setParameter(n, pv[i]));
         const ctx = { random: (n) => { const v = R2(); return n === undefined ? v : Math.trunc(v * n); }, isPreserveZCoordinate: () => preserveZ, isPreview: () => false, getFrame: () => 1, getThreadId: () => 0 };
         f.init(ctx, null, xf, amount);
@@ -155,6 +158,7 @@ ${body.replace(/@XF:(p?)([a-f])@/g, (m, q, l) => `uX[${(q ? 6 : 0) + 'abcdef'.in
             const A = new XYZPoint(), V = new XYZPoint();
             A.x = inp[j * 4]; A.y = inp[j * 4 + 1]; A.z = inp[j * 4 + 2]; A.color = inp[j * 4 + 3];
             if (c.prio > 0) { V.x = A.x; V.y = A.y; V.z = A.z; } else { V.x = 0.1; V.y = 0.2; V.z = 0.05; } V.color = A.color;
+            if (c.state) { f = new C(); pn.forEach((n, i) => f.setParameter(n, pv[i])); f.init(ctx, null, xf, amount); }
             f.transform(ctx, xf, A, V, amount);
             const cv = c.prio < 0 ? [A.x, A.y, A.z] : [V.x, V.y, V.z, V.color];
             const o = (j * SW + k) * 4;
