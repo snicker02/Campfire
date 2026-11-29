@@ -102,16 +102,40 @@ class Parser {
   qualName() { let n = this.ident(); while (this.is('.') && this.peek(1).t === 'id') { this.p++; n += '.' + this.ident(); } return n; }
   modifiers() { const m = new Set(); for (;;) { this.skipAnnotations(); const t = this.cur; if (t.t === 'kw' && MODS.has(t.v)) { m.add(t.v); this.p++; } else break; } return m; }
 
-  // Type := (prim | QualName) ('[' ']')*
+  // Type := (prim | QualName [TypeArgs] ('.' Ident [TypeArgs])*) ('[' ']')*
   tryType() {
     const save = this.p, t = this.cur;
-    let name;
+    let name, args;
     if (t.t === 'kw' && PRIM.has(t.v)) { name = t.v; this.p++; }
-    else if (t.t === 'id') { name = this.qualName(); if (this.is('<')) { this.p = save; return null; } }
+    else if (t.t === 'id') {
+      name = this.qualName();
+      if (this.is('<')) { args = this.tryTypeArgs(); if (!args) { this.p = save; return null; } }
+      // Map.Entry<K, V> etc.: Outer<..>.Inner is not used; Outer.Inner<..> is
+      while (args && this.is('.') && this.peek(1).t === 'id') { this.p++; name += '.' + this.ident(); if (this.is('<')) { args = this.tryTypeArgs(); if (!args) { this.p = save; return null; } } }
+    }
     else return null;
     let dims = 0;
     while (this.is('[') && this.is(']', 1)) { this.p += 2; dims++; }
-    return { name, dims };
+    const ty = { name, dims };
+    if (args && args.length) ty.args = args;
+    return ty;
+  }
+  // '<' (Type | '?' [(extends | super) Type]) (',' ...)* '>'  or the diamond '<>'; null (position unchanged) if not type arguments
+  tryTypeArgs() {
+    const save = this.p;
+    this.eat('<');
+    const args = [];
+    if (this.accept('>')) return args;
+    for (;;) {
+      let ty;
+      if (this.accept('?')) { ty = { name: 'Object', dims: 0 }; if (this.accept('extends')) ty = this.tryType(); else if (this.accept('super')) this.tryType(); }
+      else ty = this.tryType();
+      if (!ty) { this.p = save; return null; }
+      args.push(ty);
+      if (this.accept(',')) continue;
+      if (this.accept('>')) return args;
+      this.p = save; return null; // (nested type arguments closing with >> are not supported)
+    }
   }
   type() { const ty = this.tryType(); if (!ty) fail('expected type', this.cur); return ty; }
 
@@ -121,21 +145,45 @@ class Parser {
       if (this.is('package') || this.is('import')) { while (!this.is(';')) this.p++; this.p++; continue; }
       if (this.accept(';')) continue;
       const mods = this.modifiers();
-      if (this.is('class')) classes.push(this.classDecl(mods, null));
+      if (this.is('class') || this.is('interface') || this.is('enum')) classes.push(this.classDecl(mods, null));
       else fail('expected class', this.cur);
     }
     return classes;
   }
 
   classDecl(mods, outer) {
-    const line = this.eat('class').line;
+    const kind = this.cur.v;
+    const line = this.eat(kind).line;
     const name = this.ident();
+    if (this.is('<')) fail('generic classes are not supported', this.cur);
     let ext = null; const impl = [];
-    if (this.accept('extends')) ext = this.qualName();
-    if (this.accept('implements')) { do impl.push(this.qualName()); while (this.accept(',')); }
-    const cls = { kind: 'class', name, mods, ext, impl, outer, line, fields: [], methods: [], ctors: [], inits: [], inner: [] };
-    this.classBody(cls);
+    const typeName = () => { const ty = this.type(); return ty.name; };
+    if (kind === 'interface') { if (this.accept('extends')) do impl.push(typeName()); while (this.accept(',')); }
+    else {
+      if (this.accept('extends')) ext = typeName();
+      if (this.accept('implements')) { do impl.push(typeName()); while (this.accept(',')); }
+    }
+    const cls = { kind, name, mods, ext, impl, outer, line, fields: [], methods: [], ctors: [], inits: [], inner: [], consts: [] };
+    if (kind === 'interface') cls.mods.add('static');
+    if (kind === 'enum') { cls.mods.add('static'); this.enumBody(cls); } else this.classBody(cls);
     return cls;
+  }
+  // enum constants, then (after ';') an ordinary class body
+  enumBody(cls) {
+    this.eat('{');
+    while (this.cur.t === 'id') {
+      this.skipAnnotations();
+      const line = this.cur.line;
+      const name = this.ident();
+      const args = this.is('(') ? this.args() : [];
+      if (this.is('{')) fail('enum constants with a class body are not supported', this.cur);
+      cls.consts.push({ name, args, line });
+      if (!this.accept(',')) break;
+    }
+    if (this.accept('}')) return;
+    this.eat(';');
+    this.p--; this.toks[this.p] = { ...this.toks[this.p], t: 'op', v: '{' }; // the rest is a class body
+    this.classBody(cls);
   }
 
   classBody(cls) {
@@ -146,8 +194,9 @@ class Parser {
       if (this.is('static') && this.is('{', 1)) { this.p++; cls.inits.push({ static: true, body: this.block(), line }); continue; }
       if (this.is('{')) { cls.inits.push({ static: false, body: this.block(), line }); continue; }
       const mods = this.modifiers();
-      if (this.is('class')) { const ic = this.classDecl(mods, cls); cls.inner.push(ic); continue; }
-      if (this.is('interface') || this.is('enum')) fail('interfaces / enums are not supported', this.cur);
+      if (this.is('class') || this.is('interface') || this.is('enum')) { const ic = this.classDecl(mods, cls); cls.inner.push(ic); continue; }
+      if (this.is('<')) fail('generic methods are not supported', this.cur);
+      if (cls.kind === 'interface' && this.is('default')) fail('default methods are not supported', this.cur);
       // constructor?
       if (this.cur.t === 'id' && this.cur.v === cls.name && this.is('(', 1)) {
         this.p++;
@@ -163,14 +212,15 @@ class Parser {
         let dims = 0; while (this.is('[')) { this.eat('['); this.eat(']'); dims++; }
         if (this.accept('throws')) { do this.qualName(); while (this.accept(',')); }
         const body = this.accept(';') ? null : this.block();
-        cls.methods.push({ kind: 'method', mods, ret: { name: type.name, dims: type.dims + dims }, name, params, body, line });
+        cls.methods.push({ kind: 'method', mods, ret: { ...type, dims: type.dims + dims }, name, params, body, line });
         continue;
       }
       // fields
       let fname = name;
       for (;;) {
         let dims = type.dims; while (this.is('[')) { this.eat('['); this.eat(']'); dims++; }
-        const ftype = { name: type.name, dims };
+        const ftype = { ...type, dims };
+        if (cls.kind === 'interface') mods.add('static');
         let init = null;
         if (this.accept('=')) init = this.is('{') ? this.arrayInit() : this.expr();
         cls.fields.push({ kind: 'field', mods, type: ftype, name: fname, init, line });
@@ -190,7 +240,7 @@ class Parser {
         if (this.is('...')) fail('varargs are not supported', this.cur);
         const name = this.ident();
         let dims = ty.dims; while (this.is('[')) { this.eat('['); this.eat(']'); dims++; }
-        ps.push({ name, type: { name: ty.name, dims } });
+        ps.push({ name, type: { ...ty, dims } });
       } while (this.accept(','));
     }
     this.eat(')');
@@ -236,7 +286,7 @@ class Parser {
       let dims = type.dims; while (this.is('[')) { this.eat('['); this.eat(']'); dims++; }
       let init = null;
       if (this.accept('=')) init = this.is('{') ? this.arrayInit() : this.expr();
-      decls.push({ name, type: { name: type.name, dims }, init });
+      decls.push({ name, type: { ...type, dims }, init });
     } while (this.accept(','));
     return { k: 'local', decls, line };
   }
@@ -399,7 +449,8 @@ class Parser {
   newExpr() {
     const line = this.eat('new').line;
     let name;
-    if (this.cur.t === 'kw' && PRIM.has(this.cur.v)) { name = this.cur.v; this.p++; } else name = this.qualName();
+    let targs;
+    if (this.cur.t === 'kw' && PRIM.has(this.cur.v)) { name = this.cur.v; this.p++; } else { name = this.qualName(); if (this.is('<')) { targs = this.tryTypeArgs(); if (!targs) fail('bad type arguments', this.cur); } }
     if (this.is('[')) {
       const sizes = []; let dims = 0;
       while (this.is('[')) {
@@ -414,11 +465,11 @@ class Parser {
     const args = this.args();
     if (this.is('{')) {
       // anonymous class
-      const cls = { kind: 'class', name: '', mods: new Set(), ext: name, impl: [], outer: null, line, fields: [], methods: [], ctors: [], inits: [], inner: [], anon: true };
+      const cls = { kind: 'class', name: '', mods: new Set(), ext: name, impl: [], outer: null, line, fields: [], methods: [], ctors: [], inits: [], inner: [], consts: [], anon: true };
       this.classBody(cls);
-      return { k: 'anon', type: name, args, cls, line };
+      return { k: 'anon', type: name, targs, args, cls, line };
     }
-    return { k: 'new', type: name, args, line };
+    return { k: 'new', type: name, targs, args, line };
   }
   args() {
     this.eat('(');
@@ -477,8 +528,12 @@ function normType(t) {
   let n = t.name;
   const m = n.match(/^java\.(?:lang|util|util\.regex|util\.zip|io)\.([A-Z]\w*)$/);
   if (m) n = m[1];
-  return { name: n, dims: t.dims };
+  const r = { name: n, dims: t.dims };
+  if (t.args) r.args = t.args.map(normType);
+  return r;
 }
+// the type argument i of a parameterised type (Object if raw)
+const targ = (t, i) => (t && t.args && t.args[i]) ? t.args[i] : OBJECT;
 
 // ============================================================================================ library typing
 // instance methods by receiver class: name -> ret type (or function(argTypes) -> ret)
@@ -491,7 +546,7 @@ const LIB_INSTANCE = {
   ArrayList: { add: BOOL, get: OBJECT, set: OBJECT, size: INT, remove: OBJECT, clear: VOID, isEmpty: BOOL, contains: BOOL, indexOf: INT, addAll: BOOL, toArray: T('Object', 1), iterator: T('Iterator'), equals: BOOL, hashCode: INT },
   HashMap: { put: OBJECT, get: OBJECT, containsKey: BOOL, remove: OBJECT, size: INT, keySet: T('Set'), values: T('Collection'), clear: VOID, isEmpty: BOOL },
   HashSet: { add: BOOL, contains: BOOL, remove: BOOL, size: INT, iterator: T('Iterator'), clear: VOID, isEmpty: BOOL, addAll: BOOL, toArray: T('Object', 1) },
-  Set: { iterator: T('Iterator'), size: INT, contains: BOOL, toArray: T('Object', 1), isEmpty: BOOL },
+  Set: { iterator: T('Iterator'), size: INT, contains: BOOL, toArray: T('Object', 1), isEmpty: BOOL, add: BOOL, remove: BOOL, clear: VOID, addAll: BOOL },
   Collection: { iterator: T('Iterator'), size: INT, toArray: T('Object', 1), isEmpty: BOOL, contains: BOOL },
   Iterator: { hasNext: BOOL, next: OBJECT },
   Random: { nextDouble: DOUBLE, nextInt: INT, nextLong: LONG, nextBoolean: BOOL, nextGaussian: DOUBLE, nextFloat: FLOAT, setSeed: VOID },
@@ -519,7 +574,7 @@ const EXCEPTIONS = new Set(['Throwable', 'Exception', 'RuntimeException', 'Illeg
   'ArithmeticException', 'ArrayIndexOutOfBoundsException', 'IndexOutOfBoundsException', 'NullPointerException', 'UnsupportedOperationException', 'Error']);
 const LIB_CLASSES = new Set(['String', 'StringBuilder', 'StringBuffer', 'ArrayList', 'LinkedList', 'Vector', 'List', 'HashMap', 'LinkedHashMap', 'TreeMap', 'Map',
   'HashSet', 'LinkedHashSet', 'Set', 'Collection', 'Iterator', 'Random', 'Pattern', 'Matcher', 'Integer', 'Long', 'Double', 'Float', 'Boolean', 'Character',
-  'Short', 'Byte', 'Object', 'Base64', 'GZIPInputStream', 'ByteArrayInputStream', 'ByteArrayOutputStream', 'Math', 'StrictMath', 'System', 'Arrays', 'Collections', 'Comparator', 'Number', ...EXCEPTIONS,
+  'Short', 'Byte', 'Object', 'Base64', 'Locale', 'GZIPInputStream', 'ByteArrayInputStream', 'ByteArrayOutputStream', 'Math', 'StrictMath', 'System', 'Arrays', 'Collections', 'Comparator', 'Number', ...EXCEPTIONS,
   // JWildfire
   'MathLib', 'Tools', 'XYZPoint', 'XForm', 'Layer', 'FlameTransformationContext', 'VariationFunc', 'VariationFuncType', 'RessourceType', 'SupportsGPU']);
 // JWildfire objects passed to variations
@@ -540,6 +595,8 @@ const BASE_METHODS = {
 };
 // base methods that are overridden under the same name (never mangled)
 const DROP_METHODS = new Set(['getVariationTypes', 'getGPUCode', 'getGPUFunctions']);
+// library interfaces a translated class may implement (no effect on the translation)
+const LIB_IFACES = new Set(['Serializable', 'java.io.Serializable', 'Cloneable', 'SupportsGPU', 'Comparable', 'Runnable']);
 const JS_RESERVED = new Set(('arguments await break case catch class const continue debugger default delete do else enum eval export extends false finally for ' +
   'function if implements import in instanceof interface let new null package private protected public return static super switch this throw true try ' +
   'typeof var void while with yield undefined NaN Infinity Object Array Math Number String Boolean BigInt Map Set Error JSON Date RegExp Symbol ' +
@@ -549,8 +606,9 @@ const jsName = n => JS_RESERVED.has(n) ? n + '$' : n;
 // ============================================================================================ translator
 class ClassInfo {
   constructor(decl, jsname, outer) {
-    this.decl = decl; this.name = decl.name; this.js = jsname; this.outer = outer;
-    this.isStatic = !outer || decl.mods.has('static') || decl.anon;
+    this.decl = decl; this.name = decl.name; this.js = jsname; this.outer = outer; this.kind = decl.kind || 'class';
+    this.isStatic = !outer || decl.mods.has('static') || decl.anon || this.kind !== 'class';
+    this.ifaces = []; // translated interfaces this class / interface implements / extends
     this.fields = new Map(); this.methods = new Map(); this.inner = new Map();
     this.superName = decl.ext ? normType({ name: decl.ext, dims: 0 }).name : null;
     this.superInfo = null; // ClassInfo if extending a translated class
@@ -587,7 +645,11 @@ class Translator {
       for (let i = 1; c && i < parts.length; i++) c = c.inner.get(parts[i]);
       if (c) return c;
     }
-    return this.classes.get(name) || null;
+    if (this.classes.has(name)) return this.classes.get(name);
+    // a nested class known by its simple name (types that flow in through other classes' signatures, imports)
+    const simple = name.split('.').pop();
+    const hits = [...this.classes.values()].filter(c => c.name === simple && !c.decl.anon);
+    return hits.length === 1 ? hits[0] : null;
   }
 
   prepare() {
@@ -596,11 +658,17 @@ class Translator {
         ci.superInfo = this.resolveClass(ci.superName, ci.outer || ci);
         if (!ci.superInfo) fail('unknown superclass ' + ci.superName, ci.decl);
       }
-      for (const f of ci.decl.fields) ci.fields.set(f.name, { name: f.name, type: normType(f.type), static: f.mods.has('static'), decl: f, js: f.name });
+      for (const n of ci.decl.impl) {
+        const ii = this.resolveClass(n, ci.outer || ci);
+        if (ii && ii.kind === 'interface') ci.ifaces.push(ii);
+        else if (!LIB_IFACES.has(n)) fail('unknown interface ' + n, ci.decl);
+      }
+      for (const [i, c] of (ci.decl.consts || []).entries()) ci.fields.set(c.name, { name: c.name, type: T(ci.js), static: true, decl: null, enumConst: c, ord: i, js: c.name });
+      for (const f of ci.decl.fields) ci.fields.set(f.name, { name: f.name, type: this.qualify(normType(f.type), ci), static: f.mods.has('static'), decl: f, js: f.name });
       for (const m of ci.decl.methods) {
         if (DROP_METHODS.has(m.name)) continue;
         if (!ci.methods.has(m.name)) ci.methods.set(m.name, []);
-        ci.methods.get(m.name).push({ name: m.name, params: m.params.map(p => normType(p.type)), ret: normType(m.ret), static: m.mods.has('static'), decl: m });
+        ci.methods.get(m.name).push({ name: m.name, params: m.params.map(p => this.qualify(normType(p.type), ci)), ret: this.qualify(normType(m.ret), ci), static: m.mods.has('static'), decl: m });
       }
     }
     // overload mangling and field renames (a field may not share a JS name with a method)
@@ -608,14 +676,15 @@ class Translator {
       for (const [name, list] of ci.methods) {
         const total = this.allOverloads(ci, name);
         list.forEach((m, i) => { m.js = total.length > 1 ? jsName(name) + '$' + m.params.map(p => tstr(p).replace(/\W/g, '_')).join('$') : jsName(name); });
-        if (total.length > 1 && BASE_METHODS[name]) {
+        if (total.length > 1 && BASE_METHODS[name] && this.isVariation(ci)) {
           const ar = new Set(total.map(m => m.params.length));
           if (ar.size !== total.length) fail('overloaded base method ' + name + ' with equal arity', list[0].decl);
           ci.dispatch = ci.dispatch || [];
           ci.dispatch.push({ name, cases: list.map(m => [m.params.length, m]) });
         }
       }
-      const methodNames = new Set([...this.methodNamesUp(ci), ...Object.keys(BASE_METHODS), 'paramKinds', 'isIntParam', 'getParameterIndex', 'joinArrays', 'validate']);
+      const methodNames = new Set([...this.methodNamesUp(ci), ...Object.keys(BASE_METHODS), 'paramKinds', 'isIntParam', 'getParameterIndex', 'joinArrays', 'validate',
+        ...(ci.kind === 'enum' ? ['ordinal', 'name', 'toString', 'compareTo', 'values', 'valueOf'] : [])]);
       for (const f of ci.fields.values()) {
         f.js = jsName(f.name);
         if (methodNames.has(f.name) || (f.static && ['name', 'length', 'prototype', 'caller'].includes(f.name))) f.js = 'f$' + f.name;
@@ -623,25 +692,52 @@ class Translator {
     }
     // constructors
     for (const ci of this.classes.values()) {
-      ci.ctors = ci.decl.ctors.map((c, i) => ({ params: c.params.map(p => normType(p.type)), decl: c, js: '__init$' + i }));
+      ci.ctors = ci.decl.ctors.map((c, i) => ({ params: c.params.map(p => this.qualify(normType(p.type), ci)), decl: c, js: '__init$' + i }));
     }
   }
-  methodNamesUp(ci) { const s = new Set(); for (let c = ci; c; c = c.superInfo) for (const n of c.methods.keys()) s.add(n); return s; }
+  // ci, its superclasses and its interfaces (breadth first)
+  ancestors(ci) {
+    const out = [ci];
+    for (let i = 0; i < out.length; i++) for (const s of [out[i].superInfo, ...out[i].ifaces]) if (s && !out.includes(s)) out.push(s);
+    return out;
+  }
+  // a type named in class ci's signatures, with translated classes named by their unique JS name (two nested
+  // classes may share a simple name: SpaceGroupSymmetry.Cut, PolyhedralSymmetry.Cut)
+  qualify(t, ci) {
+    if (PRIM.has(t.name) || LIB_CLASSES.has(t.name)) return t.args ? { ...t, args: t.args.map(a => this.qualify(a, ci)) } : t;
+    const c = this.resolveClass(t.name, ci);
+    const r = c ? { ...t, name: c.js } : { ...t };
+    if (t.args) r.args = t.args.map(a => this.qualify(a, ci));
+    return r;
+  }
+  methodNamesUp(ci) { const s = new Set(); for (const c of this.ancestors(ci)) for (const n of c.methods.keys()) s.add(n); return s; }
+  // the classes linked to ci by extends / implements, either way: an overridden method keeps one JS name in all of them
+  component(ci) {
+    if (!this.comps) {
+      this.comps = new Map();
+      const adj = new Map([...this.classes.values()].map(c => [c, new Set()]));
+      for (const c of this.classes.values()) for (const s of [c.superInfo, ...c.ifaces]) if (s) { adj.get(c).add(s); adj.get(s).add(c); }
+      for (const c of this.classes.values()) {
+        if (this.comps.has(c)) continue;
+        const comp = [c]; this.comps.set(c, comp);
+        for (let i = 0; i < comp.length; i++) for (const n of adj.get(comp[i])) if (!this.comps.has(n)) { this.comps.set(n, comp); comp.push(n); }
+      }
+    }
+    return this.comps.get(ci);
+  }
   allOverloads(ci, name) {
-    // overloads visible in ci (own + inherited), deduplicated by signature
+    // the signatures of name in ci's hierarchy, deduplicated: overloads are mangled the same way everywhere
     const seen = new Map();
-    for (let c = ci; c; c = c.superInfo) for (const m of (c.methods.get(name) || [])) { const sig = m.params.map(tstr).join(','); if (!seen.has(sig)) seen.set(sig, m); }
-    // subclasses overriding: make sure the mangled names agree up the chain
-    for (const other of this.classes.values()) for (let s = other.superInfo; s; s = s.superInfo) if (s === ci) for (const m of (other.methods.get(name) || [])) { const sig = m.params.map(tstr).join(','); if (!seen.has(sig)) seen.set(sig, m); }
+    for (const c of [...this.ancestors(ci), ...this.component(ci)]) for (const m of (c.methods.get(name) || [])) { const sig = m.params.map(tstr).join(','); if (!seen.has(sig)) seen.set(sig, m); }
     return [...seen.values()];
   }
   findField(ci, name) {
-    for (let c = ci; c; c = c.superInfo) if (c.fields.has(name)) return { owner: c, f: c.fields.get(name) };
+    for (const c of this.ancestors(ci)) if (c.fields.has(name)) return { owner: c, f: c.fields.get(name) };
     return null;
   }
   findMethods(ci, name) {
     const r = [];
-    for (let c = ci; c; c = c.superInfo) for (const m of (c.methods.get(name) || [])) if (!r.some(x => x.params.map(tstr).join() === m.params.map(tstr).join())) r.push({ owner: c, m });
+    for (const c of this.ancestors(ci)) for (const m of (c.methods.get(name) || [])) if (!r.some(x => x.m.params.map(tstr).join() === m.params.map(tstr).join())) r.push({ owner: c, m });
     return r;
   }
 
@@ -657,8 +753,10 @@ class Translator {
     lines.push('// static initialisation, in source order');
     const st = this.statics;
     lines.push(...st.filter(x => x.isConst).map(x => x.code));
-    lines.push(...st.filter(x => !x.isConst).sort((a, b) => (b.depth - a.depth) || (a.n - b.n)).map(x => x.code));
-    const tops = sorted.filter(c => !c.outer).map(c => c.js);
+    // enum constants next (inner enums first: an enum's constants may use another's), then everything else
+    lines.push(...st.filter(x => !x.isConst && x.isEnum).sort((a, b) => (b.depth - a.depth) || (a.n - b.n)).map(x => x.code));
+    lines.push(...st.filter(x => !x.isConst && !x.isEnum).sort((a, b) => (b.depth - a.depth) || (a.n - b.n)).map(x => x.code));
+    const tops = sorted.filter(c => !c.outer && !c.decl.anon).map(c => c.js);
     lines.push('export const EXTRA_CLASSES = { ' + tops.join(', ') + ' };');
     fs.writeFileSync(outFile, header + lines.join('\n') + '\n');
   }
@@ -672,6 +770,10 @@ class Translator {
     else if (ci.superName === 'VariationFunc') ext = ' extends VariationFunc';
     else if (ci.superName && EXCEPTIONS.has(ci.superName)) ext = ' extends J.' + ci.superName;
     L.push(`class ${ci.js}${ext} {`);
+    if (ci.kind === 'enum') {
+      L.push(`  ordinal() { return this.$o; }`, `  name() { return this.$n; }`, `  toString() { return this.$n; }`, `  compareTo(o) { return this.$o - o.$o; }`,
+        `  static values() { return ${ci.js}.$values.slice(); }`, `  static valueOf(s) { return J.enumValueOf(${ci.js}, s); }`);
+    }
     // constructor: instance field initialisers and initialiser blocks
     const ctx0 = this.newCtx(ci, false);
     const body = [];
@@ -699,6 +801,26 @@ class Translator {
     }
     for (const dp of (ci.dispatch || [])) L.push(`  ${jsName(dp.name)}(...a) { ${dp.cases.map(([n, m]) => `if (a.length === ${n}) return this.${m.js}(...a);`).join(' ')} return super.${jsName(dp.name)}(...a); }`);
     L.push('}');
+    // interfaces: instanceof tests the interfaces a class implements
+    if (ci.kind === 'interface') L.push(`Object.defineProperty(${ci.js}, Symbol.hasInstance, { value: o => !!(o && o.$if && o.$if.${ci.js}) });`);
+    else {
+      const ifs = new Set(); for (const c of this.ancestors(ci)) if (c.kind === 'interface') for (const a of this.ancestors(c)) ifs.add(a.js);
+      if (ifs.size) L.push(`${ci.js}.prototype.$if = { ${[...ifs].map(n => n + ': true').join(', ')} };`);
+    }
+    // enum constants
+    if (ci.kind === 'enum') {
+      const depth = (() => { let n = 0; for (let c = ci.outer; c; c = c.outer) n++; return n; })();
+      const ctx = this.newCtx(ci, true);
+      const parts = ci.decl.consts.map((c, i) => {
+        const args = this.argList(c.args, ctx);
+        let mk = `new ${ci.js}()`;
+        if (ci.ctors.length) { const pick = this.pickOverload(ci.ctors, args, c, 'enum constant ' + c.name); mk += `.${pick.js}(${this.callArgs(args, pick.params, ctx)})`; }
+        else if (args.length) fail('enum constant arguments without a constructor', c);
+        return `${ci.js}.${c.name} = J.enumConst(${mk}, ${JSON.stringify(c.name)}, ${i});`;
+      });
+      parts.push(`${ci.js}.$values = [${ci.decl.consts.map(c => ci.js + '.' + c.name).join(', ')}];`);
+      this.statics.push({ code: parts.join(' '), isConst: false, isEnum: true, depth, n: this.statics.length });
+    }
     // static fields / blocks: after all classes exist
     for (const item of [...d.fields.filter(f => f.mods.has('static')).map(f => ({ f, line: f.line })), ...d.inits.filter(i => i.static).map(i => ({ i, line: i.line }))].sort((a, b) => a.line - b.line)) {
       const ctx = this.newCtx(ci, true);
@@ -727,6 +849,7 @@ class Translator {
   declLocal(ctx, name, type) {
     const scope = ctx.scopes[ctx.scopes.length - 1];
     let js = jsName(name);
+    type = this.qualify(type, ctx.ci);
     // avoid clashing with a JS name used in an enclosing function scope differently: Java forbids shadowing locals, so plain is fine
     scope.set(name, { type, js });
     return js;
@@ -774,18 +897,25 @@ class Translator {
         ctx.scopes.push(new Map());
         const t = normType(st.type);
         const js = this.declLocal(ctx, st.name, t);
-        if (!isArray(it.t)) fail('for-each over a non-array', st);
+        const coll = !isArray(it.t) && ['List', 'ArrayList', 'LinkedList', 'Vector', 'Set', 'HashSet', 'LinkedHashSet', 'Collection'].includes(it.t.name);
+        if (!isArray(it.t) && !coll) fail('for-each over ' + tstr(it.t), st);
         const body = this.stmtScoped(st.body, ctx);
         ctx.scopes.pop();
-        return `for (const ${js} of ${it.c}) ${body}`;
+        return `for (const ${js} of ${coll ? it.c + '.toArray()' : it.c}) ${body}`;
       }
       case 'switch': {
         const sel = this.expr(st.sel, ctx);
         const selT = unbox(sel.t);
         if (isLong(selT)) fail('switch on long', st);
+        const en = selT.dims === 0 ? this.resolveClass(selT.name, ctx.ci) : null;
+        const isEnum = en && en.kind === 'enum';
         ctx.scopes.push(new Map());
         const cs = st.cases.map(c => {
-          const labels = c.labels.map(l => l === null ? 'default:' : 'case ' + this.conv(this.expr(l, ctx), isString(selT) ? STRING : INT, ctx, l) + ':').join(' ');
+          const label = l => {
+            if (isEnum) { if (l.k !== 'name' || !en.fields.has(l.name)) fail('enum case label', l); return `${en.js}.${l.name}`; }
+            return this.conv(this.expr(l, ctx), isString(selT) ? STRING : INT, ctx, l);
+          };
+          const labels = c.labels.map(l => l === null ? 'default:' : 'case ' + label(l) + ':').join(' ');
           return labels + ' ' + c.body.map(s => this.stmt(s, ctx)).join(' ');
         });
         ctx.scopes.pop();
@@ -914,7 +1044,7 @@ class Translator {
     switch (e.k) {
       case 'lit': return this.literal(e);
       case 'paren': { const r = this.expr(e.e, ctx); return { c: '(' + r.c + ')', t: r.t, lit: r.lit }; }
-      case 'this': if (ctx.isStatic) fail('this in static context', e); return { c: 'this', t: T(ctx.ci.name) , ci: ctx.ci };
+      case 'this': if (ctx.isStatic) fail('this in static context', e); return { c: 'this', t: T(ctx.ci.js) , ci: ctx.ci };
       case 'name': return this.name(e, ctx);
       case 'field': return this.fieldAccess(e, ctx);
       case 'index': {
@@ -981,13 +1111,23 @@ class Translator {
       const f = this.findField(c, name);
       if (f) {
         if (f.f.static) return { c: `${f.owner.js}.${f.f.js}`, t: f.f.type, lv: true };
-        if (depth > 0) fail('instance field of an enclosing class: ' + name, node);
         if (ctx.isStatic) fail('instance field in static context: ' + name, node);
+        if (depth > 0) return { c: `${this.outerRef(ctx, c, node)}.${f.f.js}`, t: f.f.type, lv: true };
         return { c: `${ctx.thisRef || 'this'}.${f.f.js}`, t: f.f.type, lv: true };
       }
       if (c.decl.anon) { /* anonymous classes see the enclosing method's scope through closures */ }
     }
     return null;
+  }
+
+  // the enclosing instance of class target, seen from ctx: this.$outer... through inner (non-static) classes
+  outerRef(ctx, target, node) {
+    let path = ctx.thisRef || 'this';
+    for (let c = ctx.ci; c !== target; c = c.outer) {
+      if (!c || c.isStatic) fail('instance member of an enclosing class from a static nested class', node);
+      path += '.$outer';
+    }
+    return path;
   }
 
   fieldAccess(e, ctx) {
@@ -1040,6 +1180,7 @@ class Translator {
       Float: { MAX_VALUE: ['3.4028234663852886e38', FLOAT], MIN_VALUE: ['1.401298464324817e-45', FLOAT] },
       Pattern: { DOTALL: ['32', INT], CASE_INSENSITIVE: ['2', INT], MULTILINE: ['8', INT] },
       Boolean: { TRUE: ['true', T('Boolean')], FALSE: ['false', T('Boolean')] },
+      Locale: { US: ['null', T('Locale')], ROOT: ['null', T('Locale')], ENGLISH: ['null', T('Locale')] },
       System: { err: ['J.nullStream', T('#stream')], out: ['J.nullStream', T('#stream')] },
       RessourceType: { BYTEARRAY: ['"BYTEARRAY"', T('RessourceType')], JAVA_CODE: ['"JAVA_CODE"', T('RessourceType')], IMAGE_FILENAME: ['"IMAGE_FILENAME"', T('RessourceType')] },
     };
@@ -1098,11 +1239,12 @@ class Translator {
           const pick = this.pickOverload(cands, args, e, e.name);
           const m = pick.m;
           if (m.static) return { c: `${pick.owner.js}.${m.js}(${this.callArgs(args, m.params, ctx)})`, t: m.ret };
-          if (depth > 0 && !c.decl.anon && !ctx.anonDepth) fail('instance method of an enclosing class: ' + e.name, e);
           if (ctx.isStatic) fail('instance method in static context: ' + e.name, e);
+          if (depth > 0 && !ctx.anonDepth) return { c: `${this.outerRef(ctx, c, e)}.${m.js}(${this.callArgs(args, m.params, ctx)})`, t: m.ret };
           return { c: `${ctx.thisRef || 'this'}.${m.js}(${this.callArgs(args, m.params, ctx)})`, t: m.ret };
         }
       }
+      if (ctx.anonLib && LIB_INSTANCE[ctx.anonLib][e.name]) return this.libInstance(ctx.anonLib, { c: 'this', t: T(ctx.anonLib) }, e.name, this.argList(e.args, ctx), ctx, e);
       if (BASE_METHODS[e.name]) {
         if (ctx.isStatic) fail('base method in static context', e);
         const args = this.argList(e.args, ctx);
@@ -1124,6 +1266,8 @@ class Translator {
     const args = this.argList(e.args, ctx);
     if (tgt.pkg !== undefined) fail('unknown package call ' + tgt.pkg + '.' + e.name, e);
     if (tgt.cls) {
+      if (tgt.cls.kind === 'enum' && e.name === 'values' && !args.length) return { c: `${tgt.cls.js}.values()`, t: T(tgt.cls.name, 1) };
+      if (tgt.cls.kind === 'enum' && e.name === 'valueOf' && args.length === 1) return { c: `${tgt.cls.js}.valueOf(${args[0].c})`, t: T(tgt.cls.name) };
       const cands = this.findMethods(tgt.cls, e.name).filter(x => x.m.static);
       if (!cands.length) fail('unknown static method ' + tgt.cls.name + '.' + e.name, e);
       const pick = this.pickOverload(cands, args, e, e.name);
@@ -1147,6 +1291,10 @@ class Translator {
         return { c: `${tgt.c}.${pick.m.js}(${this.callArgs(args, pick.m.params, ctx)})`, t: pick.m.ret };
       }
       if (this.isVariation(ci) && BASE_METHODS[e.name]) return this.baseCall(tgt.c, e.name, args, ctx, e);
+      if (ci.kind === 'enum') {
+        const EB = { ordinal: INT, name: STRING, compareTo: INT };
+        if (EB[e.name]) return { c: `${tgt.c}.${e.name}(${args.map(a => a.c).join(', ')})`, t: EB[e.name] };
+      }
       if (this.isThrowable(ci) && LIB_INSTANCE.Throwable[e.name]) return this.libInstance('Throwable', tgt, e.name, args, ctx, e);
       if (['equals', 'hashCode', 'toString'].includes(e.name)) return this.libInstance('Object', tgt, e.name, args, ctx, e);
       fail('unknown method ' + ci.name + '.' + e.name, e);
@@ -1286,7 +1434,19 @@ class Translator {
         if (n === 1 && isArray(A(0).t) && A(0).t.name === 'char') return { c: `J.charsToString(${A(0).c})`, t: STRING };
         return { c: this.str(A(0), ctx, e), t: STRING };
       }
-      if (name === 'format') fail('String.format is not supported', e);
+      if (name === 'format') {
+        let a = args;
+        if (a.length && a[0].t.name === 'Locale') a = a.slice(1);
+        const fmt = e.args[args.length - a.length];
+        if (!fmt || fmt.k !== 'lit' || fmt.str === undefined) fail('String.format needs a literal format', e);
+        // the conversions, in order: %s / %b get Java's string form of the static type, the others the value
+        const convs = [...fmt.str.matchAll(/%(\d+\$)?[-#+ 0,(]*\d*(?:\.\d+)?([a-zA-Z%])/g)].map(m => { if (m[1]) fail('indexed format arguments', e); return m[2]; }).filter(c => c !== '%' && c !== 'n');
+        const vals = a.slice(1);
+        if (convs.length !== vals.length) fail('String.format: ' + convs.length + ' conversions, ' + vals.length + ' arguments', e);
+        const vs = vals.map((v, i) => /[sS]/.test(convs[i]) ? this.str(v, ctx, e) : /[bB]/.test(convs[i]) ? (isBool(v.t) ? v.c : `(${v.c} != null)`) :
+          /[eEfgG]/.test(convs[i]) ? this.as(v, 'double', ctx, e) : (isLong(v.t) || isIntLike(v.t)) ? v.c : fail('String.format argument ' + tstr(v.t), e));
+        return { c: `J.format(${a[0].c}${vs.map(v => ', ' + v).join('')})`, t: STRING };
+      }
       fail('String.' + name, e);
     }
     if (lib === 'System') {
@@ -1346,6 +1506,7 @@ class Translator {
     let rt = table[name];
     if (typeof rt === 'function') rt = rt(args);
     if (!rt) fail('unknown method ' + cls + '.' + name, e);
+    rt = this.genericRet(cls, name, tgt.t, args, rt);
     const r = tgt.c;
     const n = args.length;
     const iv = i => this.as(args[i], 'int', ctx, e);
@@ -1421,6 +1582,22 @@ class Translator {
     return { c: `${r}.${name}(${args.map(a => a.c).join(', ')})`, t: rt };
   }
 
+  // library return types with the receiver's type arguments (List<double[]>.get -> double[])
+  genericRet(cls, name, t, args, rt) {
+    const listy = ['ArrayList', 'List', 'LinkedList', 'Vector'].includes(cls), mappy = ['HashMap', 'Map', 'LinkedHashMap', 'TreeMap'].includes(cls);
+    const setty = ['HashSet', 'Set', 'LinkedHashSet', 'Collection'].includes(cls);
+    if (name === 'toArray' && args.length === 1 && isArray(args[0].t)) return args[0].t;
+    if (!t.args) return rt;
+    const E0 = targ(t, 0), E1 = targ(t, 1);
+    if (listy && ['get', 'set', 'remove'].includes(name) && rt === OBJECT) return E0;
+    if ((listy || setty) && name === 'iterator') return { name: 'Iterator', dims: 0, args: [E0] };
+    if (mappy && ['get', 'put', 'remove'].includes(name)) return E1;
+    if (mappy && name === 'keySet') return { name: 'Set', dims: 0, args: [E0] };
+    if (mappy && name === 'values') return { name: 'Collection', dims: 0, args: [E1] };
+    if (cls === 'Iterator' && name === 'next') return E0;
+    return rt;
+  }
+
   ctorCall(e, ctx) {
     const args = this.argList(e.args, ctx);
     const ci = ctx.ci;
@@ -1440,10 +1617,12 @@ class Translator {
     const args = this.argList(e.args, ctx);
     const ci = this.resolveClass(name, ctx.ci);
     if (ci) {
-      if (!ci.isStatic) fail('inner (non-static) class instance', e);
-      if (!ci.ctors.length) { if (args.length) fail('no constructor ' + name, e); return { c: `new ${ci.js}()`, t: T(ci.name), ci }; }
+      // an inner (non-static) class instance gets its enclosing instance as $outer
+      let mk = `new ${ci.js}()`;
+      if (!ci.isStatic) { if (ctx.isStatic) fail('inner class instance in a static context', e); mk = `J.withOuter(${mk}, ${this.outerRef(ctx, ci.outer, e)})`; }
+      if (!ci.ctors.length) { if (args.length) fail('no constructor ' + name, e); return { c: mk, t: T(ci.js), ci }; }
       const pick = this.pickOverload(ci.ctors, args, e, 'new ' + name);
-      return { c: `new ${ci.js}().${pick.js}(${this.callArgs(args, pick.params, ctx)})`, t: T(ci.name) };
+      return { c: `${mk}.${pick.js}(${this.callArgs(args, pick.params, ctx)})`, t: T(ci.js) };
     }
     const n = args.length;
     switch (name) {
@@ -1453,7 +1632,7 @@ class Translator {
         if (isArray(args[0].t) && args[0].t.name === 'char') return { c: n === 3 ? `J.charsToString(${args[0].c}, ${this.as(args[1], 'int', ctx, e)}, ${this.as(args[2], 'int', ctx, e)})` : `J.charsToString(${args[0].c})`, t: STRING };
         if (isArray(args[0].t) && args[0].t.name === 'byte') return { c: `J.bytesToString(${args[0].c})`, t: STRING };
         return { c: `String(${args[0].c})`, t: STRING };
-      case 'ArrayList': case 'LinkedList': case 'Vector': return { c: `new J.ArrayList(${args.map(a => isIntLike(a.t) ? '' : a.c).join('')})`, t: T('ArrayList') };
+      case 'ArrayList': case 'LinkedList': case 'Vector': return { c: `new J.ArrayList(${args.map(a => isIntLike(a.t) ? '' : a.c).join('')})`, t: { name: 'ArrayList', dims: 0, args: (e.targs || []).map(normType) } };
       case 'HashMap': case 'LinkedHashMap': case 'TreeMap':
         if (name === 'TreeMap') fail('TreeMap is not supported', e);
         return { c: `new J.HashMap(${args.map(a => isIntLike(a.t) || isDoubleLike(a.t) ? '' : a.c).filter(Boolean).join(', ')})`, t: T('HashMap') };
@@ -1472,8 +1651,21 @@ class Translator {
   anon(e, ctx) {
     // anonymous classes (e.g. a Comparator): methods become arrow functions closing over the enclosing scope
     const name = normType({ name: e.type, dims: 0 }).name;
+    const fields = e.cls.fields.filter(f => f.name !== 'serialVersionUID');
+    if (['LinkedHashMap', 'HashMap'].includes(name)) {
+      // a map with overridden methods (LinkedHashMap.removeEldestEntry for an LRU cache): a JS subclass of J.LinkedHashMap
+      if (fields.length || e.cls.inits.length || e.cls.inner.length) fail('anonymous map with fields', e);
+      const args = this.argList(e.args, ctx);
+      const accessOrder = args.length === 3 ? args[2].c : 'false';
+      const ms = e.cls.methods.map(m => {
+        const c2 = { ci: ctx.ci, isStatic: ctx.isStatic, scopes: [...ctx.scopes, new Map()], ret: normType(m.ret), thisRef: 'this', anonLib: 'LinkedHashMap' };
+        const ps = m.params.map(p => this.declLocal(c2, p.name, normType(p.type)));
+        return `${jsName(m.name)}(${ps.join(', ')}) ${this.block(m.body, c2)}`;
+      });
+      return { c: `new (class extends J.LinkedHashMap { ${ms.join(' ')} })(${accessOrder})`, t: { name: 'Map', dims: 0, args: (e.targs || []).map(normType) } };
+    }
     if (e.args.length) fail('anonymous class with constructor arguments', e);
-    if (e.cls.fields.length || e.cls.inits.length || e.cls.inner.length) fail('anonymous class with fields', e);
+    if (fields.length || e.cls.inits.length || e.cls.inner.length) fail('anonymous class with fields', e);
     const ms = e.cls.methods.map(m => {
       const c2 = { ci: ctx.ci, isStatic: ctx.isStatic, scopes: [...ctx.scopes, new Map()], ret: normType(m.ret), thisRef: ctx.thisRef };
       const ps = m.params.map(p => this.declLocal(c2, p.name, normType(p.type)));
@@ -1500,7 +1692,7 @@ class Translator {
   }
 
   cast(e, ctx) {
-    const t = normType(e.type);
+    const t = this.qualify(normType(e.type), ctx.ci);
     const r = this.expr(e.e, ctx);
     if (isPrim(t)) {
       const f = unbox(r.t);

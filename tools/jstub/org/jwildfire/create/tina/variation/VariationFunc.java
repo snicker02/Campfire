@@ -55,6 +55,10 @@ public abstract class VariationFunc implements Serializable {
     return 0;
   }
 
+  public VariationFunc makeCopy() {
+    return null;
+  }
+
   public abstract void transform(FlameTransformationContext pContext, XForm pXForm, XYZPoint pAffineTP, XYZPoint pVarTP, double pAmount);
 
   // Only used by prepost transforms

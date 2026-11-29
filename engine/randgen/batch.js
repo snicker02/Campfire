@@ -4,6 +4,7 @@
 import { CLASSES } from './generated.js';
 import * as RT from './randgen_runtime.js';
 import { toModel, reviveFlame } from '../scripts/scriptapi.js';
+import { SYMMETRY_GROUP_GENERATORS } from './symmetrygroups.js';
 import { randomScriptFlame } from '../scripts/runscript.js';
 import { GENERATOR_LIST } from './list.js';
 
@@ -33,6 +34,8 @@ for (const C of Object.values(CLASSES)) {
 }
 GENERATORS.set('RunRandomScript', RT.RunRandomScriptRandomFlameGenerator);
 const SYMMETRY = named(/RandomSymmetryGenerator$/);
+// the v1.15 symmetry group generators (not translated: they come with Campfire's own port of the extensions)
+for (const C of SYMMETRY_GROUP_GENERATORS) SYMMETRY.set(new C().getName(), C);
 const GRADIENTS = named(/RandomGradientGenerator$/);
 
 export const generatorNames = () => [...GENERATORS.keys()].sort((a, b) => a === '(All)' ? -1 : b === '(All)' ? 1 : a.localeCompare(b));

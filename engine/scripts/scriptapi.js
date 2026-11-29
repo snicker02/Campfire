@@ -3,7 +3,8 @@
 // on top of Campfire's plain flame model. Script objects ARE model objects with Java-style methods
 // on their prototypes; toModel() turns the result back into plain JSON.
 // Ported from JWildfire (C) Andreas Maschke, GNU LGPL 2.1 or later.
-import { newFlame, newLayer, newXForm, defaultPalette } from '../flame.js';
+import { newFlame, newLayer, newXForm, defaultPalette, extensionDefaults } from '../flame.js';
+import { POST_SYMMETRY_TYPES } from '../postsym.js';
 import { createVariation, resolveName, variationNames, variationResources } from '../variations/registry.js';
 import { CLASSES } from '../variations/generated.js';
 import { randomPalette } from '../random.js';
@@ -57,7 +58,12 @@ export const EditPlane = enumOf('XY', 'YZ', 'ZX');
 export const DrawMode = enumOf('NORMAL', 'HIDDEN', 'OPAQUE');
 export const ColorType = enumOf('UNSET', 'NONE', 'DIFFUSION', 'TARGET', 'TARGETG', 'DISTANCE', 'CYCLIC');
 export const BGColorType = enumOf('SINGLE_COLOR', 'GRADIENT_2X2', 'GRADIENT_2X2_C', 'GRADIENT_3X3');
-export const PostSymmetryType = enumOf('NONE', 'POINT', 'X_AXIS', 'Y_AXIS');
+export const PostSymmetryType = enumOf(...POST_SYMMETRY_TYPES);
+export const HyperbolicView = enumOf('DISK', 'HALF_PLANE', 'BAND');
+export const ConformalMapType = enumOf('NONE', 'DROSTE', 'LOG', 'EXP', 'MOBIUS', 'INVERSION');
+export const TrailMode = enumOf('OFF', 'LINES', 'CURVES', 'ARCS', 'CHORDS', 'RAYS', 'RIBBONS', 'MOTION');
+export const ContourMode = enumOf('OFF', 'LINES', 'OVERLAY');
+export const ContourLineColor = enumOf('GRADIENT', 'BLACK', 'WHITE');
 // anything else (filter kernels, solid-render settings, ...) is accepted and ignored
 const anyEnum = () => new Proxy({}, { get: (t, k) => String(k) });
 export const FilterKernelType = anyEnum(), FilteringType = anyEnum(), LightDiffFuncPreset = anyEnum(), ShadowType = anyEnum();
@@ -332,6 +338,8 @@ const FLAME_PROPS = {
   PostSymmetryType: 'postSymmetryType', PostSymmetryOrder: 'postSymmetryOrder', PostSymmetryCentreX: 'postSymmetryCentreX',
   PostSymmetryCentreY: 'postSymmetryCentreY', PostSymmetryDistance: 'postSymmetryDistance', PostSymmetryRotation: 'postSymmetryRotation',
   PreserveZ: 'preserveZ', SampleDensity: 'sampleDensity', SpatialFilterRadius: 'spatialFilterRadius',
+  // the JWildfire extensions v1.15 (getPostSymmetryAspect / setReliefDepth / isTrailPoints ...)
+  ...Object.fromEntries(Object.keys(extensionDefaults()).map(k => [k[0].toUpperCase() + k.slice(1), k])),
 };
 export class Flame {
   constructor() {
@@ -373,6 +381,8 @@ for (const [J, m] of Object.entries(FLAME_PROPS)) {
   if (!Flame.prototype['get' + J]) Flame.prototype['get' + J] = function () { return this[m]; };
 }
 Flame.prototype.isBGTransparency = function () { return this.bgTransparency; };
+// boolean settings of the v1.15 extensions: isPostSymmetryCut, isReliefEnabled, isTrailPoints, ...
+for (const [k, v] of Object.entries(extensionDefaults())) if (typeof v === 'boolean') Flame.prototype['is' + k[0].toUpperCase() + k.slice(1)] = function () { return this[k]; };
 Flame.prototype.isPreserveZ = function () { return this.preserveZ; };
 // setters for features Campfire doesn't render (solid rendering, bokeh, gradient backgrounds, ...) are accepted and ignored
 for (const n of ['SpatialFilteringType', 'SpatialFilterKernel', 'PostNoiseFilter', 'PostNoiseFilterThreshold', 'PostBokehSize', 'PostBokehIntensity', 'PostBokehFilterKernel', 'PostBokehBrightness', 'PostBokehActivation',

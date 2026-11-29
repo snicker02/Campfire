@@ -3,8 +3,11 @@
 // Runs inside workers (and in Node for tests).
 import { XYZPoint } from './variations/varbase.js';
 import { createVariation } from './variations/registry.js';
-import { is3dProjectionRequired } from './flame.js';
+import { is3dProjectionRequired, trailPlotsPerIteration } from './flame.js';
 import { filterSize } from './filters.js';
+import { buildChain, javaFlame, needsChain } from './postsym.js';
+import { COLOR_TYPES, isDiffusionVariant, isPattern, diffuse, patternIndex, patternParams, pingPong, contrast } from './colortypes.js';
+import { TrailPlotter } from './trail.js';
 
 const EPS = 1e-8;
 const TABLE = 1024;
@@ -51,12 +54,15 @@ function hasCoeffs(c) {
 // compile one model xform into the runtime structure
 function compileXForm(m, isFinal, ctx, layerProxy, warnings) {
   let colorType = m.colorType || (isFinal ? 'NONE' : 'DIFFUSION');
-  if (!['DIFFUSION', 'NONE', 'CYCLIC'].includes(colorType)) { warnings.add('color_type ' + colorType + ' rendered as DIFFUSION'); colorType = 'DIFFUSION'; }
+  if (!COLOR_TYPES.includes(colorType)) { warnings.add('color_type ' + colorType + ' rendered as DIFFUSION'); colorType = 'DIFFUSION'; }
   const sym = Math.max(-1, Math.min(1, m.colorSymmetry));
   let c1 = (1 + sym) * 0.5, c2 = m.color * (1 - sym) * 0.5;
-  if (colorType !== 'DIFFUSION') { c1 = 1; c2 = 0; }
+  const variant = isDiffusionVariant(colorType), pattern = isPattern(colorType);
+  if (colorType !== 'DIFFUSION' && !variant) { c1 = 1; c2 = 0; }
   const rt = {
     colorType, c1, c2, colorSymmetry: sym,
+    // v1.15 colour types: 1 = diffusion variant (ColorType.diffuse), pattern 1 = lookup remap (PINGPONG, CONTRAST), 2 = spatial pattern
+    variant, pattern: pattern ? (colorType === 'PINGPONG' || colorType === 'CONTRAST' ? 1 : 2) : 0, target: m.color, pat: pattern ? patternParams(m.color, sym) : null,
     c: Float64Array.from(m.coefs), pc: Float64Array.from(m.post),
     yz: Float64Array.from(m.yz || [1, 0, 0, 1, 0, 0]), yzp: Float64Array.from(m.yzPost || [1, 0, 0, 1, 0, 0]),
     zx: Float64Array.from(m.zx || [1, 0, 0, 1, 0, 0]), zxp: Float64Array.from(m.zxPost || [1, 0, 0, 1, 0, 0]),
@@ -105,7 +111,8 @@ function transformPoint(xf, ctx, src, dst, pal) {
   aT.weightMapValue = 0.0;
   aT.doHide = src.doHide;
   aT.receiveOnlyShadows = false;
-  if (xf.colorType !== 'CYCLIC') aT.color = src.color * xf.c1 + xf.c2;
+  if (xf.variant) aT.color = diffuse(xf.colorType, src.color, xf.c1, xf.target);
+  else if (xf.colorType !== 'CYCLIC') aT.color = src.color * xf.c1 + xf.c2;
   else { let c = (src.color + xf.colorSymmetry) % 1.0; if (c < 0) c += 1.0; aT.color = c; }
   aT.rgbColor = false;
   aT.redColor = src.redColor; aT.greenColor = src.greenColor; aT.blueColor = src.blueColor;
@@ -161,9 +168,12 @@ function transformPoint(xf, ctx, src, dst, pal) {
     dst.x = px + c[4] + xf.zxp[4]; dst.y = py + c[5] + xf.yzp[4]; dst.z = pz + xf.yzp[5] + xf.zxp[5];
   } else { dst.x = vT.x; dst.y = vT.y; dst.z = vT.z; }
   dst.invalidate();
-  // gradient colour step
+  // gradient colour step (TransformationPatternColorStep first for the pattern types)
   if (xf.colorType !== 'NONE' && !dst.rgbColor) {
-    let idx = Math.trunc(dst.color * 254 + 0.5);
+    let ci = dst.color;
+    if (xf.pattern === 1) ci = xf.colorType === 'PINGPONG' ? pingPong(ci) : contrast(ci); // only the lookup is remapped
+    else if (xf.pattern === 2) { const P = xf.pat; ci = dst.color = patternIndex(xf.colorType, dst.x, dst.y, P.phase, P.freq, P.repeats); }
+    let idx = Math.trunc(ci * 254 + 0.5);
     if (idx < 0) idx = 0; else if (idx > 255) idx = 255;
     if (idx !== idx) idx = 0;
     const k = idx * 3;
@@ -187,6 +197,7 @@ export function computeView(flame, imageW, imageH) {
   const camW = camX1 - camX0, camH = camY1 - camY0;
   const v = {
     os, borderWidth, rasterW, rasterH, imageW, imageH, ppu, camX0, camY0, camW, camH,
+    trailPlots: trailPlotsPerIteration(flame), // points plotted per iteration (tonemap keeps the brightness)
     bws: rasterW / camW, bhs: rasterH / camH,
     project3D: is3dProjectionRequired(flame),
     m: new Float64Array(9),
@@ -223,6 +234,51 @@ export function rasterToWorld(v, rx, ry) {
   const px = rx / v.bws - v.rcX, py = ry / v.bhs - v.rcY;
   // inverse rotation
   return [px * v.cosa - py * v.sina, px * v.sina + py * v.cosa];
+}
+
+// ------------------------------------------------------------------ the original post symmetries
+// JWildfire's PointSymmetryProjector / X- and YAxisSymmetryProjector: (q, parent) => plots q's copies with
+// parent, or null for none
+export function pointSymmetry(flame, XYZ = XYZPoint) {
+  const type = flame.postSymmetryType || 'NONE';
+  const cx = flame.postSymmetryCentreX, cy = flame.postSymmetryCentreY;
+  if (type === 'POINT') {
+    if (!(flame.postSymmetryOrder > 1)) return null;
+    const order = Math.min(64, flame.postSymmetryOrder | 0);
+    const sina = new Float64Array(order), cosa = new Float64Array(order), ps = new XYZ();
+    const da = 2 * Math.PI / order;
+    let angle = 0.0;
+    for (let i = 0; i < order; i++) { sina[i] = Math.sin(angle); cosa[i] = Math.cos(angle); angle += da; }
+    return (q, parent) => {
+      if (q.doHide) return;
+      const dx = q.x - cx, dy = q.y - cy;
+      parent(q);
+      for (let i = 0; i < order; i++) {
+        ps.assign(q);
+        ps.x = cx + dx * cosa[i] + dy * sina[i];
+        ps.y = cy + dy * cosa[i] - dx * sina[i];
+        parent(ps);
+      }
+    };
+  }
+  if (type !== 'X_AXIS' && type !== 'Y_AXIS') return null;
+  const an = flame.postSymmetryRotation * 2 * Math.PI / 180.0 / 2.0;
+  const doRotate = Math.abs(an) > EPS, sa = Math.sin(an), ca = Math.cos(an), half = flame.postSymmetryDistance / 2.0;
+  const a = new XYZ(), b = new XYZ(), xAxis = type === 'X_AXIS';
+  return (q, parent) => {
+    if (q.doHide) return;
+    a.assign(q); b.assign(q);
+    if (xAxis) { const dx = q.x - cx; a.x = cx + dx + half; b.x = cx - dx - half; }
+    else { const dy = q.y - cy; a.y = cy + dy + half; b.y = cy - dy - half; }
+    if (doRotate) {
+      let dx = a.x - cx, dy = a.y - cy;
+      a.x = cx + dx * ca + dy * sa; a.y = cy + dy * ca - dx * sa;
+      dx = b.x - cx; dy = b.y - cy;
+      b.x = cx + dx * ca - dy * sa; b.y = cy + dy * ca + dx * sa;
+    }
+    parent(a);
+    parent(b);
+  };
 }
 
 // ------------------------------------------------------------------ the iterator
@@ -272,23 +328,22 @@ export class FlameIterator {
         }
         xfs[k].next = table;
       }
-      this.layers.push({ xfs, fin, pal, weight: L.weight, density: L.density, p: new XYZPoint(), q: new XYZPoint(), xf: 0, fused: false });
+      const layer = { xfs, fin, pal, weight: L.weight, density: L.density, p: new XYZPoint(), q: new XYZPoint(), xf: 0, fused: false, trail: null };
+      // trail mode: one plotter per layer (each layer has its own iteration state in JWildfire)
+      if (flame.trailMode && flame.trailMode !== 'OFF')
+        layer.trail = new TrailPlotter(flame, rnd, q => this.projectSym(q, this.acc, this.lw), { ctx: this.ctx, transformPoint, pal });
+      this.layers.push(layer);
     }
-    this.sym = flame.postSymmetryType || 'NONE';
-    if (this.sym === 'POINT') {
-      const order = Math.min(64, Math.max(1, flame.postSymmetryOrder | 0));
-      if (order <= 1) this.sym = 'NONE';
-      else {
-        this.symSin = new Float64Array(order); this.symCos = new Float64Array(order);
-        const da = 2 * Math.PI / order;
-        for (let i = 0; i < order; i++) { this.symSin[i] = Math.sin(i * da); this.symCos[i] = Math.cos(i * da); }
-      }
-    } else if (this.sym === 'X_AXIS' || this.sym === 'Y_AXIS') {
-      const a = flame.postSymmetryRotation * 2 * Math.PI / 180.0 / 2.0;
-      this.symRot = Math.abs(a) > EPS; this.symSinA = Math.sin(a); this.symCosA = Math.cos(a);
-      this.symHalf = flame.postSymmetryDistance / 2;
-    }
-    this.symPt = new XYZPoint(); this.symPt2 = new XYZPoint();
+    // post-processing: cut -> post symmetry -> conformal map -> camera (engine/postsym.js); flames with only
+    // the original point / axis symmetries skip the chain
+    this.sink = q => this.project(q, this.acc, this.lw);
+    const point = pointSymmetry(flame, XYZPoint);
+    this.post = null;
+    this.countScale = 1.0;
+    if (needsChain(flame)) {
+      const ch = buildChain(javaFlame(flame, imageW, imageH), imageW, imageH, rnd, this.sink, point, XYZPoint);
+      this.post = ch.project; this.countScale = ch.countScale;
+    } else if (point) { const sink = this.sink; this.post = q => point(q, sink); }
     this.aaAmount = flame.antialiasAmount; this.aaRadius = flame.antialiasRadius;
     this.aa = this.aaAmount > EPS && this.aaRadius > EPS;
     const vw = this.view;
@@ -303,6 +358,7 @@ export class FlameIterator {
     p.x = 2.0 * rnd() - 1.0; p.y = 2.0 * rnd() - 1.0; p.z = 0.0;
     p.color = rnd(); p.material = rnd();
     L.xf = 0;
+    if (L.trail) L.trail.reset();
     transformPoint(L.xfs[0], this.ctx, p, p, L.pal);
     for (let i = 0; i <= INITIAL_ITERATIONS; i++) {
       const nx = L.xfs[L.xf].next[Math.trunc(rnd() * TABLE)];
@@ -319,14 +375,16 @@ export class FlameIterator {
     for (let li = 0; li < this.layers.length; li++) {
       const L = this.layers[li];
       if (!L.fused) this.preFuse(L);
-      const p = L.p, q = L.q, pal = L.pal, xfs = L.xfs, fin = L.fin;
+      const p = L.p, q = L.q, pal = L.pal, xfs = L.xfs, fin = L.fin, trail = L.trail;
       const lw = L.weight, dens = L.density, d2 = dens * dens;
+      this.acc = acc; this.lw = lw;
       for (let it = 0; it < n; it++) {
         if (dens < 1 && rnd() > d2) continue;
         const nx = xfs[L.xf].next[Math.trunc(rnd() * TABLE)];
         if (nx < 0) { this.preFuse(L); continue; }
         L.xf = nx;
         const xf = xfs[nx];
+        if (trail !== null && trail.needsSource()) trail.setSource(p);
         transformPoint(xf, ctx, p, p, pal);
         if (p.x !== p.x || p.y !== p.y || p.z !== p.z || p.x === Infinity || p.x === -Infinity || p.y === Infinity || p.y === -Infinity || p.z === Infinity || p.z === -Infinity) { this.preFuse(L); continue; }
         if (xf.drawMode === 1) continue;
@@ -334,8 +392,8 @@ export class FlameIterator {
         if (fin.length) {
           transformPoint(fin[0], ctx, p, q, pal);
           for (let f = 1; f < fin.length; f++) transformPoint(fin[f], ctx, q, q, pal);
-          this.projectSym(q, acc, lw);
-        } else this.projectSym(p, acc, lw); // project() never modifies its point
+          if (trail !== null) trail.plot(q, xf, p, fin); else this.projectSym(q, acc, lw);
+        } else if (trail !== null) trail.plot(p, xf, p, fin); else this.projectSym(p, acc, lw); // the projectors never modify their point
       }
     }
     this.samples += n * this.layers.length;
@@ -343,35 +401,9 @@ export class FlameIterator {
 
   projectSym(q, acc, lw) {
     if (q.doHide) return;
-    const s = this.sym;
-    if (s === 'NONE') { this.project(q, acc, lw); return; }
-    const f = this.flame;
-    if (s === 'POINT') {
-      const cx = f.postSymmetryCentreX, cy = f.postSymmetryCentreY;
-      const dx = q.x - cx, dy = q.y - cy;
-      this.project(q, acc, lw);
-      const ps = this.symPt;
-      for (let i = 0; i < this.symSin.length; i++) {
-        ps.assign(q);
-        ps.x = cx + dx * this.symCos[i] + dy * this.symSin[i];
-        ps.y = cy + dy * this.symCos[i] - dx * this.symSin[i];
-        this.project(ps, acc, lw);
-      }
-      return;
-    }
-    const cx = f.postSymmetryCentreX, cy = f.postSymmetryCentreY, a = this.symPt, b = this.symPt2;
-    a.assign(q); b.assign(q);
-    if (s === 'X_AXIS') { const dx = q.x - cx; a.x = cx + dx + this.symHalf; b.x = cx - dx - this.symHalf; }
-    else { const dy = q.y - cy; a.y = cy + dy + this.symHalf; b.y = cy - dy - this.symHalf; }
-    if (this.symRot) {
-      const ca = this.symCosA, sa = this.symSinA;
-      let dx = a.x - cx, dy = a.y - cy;
-      a.x = cx + dx * ca + dy * sa; a.y = cy + dy * ca - dx * sa;
-      dx = b.x - cx; dy = b.y - cy;
-      b.x = cx + dx * ca - dy * sa; b.y = cy + dy * ca + dx * sa;
-    }
-    this.project(a, acc, lw);
-    this.project(b, acc, lw);
+    if (this.post === null) { this.project(q, acc, lw); return; }
+    this.acc = acc; this.lw = lw;
+    this.post(q);
   }
 
   project(q, acc, lw) {

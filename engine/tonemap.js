@@ -1,6 +1,8 @@
 // tonemap.js — log-density filtering + gamma correction.
 // Port of JWildfire LogScaleCalculator, LogDensityFilter (non-solid path) and GammaCorrectionFilter.
 import { makeFilter, kernelOf } from './filters.js';
+import { brightness } from './postsym.js';
+import { applyRelief, applyContours, reliefActive, contourActive } from './relief.js';
 
 const lumInt = (r, g, b) => r * 0.299 + g * 0.588 + b * 0.113;
 let scratch = null;
@@ -15,10 +17,17 @@ export function toneMap(flame, acc, view, density, out) {
   let k1 = flame.contrast * 2.0 * flame.brightness / os;
   if (flame.postSymmetryType === 'POINT' && flame.postSymmetryOrder > 1) k1 /= Math.min(64, flame.postSymmetryOrder);
   else if (flame.postSymmetryType === 'X_AXIS' || flame.postSymmetryType === 'Y_AXIS') k1 /= 2.0;
+  // v1.15 post symmetries: dihedral divides k1; copies spread over the view (wallpaper, frieze, quasiperiodic,
+  // hyperbolic, space and polyhedral groups) and conformal copies each get only their share of the samples,
+  // so the counts are scaled back up (the glow keeps the unscaled k2); trail mode plots several points per iteration
+  const bw8 = view.postWeights || brightness(flame, imageW, imageH); // the GPU renderer brings its own weights
+  k1 /= bw8.k1Div;
+  const countScale = bw8.countScale / (view.trailPlots || 1);
   const ppu = view.ppu;
   const area = (imageW * imageH) / (ppu * ppu);
-  const k2 = 1.0 / (flame.contrast * area * Math.max(1e-12, density));
-  const bgGlow = flame.lowDensityBrightness * k2 * area / os;
+  const baseK2 = 1.0 / (flame.contrast * area * Math.max(1e-12, density));
+  const k2 = baseK2 * countScale;
+  const bgGlow = flame.lowDensityBrightness * baseK2 * area / os;
   const logScale = (x) => (k1 * Math.log10(1.0 + x * k2) + bgGlow / (x + 1.0)) / (W * x);
   const LUT = new Float64Array(513);
   for (let i = 1; i <= 512; i++) LUT[i] = logScale(i);
@@ -163,6 +172,9 @@ export function toneMap(flame, acc, view, density, out) {
       out[o] = r8; out[o + 1] = g8; out[o + 2] = b8; out[o + 3] = a8;
     }
   }
+  // relief shading and contour lines from the density (FlameRenderer, after the image is made)
+  if (reliefActive(flame)) applyRelief(flame, acc, view, out, imageW);
+  if (contourActive(flame)) applyContours(flame, acc, view, out);
   return out;
 }
 

@@ -3,7 +3,8 @@
 // version on the same float32 inputs with the same random-number sequence, then compare.
 import { CLASSES as GEN } from '../engine/variations/generated.js';
 import { EXTRA_CLASSES } from '../engine/variations/extra.js';
-const CLASSES = { ...GEN, ...EXTRA_CLASSES };
+import { INTERNAL_CLASSES } from '../engine/variations/registry.js';
+const CLASSES = { ...GEN, ...EXTRA_CLASSES, ...INTERNAL_CLASSES };
 import { instanceTable } from '../engine/gpu/gputables.js';
 import { XYZPoint } from '../engine/variations/varbase.js';
 import { GLSL_PRELUDE } from './cuda2glsl.mjs';
@@ -77,7 +78,7 @@ export async function validate(cands) {
       const amount = 0.8;
       const fragFor = (body, stat) => `#version 300 es
 precision highp float; precision highp int;
-uniform sampler2D uIn; uniform sampler2D uRnd; uniform sampler2D uTab; uniform float uP[64]; uniform float uX[12];
+uniform sampler2D uIn; uniform sampler2D uRnd; uniform sampler2D uTab; uniform float uP[160]; uniform float uX[12];
 float PART(int b, int i) { int k = b + i; return texelFetch(uTab, ivec2(k & 4095, k >> 12), 0).r; }
 layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
 int g_ri; int g_pi;
@@ -109,7 +110,7 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
         gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tIn); gl.uniform1i(gl.getUniformLocation(pr, 'uIn'), 0);
         gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tRnd); gl.uniform1i(gl.getUniformLocation(pr, 'uRnd'), 1);
         if (tabTex) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tabTex); gl.uniform1i(gl.getUniformLocation(pr, 'uTab'), 2); }
-        const P = new Float32Array(64); P[0] = amount; pv.forEach((v, i) => { P[1 + i] = v; });
+        const P = new Float32Array(160); P[0] = amount; pv.forEach((v, i) => { P[1 + i] = v; });
         gl.uniform1fv(gl.getUniformLocation(pr, 'uP'), P);
         gl.uniform1fv(gl.getUniformLocation(pr, 'uX'), new Float32Array([XC[0], XC[2], XC[4], XC[1], XC[3], XC[5], XP[0], XP[2], XP[4], XP[1], XP[3], XP[5]]));
         const W = stat ? SW : N, H = stat ? SH : 1;
@@ -227,6 +228,7 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
         R2 = seed;
         return [r1, r2, r3].reduce((w, r) => r.r < w.r ? r : w);
       };
+      const strict = c.sets ? 0.98 : 0.9;
       if (c.uses && c.uses.random) {
         if (s0.r < 0.9) { const t = statBoth(false, c.code); if (t.r > s0.r) { s0.r = t.r; s0.firstBad = t.firstBad; res.stat = true; } }
         if (s1.r < 0.9) {
@@ -238,7 +240,7 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
       const matched = Math.min(s0.r, s1.r), total = 1, firstBad = s0.r <= s1.r ? s0.firstBad : s1.firstBad;
       res.match = matched / total;
       // snippets checked on several parameter sets are held to a stricter match
-      res.ok = res.match >= (c.sets ? 0.98 : 0.9);
+      res.ok = res.match >= strict;
       if (!res.ok) res.why = firstBad;
       if (tabTex) gl.deleteTexture(tabTex);
     } catch (e) { res.match = 0; res.ok = false; res.why = String(e.message || e).slice(0, 300); }

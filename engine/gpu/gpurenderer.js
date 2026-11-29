@@ -5,7 +5,7 @@
 // and tone mapped by the same toneMap() as the CPU path.
 import { computeView } from '../iterator.js';
 import { toneMap, achievedDensity } from '../tonemap.js';
-import { gpuUnsupportedReason, layerKey, packLayer, iterateShader, plotShaders, PAR_W, TABLE, FUSE } from './glslgen.js';
+import { gpuUnsupportedReason, layerKey, packLayer, iterateShader, plotShaders, gpuPost, PAR_W, TABLE, FUSE } from './glslgen.js';
 
 const EPS = 1e-8;
 const TILE_BYTES = 256 * 1024 * 1024;
@@ -132,6 +132,11 @@ export class GPURenderer {
     this.flame = flame;
     this.targetDensity = targetDensity;
     const view = computeView(flame, width, height);
+    // v1.15 post symmetries / conformal maps: copies drawn by the plot shader, with their count weights for toneMap
+    let post = null;
+    try { post = gpuPost(flame, view.imageW, view.imageH); } catch (e) { this.lastError = 'post symmetry: ' + (e.message || e); return false; }
+    if (post) view.postWeights = { countScale: post.countScale, k1Div: post.k1Div };
+    this.post = post;
     if (view.rasterW > this.maxTex) { this.lastError = `raster ${view.rasterW}px wide is over the GPU texture limit ${this.maxTex}`; return false; }
     try {
       this.freeAll();
@@ -150,9 +155,9 @@ export class GPURenderer {
       const { SW, SH } = this;
       const init1 = new Float32Array(SW * SH * 4);
       for (let i = 0; i < SW * SH; i++) init1[i * 4 + 1] = -1; // fuse < 0 => reset on first pass
-      const plot = plotShaders(flame, view);
+      const plot = plotShaders(flame, view, post);
       this.plotProg = this.program(plot.vs, plot.fs);
-      this.instances = plot.instances; this.symCode = plot.symCode;
+      this.instances = plot.instances; this.symCode = plot.symCode; this.symN = plot.symN;
       this.layers = [];
       for (const L of flame.layers) {
         if (!L.visible || !L.xforms.length) continue;
@@ -320,6 +325,8 @@ export class GPURenderer {
       gl.uniform1f(q.uPersp, v.persp);
     }
     gl.uniform1i(q.uSym, this.symCode);
+    gl.uniform1i(q.uSymN, this.symN || 1);
+    if (this.post) this.post.snippets.forEach((sn, k) => gl.uniform4fv(q['uPost' + k], sn.values));
     if (this.symCode) {
       gl.uniform2f(q.uSymC, f.postSymmetryCentreX, f.postSymmetryCentreY);
       if (this.symCode === 1) gl.uniform1f(q.uSymDa, 2 * Math.PI / Math.min(64, Math.max(1, f.postSymmetryOrder | 0)));

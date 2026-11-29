@@ -6,6 +6,10 @@ import { EXTRA_CLASSES } from './extra.js';
 // repository yet (tools/jwf_extra), so a later JWildfire release of the same name takes precedence
 const CLASSES = { ...GENERATED, ...PLOT_CLASSES, ...EXTRA_CLASSES };
 import { JWF_ALIASES, JWF_VARIATION_NAMES } from './jwfnames.js';
+import { EXTRA_CLASSES as POSTSYM } from './postsym_gen.js';
+// internal variations (JWildfire's FAFlameWriter adds them to a final transform for the GPU renderer): known by
+// name, never listed (post_symmetry_group_wf, post_conformal_map_wf)
+const INTERNAL = new Set();
 
 const byName = new Map();
 const aliases = new Map(Object.entries(JWF_ALIASES));
@@ -23,7 +27,10 @@ for (const C of Object.values(CLASSES)) {
 
 export function hasVariation(name) { return byName.has(resolveName(name)); }
 export function resolveName(name) { return byName.has(name) ? name : (aliases.get(name) || name); }
-export function variationNames() { return [...byName.keys()].sort(); }
+for (const C of [POSTSYM.PostSymmetryGroupWFFunc, POSTSYM.ConformalMapWFFunc]) { const n = new C().getName(); byName.set(n, C); INTERNAL.add(n); }
+export const INTERNAL_CLASSES = { PostSymmetryGroupWFFunc: POSTSYM.PostSymmetryGroupWFFunc, ConformalMapWFFunc: POSTSYM.ConformalMapWFFunc };
+export function isInternalVariation(name) { return INTERNAL.has(name); }
+export function variationNames() { return [...byName.keys()].filter(n => !INTERNAL.has(n)).sort(); }
 export function createVariation(name) {
   const C = byName.get(resolveName(name));
   return C ? new C() : null;
@@ -48,7 +55,9 @@ export function variationInfo(name) {
 export function variationResources(inst) {
   const names = inst && inst.getRessourceNames && inst.getRessourceNames();
   if (!names || !names.length) return null;
-  const vals = inst.getRessourceValues();
+  // some variations list documentation resources ("description", "..._reference") without values
+  const vals = typeof inst.getRessourceValues === 'function' ? inst.getRessourceValues() : null;
+  if (!vals) return null;
   const out = {};
   names.forEach((n, i) => { if (vals[i] !== null && vals[i] !== undefined) out[n] = String(vals[i]); });
   return out;

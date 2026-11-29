@@ -152,5 +152,87 @@ for (const st of GENERATORS) {
   ok(/ifs_tile_graph=/.test(xml), 'ifs_tile preset 0 writes its search parameters');
 }
 
+// 9) Brad Stefanov's JWildfire extensions v1.15 (tools/build_jwf_ext.sh): Campfire's ports match the compiled Java on
+//    the sample in tests/ext_java_cases.json.gz (post-processing chain, GPU forms, trail mode, colour types, relief and
+//    contours); flame attributes, random symmetry, the GPU's choices and every new colour type / effect render
+{
+  const { execFileSync } = await import('child_process');
+  const zlib = await import('zlib');
+  const os = await import('os');
+  const D = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(here, 'ext_java_cases.json.gz'))));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'campfire-ext-'));
+  const w = (n, t) => { const f = path.join(tmp, n); fs.writeFileSync(f, t); return f; };
+  const H = (s) => new URL('../tools/harness/' + s, import.meta.url).pathname;
+  const cases = w('cases.txt', D.cases);
+  for (const [name, script, args] of [
+    ['post symmetry chain', 'postsym/chaincheck.mjs', [cases, w('chain.jsonl', D.chain)]],
+    ['GPU forms of post symmetry / conformal maps', 'postsym/twincheck.mjs', [cases, w('twin.jsonl', D.twin)]],
+    ['trail mode', 'trail/trailcheck.mjs', [w('trail.txt', D.trailCases), w('trail.jsonl', D.trail)]],
+    ['colour types', 'colortypes/colorcheck.mjs', [w('color.jsonl', D.color)]],
+    ['relief and contours', 'relief/reliefcheck.mjs', [w('relief.jsonl', D.relief)]],
+  ]) {
+    try { execFileSync(process.execPath, [H(script), ...args], { encoding: 'utf8' }); ok(true, name); }
+    catch (e) { ok(false, name + ' vs Java: ' + (e.stdout || e.message).split('\n').slice(0, 4).join(' / ')); }
+  }
+  fs.rmSync(tmp, { recursive: true, force: true });
+
+  const { newFlame, newXForm, extensionDefaults } = await import('../engine/flame.js');
+  const { gpuUnsupportedReason, gpuPost, plotShaders, iterateShader, packLayer } = await import('../engine/gpu/glslgen.js');
+  const { computeView } = await import('../engine/iterator.js');
+  const { COLOR_TYPES } = await import('../engine/colortypes.js');
+  const { createSample } = await import('../engine/randgen/batch.js');
+  // a JWildfire v1.15 flame's attributes are read, and written back the same way
+  const jx = `<flame name="ext" size="320 240" center="0 0" scale="40" post_symmetry_type="HYPERBOLIC_M" post_symmetry_order="5" post_symmetry_centre_x="0.1" post_symmetry_centre_y="0" post_symmetry_distance="2.2" post_symmetry_rotation="0" post_symmetry_aspect="1.0" post_symmetry_angle="75.0" post_symmetry_hyper_view="BAND" post_symmetry_pan="0.3" post_symmetry_pan_angle="40" post_symmetry_hyper_p="5" post_symmetry_hyper_q="4" post_symmetry_cut="1" post_symmetry_cut_angle="33" post_symmetry_cut_offset="0.25" post_symmetry_gap="0.02" relief="1" relief_depth="12" conformal_type="DROSTE" conformal_twist="2" conformal_cut="0" conformal_ratio="3.5" contour_mode="OVERLAY" contour_levels="9" trail_mode="ARCS" trail_samples="5" trail_points="0" trail_param1="0.4"><xform weight="1" color="0.3" symmetry="0.2" color_type="VORONOI" coefs="0.5 0 0 0.5 0 0" linear="1"/><xform weight="1" color="0.6" symmetry="0" coefs="0.5 0 0 0.5 1 0" linear="1"/><xform weight="1" color="0.9" symmetry="0" coefs="0.5 0 0 0.5 0 1" linear="1"/><palette count="1" format="RGB">FF0000</palette></flame>`;
+  const jf = parseFlames(jx).flames[0];
+  ok(jf.postSymmetryType === 'HYPERBOLIC_M' && jf.postSymmetryHyperView === 'BAND' && jf.postSymmetryHyperP === 5 && jf.postSymmetryCut === true && jf.postSymmetryGap === 0.02, 'v1.15 post symmetry attributes read');
+  ok(jf.conformalType === 'DROSTE' && jf.conformalTwist === 2 && jf.conformalCut === false && jf.reliefEnabled && jf.reliefDepth === 12 && jf.contourMode === 'OVERLAY' && jf.trailMode === 'ARCS' && jf.trailPoints === false, 'v1.15 conformal / relief / contour / trail attributes read');
+  ok(jf.layers[0].xforms[0].colorType === 'VORONOI', 'v1.15 colour type read');
+  const back = parseFlames(flameToXML(jf)).flames[0];
+  ok(Object.keys(extensionDefaults()).every(k => JSON.stringify(back[k]) === JSON.stringify(jf[k])), 'v1.15 attributes round-trip');
+  ok(!/post_symmetry_phason|post_symmetry_space_group|post_symmetry_tilt/.test(flameToXML(jf)), 'only the attributes of the flame\'s symmetry kind are written (as JWildfire)');
+  ok(parseFlames(jx.replace('HYPERBOLIC_M', 'NO_SUCH_TYPE')).flames[0].postSymmetryType === 'NONE', 'an unknown post symmetry type is ignored (as JWildfire)');
+  // the GPU renders what JWildfire's GPU renderer does, with the same count weights scheme; the rest on the CPU
+  const g = (o) => ({ ...newFlame(), width: 320, height: 240, pixelsPerUnit: 40, ...o });
+  ok(gpuUnsupportedReason(g({ postSymmetryType: 'P4M', postSymmetryCut: true, conformalType: 'LOG' })) === null, 'GPU: wallpaper + Cut + conformal map');
+  ok(String(gpuUnsupportedReason(g({ postSymmetryType: 'QUASI_10' }))).includes('CPU only'), 'GPU: quasiperiodic stays on the CPU');
+  ok(String(gpuUnsupportedReason(g({ postSymmetryType: 'SPACE_GROUP' }))).includes('CPU only'), 'GPU: space groups stay on the CPU');
+  ok(String(gpuUnsupportedReason(g({ trailMode: 'LINES' }))).includes('trail'), 'GPU: trail mode stays on the CPU');
+  ok(gpuUnsupportedReason(g({ postSymmetryType: 'POINT', postSymmetryOrder: 4, conformalType: 'MOBIUS' })) === null, 'GPU: point symmetry + conformal map');
+  const gp = gpuPost(g({ postSymmetryType: 'DIHEDRAL', postSymmetryOrder: 5 }), 320, 240);
+  ok(gp && gp.kSym === 10 && gp.countScale === 1 && gp.k1Div === 10, 'GPU: dihedral plots all 2n copies (weights as the CPU)');
+  const gp2 = gpuPost(g({ postSymmetryType: 'P6', conformalType: 'DROSTE' }), 320, 240);
+  ok(gp2 && gp2.snippets.length === 2 && gp2.countScale > 1, 'GPU: wallpaper + Droste snippets and count weight');
+  const ps = plotShaders(g({ postSymmetryType: 'P6', conformalType: 'DROSTE' }), computeView(g({}), 320, 240), gp2);
+  ok(ps.vs.includes('uPost0') && ps.vs.includes('uPost1') && ps.instances === gp2.kSym * gp2.kConf, 'GPU: plot shader with the post snippets, one instance per copy');
+  // every colour type and effect renders on the CPU (and the colour types build a GPU shader)
+  for (const ct of COLOR_TYPES) {
+    const fl = parseFlames(jx).flames[0];
+    Object.assign(fl, { postSymmetryType: 'P4M', postSymmetryCut: false, conformalType: 'NONE', trailMode: 'OFF', reliefEnabled: false, contourMode: 'OFF' });
+    fl.layers[0].xforms[0].colorType = ct;
+    fl.layers[0].xforms.push(newXForm({ coefs: [0.5, 0, 0, 0.5, 0.5, 0], color: 0.8, colorType: ct }));
+    const it = new FlameIterator(fl, 64, 48, 3);
+    const acc = new Float64Array(it.view.rasterW * it.view.rasterH * 4);
+    it.iterate(3000, acc);
+    let hits = 0; for (let i = 3; i < acc.length; i += 4) hits += acc[i];
+    ok(hits > 0 && it.warnings.size === 0, 'colour type ' + ct + ' renders');
+    ok(iterateShader(fl, packLayer(fl, fl.layers[0])).includes('void XF0()'), 'colour type ' + ct + ' builds a GPU shader');
+  }
+  for (const [name, o] of [['all effects', {}], ['trail MOTION', { trailMode: 'MOTION' }], ['space group', { postSymmetryType: 'SPACE_GROUP', conformalType: 'NONE', postSymmetryCut: false }], ['quasiperiodic', { postSymmetryType: 'QUASI_5' }], ['polyhedral', { postSymmetryType: 'POLY_IH', postSymmetryCut: false }]]) {
+    const fl = { ...parseFlames(jx).flames[0], ...o };
+    const it = new FlameIterator(fl, 64, 48, 5);
+    const v = it.view, acc = new Float64Array(v.rasterW * v.rasterH * 4);
+    it.iterate(4000, acc);
+    const img = toneMap(fl, acc, v, achievedDensity(it.samples, v));
+    let lit = 0; for (let i = 0; i < img.length; i += 4) if (img[i] + img[i + 1] + img[i + 2] > 0) lit++;
+    ok(lit > 0 && img.every(x => x === x), 'renders with ' + name);
+  }
+  // the random symmetry generators of the extensions
+  for (const sym of ['Wallpaper groups', 'Frieze groups', 'Dihedral', 'Quasiperiodic', 'Hyperbolic', 'Space groups', 'Polyhedral', 'All symmetry groups']) {
+    let good = true;
+    try { for (let i = 0; i < 2; i++) { const s = createSample({ symmetry: sym, w: 32, h: 24, quality: 'LOW' }); if (!s.flame || s.flame.postSymmetryType === 'NONE') good = false; } } catch (e) { good = false; }
+    ok(good, 'random symmetry ' + sym);
+  }
+}
+
 console.log(`${checks - fails}/${checks} checks passed`);
 process.exit(fails ? 1 : 0);
