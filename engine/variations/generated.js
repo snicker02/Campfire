@@ -3446,6 +3446,22 @@ class DiscFunc extends SimpleVariationFunc {
 DiscFunc.serialVersionUID = 1;
 CLASSES.DiscFunc = DiscFunc;
 
+// ---- DomainFoldFunc.java
+class DomainFoldFunc extends VariationFunc {
+  constructor() { super(); this.fold_x = 1.0; this.fold_y = 1.0; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let df_fx = JMath.max(fabs(this.fold_x), 1e-4); let df_fy = JMath.max(fabs(this.fold_y), 1e-4); let nx = pAffineTP.x; let ny = pAffineTP.y; if (nx > df_fx) nx = 2.0 * df_fx - nx; else  if (nx <  -df_fx) nx =  -2.0 * df_fx - nx; if (ny > df_fy) ny = 2.0 * df_fy - ny; else  if (ny <  -df_fy) ny =  -2.0 * df_fy - ny; pVarTP.x += pAmount * nx; pVarTP.y += pAmount * ny; if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getParameterNames() { return DomainFoldFunc.paramNames; }
+  getParameterValues() { return [this.fold_x, this.fold_y]; }
+  setParameter(pName, pValue) { if (__strEq(DomainFoldFunc.PARAM_FOLD_X, pName, true)) this.fold_x = pValue; else  if (__strEq(DomainFoldFunc.PARAM_FOLD_Y, pName, true)) this.fold_y = pValue; else  throw new Error("DomainFoldFunc"); }
+  getName() { return "domain_fold"; }
+  static get __paramKinds() { return "dd"; }
+}
+DomainFoldFunc.serialVersionUID = 1;
+DomainFoldFunc.PARAM_FOLD_X = "fold_x";
+DomainFoldFunc.PARAM_FOLD_Y = "fold_y";
+DomainFoldFunc.paramNames = [DomainFoldFunc.PARAM_FOLD_X, DomainFoldFunc.PARAM_FOLD_Y];
+CLASSES.DomainFoldFunc = DomainFoldFunc;
+
 // ---- DopplerFunc.java
 class DopplerFunc extends VariationFunc {
   constructor() { super(); this.dir = 0.0; this.speed = 0.5; }
@@ -6688,6 +6704,45 @@ JuliaScopeFunc.PARAM_DIST = "dist";
 JuliaScopeFunc.paramNames = [JuliaScopeFunc.PARAM_POWER, JuliaScopeFunc.PARAM_DIST];
 CLASSES.JuliaScopeFunc = JuliaScopeFunc;
 
+// ---- JuliaScopePlusFunc.java
+// Determine additive components based on mandelbrotLike mode
+// Apply additive term based on mandelbrotLike mode
+class JuliaScopePlusFunc extends VariationFunc {
+  constructor() { super(); this.power = this.genRandomPower(); this.dist = 1.0; this.cX = 0.0; this.cY = 0.0; this.mixPowerSign = 0.0; this.colorMode = 0; this.colorSpeed = 1.0; this.thetaSignMode = 0; this.angularOffset = 0.0; this.swirlFactor = 0.0; this.fixedBranch =  -1.0; this.radialOffset = 0.0; this.altPowerScale = 1.0; this.altPowerRotate = 0.0; this.rndTermMode = 0; this.mandelbrotLike = 0; this.description = "org.jwildfire.create.tina.variation.reference.ReferenceFile juliascopePlus.txt"; this.absPowerForRandomBranches = 0; }
+  init(pContext, pLayer, pXForm, pAmount) { if (this.power === 0) { this.absPowerForRandomBranches = 2; } else  { this.absPowerForRandomBranches = JMath.max(1, iabs(Tools.FTOI(this.power))); } }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { this.transformFunction(pContext, pXForm, pAffineTP, pVarTP, pAmount); }
+  transformFunction(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let effectivePower = this.power; let currentCPower = 0; let applyAltTransform = false; let signWasFlippedForColor = false; let originalPowerSign = (this.power === 0) ? 1 : Integer.signum(this.power); if (this.power !== 0 && this.mixPowerSign >= 0.5) { let baseAbsPower = this.absPowerForRandomBranches; if (pContext.random(2) === 0) { effectivePower = Math.imul(baseAbsPower, originalPowerSign); signWasFlippedForColor = (effectivePower < 0); } else  { effectivePower =  -Math.imul(baseAbsPower, originalPowerSign); applyAltTransform = true; signWasFlippedForColor = (effectivePower < 0); } } else  { effectivePower = this.power; signWasFlippedForColor = (effectivePower < 0); } if (effectivePower === 0) { let addX = (this.mandelbrotLike >= 1) ? pAffineTP.x : this.cX; let addY = (this.mandelbrotLike >= 1) ? pAffineTP.y : this.cY; pVarTP.x += pAmount * (pAffineTP.x + addX); pVarTP.y += pAmount * (pAffineTP.y + addY); if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } return ; } currentCPower = this.dist / effectivePower * 0.5; let rnd = 0; let currentFixedBranchVal = (round(this.fixedBranch) | 0); let numBranches = this.absPowerForRandomBranches > 0 ? this.absPowerForRandomBranches : 1; if (currentFixedBranchVal >= 0 && currentFixedBranchVal < numBranches) { rnd = currentFixedBranchVal; } else  { rnd = pContext.random(numBranches); } let theta = atan2(pAffineTP.y, pAffineTP.x); let a = 0; let thetaTermSign = 1.0; if (this.thetaSignMode === 0) { if ((rnd & 1) !== 0) thetaTermSign =  -1.0; } else  if (this.thetaSignMode === 1) { thetaTermSign = 1.0; } else  if (this.thetaSignMode === 2) { thetaTermSign =  -1.0; } else  if (this.thetaSignMode === 3) { thetaTermSign = (pContext.random(2) === 0) ? 1.0 :  -1.0; } let rndTermComponentSign = 1.0; if (this.rndTermMode === 1) { rndTermComponentSign =  -1.0; } else  if (this.rndTermMode === 2) { if ((rnd & 1) !== 0) rndTermComponentSign =  -1.0; } else  if (this.rndTermMode === 3) { rndTermComponentSign = (pContext.random(2) === 0) ? 1.0 :  -1.0; } a = ((rndTermComponentSign * 2.0 * M_PI * rnd) + (thetaTermSign * theta)) / effectivePower; if (this.swirlFactor !== 0.0) { let original_r = sqrt(sqr(pAffineTP.x) + sqr(pAffineTP.y)); if (original_r > 0.00001) { a += this.swirlFactor * log(1.0 + original_r); } } a += this.angularOffset; let sina = sin(a); let cosa = cos(a); let r_base_sq = sqr(pAffineTP.x) + sqr(pAffineTP.y); let r_component_magnitude = pow(max(0.0, r_base_sq), currentCPower) + this.radialOffset; let dx_component = r_component_magnitude * cosa; let dy_component = r_component_magnitude * sina; if (applyAltTransform) { dx_component *= this.altPowerScale; dy_component *= this.altPowerScale; if (this.altPowerRotate !== 0.0) { let cosRot = cos(this.altPowerRotate); let sinRot = sin(this.altPowerRotate); let temp_dx = dx_component * cosRot - dy_component * sinRot; dy_component = dx_component * sinRot + dy_component * cosRot; dx_component = temp_dx; } } let addX = 0, addY = 0; if (this.mandelbrotLike >= 1) { addX = pAffineTP.x; addY = pAffineTP.y; } else  { addX = this.cX; addY = this.cY; } pVarTP.x += pAmount * (dx_component + addX); pVarTP.y += pAmount * (dy_component + addY); if (this.colorMode !== 0) { let calculatedColorValue = 0.0; switch (this.colorMode) { case 1: calculatedColorValue = a / (2.0 * M_PI); break; case 2: calculatedColorValue = log(1.00001 + max(0, r_component_magnitude)); break; case 3: calculatedColorValue = (theta + M_PI) / (2.0 * M_PI); break; case 4: if (numBranches > 0) { calculatedColorValue = rnd / numBranches; } else  { calculatedColorValue = 0.0; } break; case 5: if (this.mixPowerSign >= 0.5 && this.power !== 0) { calculatedColorValue = signWasFlippedForColor ? 0.75 : 0.25; } else  { calculatedColorValue = (this.power >= 0) ? 0.25 : 0.75; } break; } pVarTP.color = frac(calculatedColorValue * this.colorSpeed); } if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getParameterNames() { return JuliaScopePlusFunc.paramNames; }
+  getParameterValues() { return [this.power, this.dist, this.cX, this.cY, this.mixPowerSign, this.colorMode, this.colorSpeed, this.thetaSignMode, this.angularOffset, this.swirlFactor, this.fixedBranch, this.radialOffset, this.altPowerScale, this.altPowerRotate, this.rndTermMode, this.mandelbrotLike]; }
+  setParameter(pName, pValue) { if (__strEq(JuliaScopePlusFunc.PARAM_POWER, pName, true)) this.power = (round(pValue) | 0); else  if (__strEq(JuliaScopePlusFunc.PARAM_DIST, pName, true)) this.dist = pValue; else  if (__strEq(JuliaScopePlusFunc.PARAM_CX, pName, true)) this.cX = pValue; else  if (__strEq(JuliaScopePlusFunc.PARAM_CY, pName, true)) this.cY = pValue; else  if (__strEq(JuliaScopePlusFunc.PARAM_MIX_POWER_SIGN, pName, true)) this.mixPowerSign = pValue; else  if (__strEq(JuliaScopePlusFunc.PARAM_COLOR_MODE, pName, true)) this.colorMode = this.limitIntVal(Tools.FTOI(pValue), 0, 5); else  if (__strEq(JuliaScopePlusFunc.PARAM_COLOR_SPEED, pName, true)) this.colorSpeed = pValue; else  if (__strEq(JuliaScopePlusFunc.PARAM_THETA_SIGN_MODE, pName, true)) this.thetaSignMode = this.limitIntVal(Tools.FTOI(pValue), 0, 3); else  if (__strEq(JuliaScopePlusFunc.PARAM_ANGULAR_OFFSET, pName, true)) this.angularOffset = pValue; else  if (__strEq(JuliaScopePlusFunc.PARAM_SWIRL_FACTOR, pName, true)) this.swirlFactor = pValue; else  if (__strEq(JuliaScopePlusFunc.PARAM_FIXED_BRANCH, pName, true)) this.fixedBranch = pValue; else  if (__strEq(JuliaScopePlusFunc.PARAM_RADIAL_OFFSET, pName, true)) this.radialOffset = pValue; else  if (__strEq(JuliaScopePlusFunc.PARAM_ALT_POWER_SCALE, pName, true)) this.altPowerScale = pValue; else  if (__strEq(JuliaScopePlusFunc.PARAM_ALT_POWER_ROTATE, pName, true)) this.altPowerRotate = pValue; else  if (__strEq(JuliaScopePlusFunc.PARAM_RND_TERM_MODE, pName, true)) this.rndTermMode = this.limitIntVal(Tools.FTOI(pValue), 0, 3); else  if (__strEq(JuliaScopePlusFunc.PARAM_MANDELBROT_LIKE, pName, true)) this.mandelbrotLike = this.limitIntVal(Tools.FTOI(pValue), 0, 1); else  throw new Error("JuliaScopePlusFunc"); }
+  getRessourceNames() { return JuliaScopePlusFunc.ressourceNames; }
+  getName() { return "juliascopePlus"; }
+  genRandomPower() { let res = __toInt((JMath.random() * 4.0 + 2.0)); return JMath.random() < 0.5 ? res :  -res; }
+  randomize() { this.power = __toInt((JMath.random() * 8 + 2)); if (JMath.random() < 0.5) this.power *=  -1; if (this.power === 0) this.power = 2; let rRand = JMath.random(); if (rRand < 0.4) this.dist = JMath.random() * 0.5 + 0.75; else  if (rRand < 0.8) this.dist = JMath.random() * 3.3 + 0.2; else  this.dist = 1.0; if (JMath.random() < 0.4) this.dist *=  -1; this.cX = (JMath.random() * 4.0) - 2.0; this.cY = (JMath.random() * 4.0) - 2.0; this.mixPowerSign = (JMath.random() < 0.5) ? 0.0 : 1.0; this.colorMode = Tools.FTOI(JMath.random() * 6.0); this.colorSpeed = 0.25 + JMath.random() * 2.75; this.thetaSignMode = Tools.FTOI(JMath.random() * 4.0); this.angularOffset = (JMath.random() * 2.0 - 1.0) * M_PI; this.swirlFactor = (JMath.random() * 1.0 - 0.5) * 0.5; this.fixedBranch =  -1.0; this.radialOffset = (JMath.random() * 0.4 - 0.2); this.altPowerScale = 1.0 + (JMath.random() - 0.5) * 0.5; this.altPowerRotate = (JMath.random() - 0.5) * M_PI * 0.25; this.rndTermMode = Tools.FTOI(JMath.random() * 4.0); this.mandelbrotLike = (JMath.random() < 0.25) ? 1 : 0; }
+  static get __paramKinds() { return "iddddididdddddii"; }
+}
+JuliaScopePlusFunc.serialVersionUID = 1;
+JuliaScopePlusFunc.PARAM_POWER = "power";
+JuliaScopePlusFunc.PARAM_DIST = "dist";
+JuliaScopePlusFunc.PARAM_CX = "cx";
+JuliaScopePlusFunc.PARAM_CY = "cy";
+JuliaScopePlusFunc.PARAM_MIX_POWER_SIGN = "mixPowerSign";
+JuliaScopePlusFunc.PARAM_COLOR_MODE = "colorMode";
+JuliaScopePlusFunc.PARAM_COLOR_SPEED = "colorSpeed";
+JuliaScopePlusFunc.PARAM_THETA_SIGN_MODE = "thetaSignMode";
+JuliaScopePlusFunc.PARAM_ANGULAR_OFFSET = "angularOffset";
+JuliaScopePlusFunc.PARAM_SWIRL_FACTOR = "swirlFactor";
+JuliaScopePlusFunc.PARAM_FIXED_BRANCH = "fixedBranch";
+JuliaScopePlusFunc.PARAM_RADIAL_OFFSET = "radialOffset";
+JuliaScopePlusFunc.PARAM_ALT_POWER_SCALE = "altPowerScale";
+JuliaScopePlusFunc.PARAM_ALT_POWER_ROTATE = "altPowerRotate";
+JuliaScopePlusFunc.PARAM_RND_TERM_MODE = "rndTermMode";
+JuliaScopePlusFunc.PARAM_MANDELBROT_LIKE = "mandelbrotLike";
+JuliaScopePlusFunc.RESSOURCE_DESCRIPTION = "description";
+JuliaScopePlusFunc.paramNames = [JuliaScopePlusFunc.PARAM_POWER, JuliaScopePlusFunc.PARAM_DIST, JuliaScopePlusFunc.PARAM_CX, JuliaScopePlusFunc.PARAM_CY, JuliaScopePlusFunc.PARAM_MIX_POWER_SIGN, JuliaScopePlusFunc.PARAM_COLOR_MODE, JuliaScopePlusFunc.PARAM_COLOR_SPEED, JuliaScopePlusFunc.PARAM_THETA_SIGN_MODE, JuliaScopePlusFunc.PARAM_ANGULAR_OFFSET, JuliaScopePlusFunc.PARAM_SWIRL_FACTOR, JuliaScopePlusFunc.PARAM_FIXED_BRANCH, JuliaScopePlusFunc.PARAM_RADIAL_OFFSET, JuliaScopePlusFunc.PARAM_ALT_POWER_SCALE, JuliaScopePlusFunc.PARAM_ALT_POWER_ROTATE, JuliaScopePlusFunc.PARAM_RND_TERM_MODE, JuliaScopePlusFunc.PARAM_MANDELBROT_LIKE];
+JuliaScopePlusFunc.ressourceNames = [JuliaScopePlusFunc.RESSOURCE_DESCRIPTION];
+CLASSES.JuliaScopePlusFunc = JuliaScopePlusFunc;
+
 // ---- KIFS3DFunc.java
 // Set the value of the parameter identified by pName
 // Apply Transformation Sequence based on transform_order
@@ -7980,6 +8035,21 @@ ModulusFunc.PARAM_X = "x";
 ModulusFunc.PARAM_Y = "y";
 ModulusFunc.paramNames = [ModulusFunc.PARAM_X, ModulusFunc.PARAM_Y];
 CLASSES.ModulusFunc = ModulusFunc;
+
+// ---- MoebiusStripFunc.java
+class MoebiusStripFunc extends VariationFunc {
+  constructor() { super(); this.radius = 0.5; }
+  transform(pContext, pXForm, pAffineTP, pVarTP, pAmount) { let ms_rad = JMath.max(fabs(this.radius), 0.01); let ms_r = sqrt(pAffineTP.x * pAffineTP.x + pAffineTP.y * pAffineTP.y); let ms_theta = atan2(pAffineTP.y, pAffineTP.x); let ms_h = ms_r - ms_rad; let ms_twist = ms_theta * 0.5; let ms_new_h = ms_h * cos(ms_twist); let ms_new_r = ms_rad + ms_new_h; pVarTP.x += pAmount * ms_new_r * cos(ms_theta); pVarTP.y += pAmount * ms_new_r * sin(ms_theta); if (pContext.isPreserveZCoordinate()) { pVarTP.z += pAmount * pAffineTP.z; } }
+  getParameterNames() { return MoebiusStripFunc.paramNames; }
+  getParameterValues() { return [this.radius]; }
+  setParameter(pName, pValue) { if (__strEq(MoebiusStripFunc.PARAM_RADIUS, pName, true)) this.radius = pValue; else  throw new Error("MoebiusStripFunc"); }
+  getName() { return "moebius_strip"; }
+  static get __paramKinds() { return "d"; }
+}
+MoebiusStripFunc.serialVersionUID = 1;
+MoebiusStripFunc.PARAM_RADIUS = "radius";
+MoebiusStripFunc.paramNames = [MoebiusStripFunc.PARAM_RADIUS];
+CLASSES.MoebiusStripFunc = MoebiusStripFunc;
 
 // ---- MultiIFSFunc.java
 // IFS and assigns color based on several simple and iterative modes.

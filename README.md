@@ -4,19 +4,20 @@ A browser flame fractal editor and renderer that reads and writes JWildfire `.fl
 The renderer pipeline and the variations are ported from [JWildfire](https://github.com/thargor6/JWildfire)
 (Andreas Maschke and contributors). No dependencies, no build step: open `index.html` from any static server.
 
-**Version 0.6.2**
+**Version 0.6.3**
 
 Campfire is an independent project and is not affiliated with or endorsed by the JWildfire project.
 
 ## What it does
 
 - **Render**: progressive chaos-game renderer running in Web Workers. Uses JWildfire's transform pipeline (pre / normal / post variations, post affine, final transforms, xaos tables, colour symmetry, opacity), view projection (2D rotate, 3D pitch / yaw / bank / perspective), post symmetry, log-density tone mapping, gamma threshold, vibrancy, white level, saturation and spatial filter kernels.
-- **CPU or GPU**: a Device switch in the Render panel picks the CPU renderer (Web Workers) or the GPU renderer (WebGL2) for both the preview and the final PNG. The GPU renderer runs 665 of the variations (see *GPU* below); a flame that uses any of the others is rendered on the CPU and the status bar shows **CPU (fallback)** with the reason.
-- **729 variations** from JWildfire (see [VARIATIONS.md](VARIATIONS.md) for all 1014 of JWildfire's, with CPU / GPU support and why the missing ones are missing). Each one is a mechanical translation of its Java source, and only variations whose output matched the compiled Java code on the same inputs are included (see *Variations* below).
+- **CPU or GPU**: a Device switch in the Render panel picks the CPU renderer (Web Workers) or the GPU renderer (WebGL2) for both the preview and the final PNG. The GPU renderer runs 667 of the variations (see *GPU* below); a flame that uses any of the others is rendered on the CPU and the status bar shows **CPU (fallback)** with the reason.
+- **732 variations** from JWildfire (see [VARIATIONS.md](VARIATIONS.md) for all 1014 of JWildfire's, with CPU / GPU support and why the missing ones are missing). Each one is a mechanical translation of its Java source, and only variations whose output matched the compiled Java code on the same inputs are included (see *Variations* below).
 - **Files**: opens JWildfire (`<flame>` and multi-layer `<jwf-flame>`), Apophysis and flam3 files, including several flames in one file. Saves `.flame` files JWildfire can open. Variations this build does not support yet are kept in the file when you save, but are not rendered.
 - **Edit**: transforms list, weight / colour / symmetry / opacity, numeric affine and post affine, a draggable triangle editor (corners, move / rotate / scale), variations with parameters and pre / normal / post placement, xaos matrix, camera, colouring, filter and post symmetry, palette presets, random palettes, shift / hue / saturation / lightness, `.map` / `.ugr` gradient import.
 - **Random batch**: JWildfire's own random flame generators (51 of them, from Black&White and Brokat to Galaxies, Julians, Tile Ball and Xenomorph) with its Symmetry and Gradient generator choices and batch quality, in the Flame panel. A batch renders as thumbnails; click one to load it (see *Random batch* below).
 - **Explore**: random flame generator (Classic, Symmetric, Spiral, Blur-lit, Exotic), plus JWildfire's script-based random generator with 119 of its built-in scripts (see *JWildfire scripts* below), Nudge / Mutate, the 33 JWildfire example flames, undo / redo, and the last flame is restored on reload.
+- **Shelf**: the ⇄ Shelf button in the top bar puts the current image on the shared shelf of snicker02.github.io apps, or sends it straight to one of them (Catoptron, Databender, Entoptica, Painterly, ...). It takes the last finished PNG render if the flame hasn't changed since, otherwise the preview.
 - **Output**: PNG render at any size and quality with progress and ETA (transparent background supported).
 
 ## Controls
@@ -81,10 +82,10 @@ tests/run.mjs       Node test suite (node tests/run.mjs)
 
 `engine/variations/generated.js` is produced by `tools/build_variations.sh`:
 
-1. picks JWildfire `*Func.java` files whose imports the runtime supports (772 of 1027);
-2. translates them to JS with `tools/jwf2js.mjs`. The translator handles Java integer division, `(int)` casts, `int` multiplication overflow, `float` rounding, arrays, field access, inner classes (static or not, with several constructors), overloaded methods and abstract base classes (751 translate). `engine/variations/javalib.js` supplies the Java classes the variations use: the three complex-number classes variations import (JWildfire's `Complex`, `hehl.gl.Complex` and JEP's `Complex`), Colt's `longFactorial`, `java.util.Random` (the exact Java sequence), the `java.util` lists, maps, sets, `Arrays` and `Collections`, and `FastMath`;
-3. compiles the original Java against small stubs (`tools/jstub`) and runs Java and JS on the same 40 inputs and random sequence. Anything that differs is dropped (733 pass, 9 differ: see `tests/variation_fail.json`);
-4. drops the "pre/post inverse" variations the renderer can't run yet, leaving 729.
+1. picks JWildfire `*Func.java` files whose imports the runtime supports (776 of 1027);
+2. translates them to JS with `tools/jwf2js.mjs`. The translator handles Java integer division, `(int)` casts, `int` multiplication overflow, `float` rounding, arrays, field access, inner classes (static or not, with several constructors), overloaded methods and abstract base classes (755 translate). `engine/variations/javalib.js` supplies the Java classes the variations use: the three complex-number classes variations import (JWildfire's `Complex`, `hehl.gl.Complex` and JEP's `Complex`), Colt's `longFactorial`, `java.util.Random` (the exact Java sequence), the `java.util` lists, maps, sets, `Arrays` and `Collections`, and `FastMath`;
+3. compiles the original Java against small stubs (`tools/jstub`) and runs Java and JS on the same 40 inputs and random sequence. Anything that differs is dropped (736 pass, 10 differ: see `tests/variation_fail.json`);
+4. drops the "pre/post inverse" variations the renderer can't run yet, leaving 732.
 
 Regenerate with:
 
@@ -156,11 +157,12 @@ node tools/build_scripts.mjs /path/to/JWildfire/resources/org/jwildfire/create/t
 ## Tests
 
 - `tests/gpu_compare.html` renders the example flames on the CPU and the GPU in the browser and compares them.
-- `node tests/run.mjs` runs 1335 checks. It exercises every variation; parses, round-trips and renders all examples; covers Apophysis / flam3 / multi-layer input, gradients, filter normalisation and the generators.
+- `node tests/run.mjs` runs 1338 checks. It exercises every variation; parses, round-trips and renders all examples; covers Apophysis / flam3 / multi-layer input, gradients, filter normalisation and the generators.
 - The UI was checked in headless Chrome at 1440×900, 390×844 and 844×390. Checks covered pan, wheel zoom, pinch, double-tap, the triangle drag, undo, adding a variation, tone-only edits, the XML round trip and the final PNG render.
 
 ## Changelog
 
+- **0.6.3**: **⇄ Shelf** button: Campfire is on the snicker02.github.io shared image shelf (send the current image to the other apps). domain_fold and moebius_strip (also on the GPU) and juliascopePlus added (732 variations, 667 on the GPU). VARIATIONS.md is reorganised into *On the GPU* (with where each GPU version comes from), *CPU only* (with why) and *Not in Campfire yet* (with clearer reasons), plus a summary table.
 - **0.6.2**: All eight hypertile variations run on the GPU (665 GPU variations). hypertile2, hypertile3D1, hypertile3D2 and hypertile3D2b are written by hand: JWildfire's GPU code for them rounds the random rotation to 15 bits and loses it in 32-bit floats; Campfire draws the rotation exactly (see *GPU*).
 - **0.6.1**: **✦ New** button at the top starts from scratch: a blank flame with one linear transform and default camera, colouring and gradient, at the current image size (undo brings the old flame back). Triangles are drawn like JWildfire's: the Y corner is at O − (c10, c11) (Apophysis layout), so an identity transform's Y points up. **661 GPU variations** (was 609): 46 written by hand for Campfire (`tools/gpu_manual/`), including dc_dmodulus, falloff3 and its pre/post versions, pre/post_affine3D, the e* elliptic family, x / y / z, busybrad, mobiqN, jubiQ, meeple and boxfold, using new per-walker variation state where a variation remembers something between iterations. Several GPU-validation bugs fixed: random default parameters made results change from run to run; `random(Integer.MAX_VALUE)` only had 24 random bits; pre variations that hide a point weren't seen; and rounding values to a grid split discrete outcomes. Fixing them brings in julian2, juliac, phoenix_julia, hypertile1, checkerboard_wf, bwrands, superShape3d and pre_circlecrop as well.
 - **0.6.0**: 82 more variations (729 now), including all the ones that use complex numbers (JWildfire's `Complex`, plus jac_asn, klein_group and polylogarithm with their own libraries; colordomain and ducks need user code compiled at run time), Java collections and `java.util.Random`, and static math imports, plus the fract_* family (fract_julia_wf, fract_mandelbrot_wf, fract_dragon_wf, ...). The Mandelbrot random generator now works (51 of 55). 609 variations run on the GPU (was 511): 22 more of JWildfire's GPU snippets work now that the kernel's Complex functions are translated (acosech, acosh, arcsinh, csin, crown_js, jac_asn, polylogarithm, ...), and 53 are generated by Campfire because JWildfire has no GPU code for them (`tools/java2gpu.mjs`). The translator handles general inner classes, overloads and generics.

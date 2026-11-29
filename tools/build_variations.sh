@@ -23,7 +23,7 @@ if [ -n "$JWF_LIB" ] && [ -f "$JWF_LIB/colt-1.2.0.jar" ]; then (cd "$TMP/stub" &
 : > "$TMP/cand.txt"
 for f in "$JWF"/*Func.java; do
   case "$(basename "$f")" in VariationFunc.java|SimpleVariationFunc.java) continue ;; esac
-  bad=$(grep "^import" "$f" | grep -v "tina.base.XForm;\|tina.base.XYZPoint;\|tina.base.Layer;\|jwildfire.base.Tools;\|mathlib.MathLib\|java.io.Serializable\|DoubleWrapperWF\|mathlib.Complex;\|odk.lang.FastMath;\|java.util.\(Random\|List\|ArrayList\|LinkedList\|Arrays\|Map\|HashMap\|LinkedHashMap\|TreeMap\|Set\|HashSet\|Collections\|Vector\|concurrent.ConcurrentHashMap\);\|import static java.lang.\(Strict\)\?Math\.\|import static org.jwildfire.base.Tools\.\|java.lang.Math;\|hehl.gl.Complex;\|hehl.gl.Msg;$JEPOK" | wc -l)
+  bad=$(grep "^import" "$f" | grep -v "tina.base.XForm;\|tina.base.XYZPoint;\|tina.base.Layer;\|jwildfire.base.Tools;\|mathlib.MathLib\|java.io.Serializable\|DoubleWrapperWF\|mathlib.Complex;\|odk.lang.FastMath;\|java.util.\(Random\|List\|ArrayList\|LinkedList\|Arrays\|Map\|HashMap\|LinkedHashMap\|TreeMap\|Set\|HashSet\|Collections\|Vector\|concurrent.ConcurrentHashMap\);\|import static java.lang.\(Strict\)\?Math\.\|import static org.jwildfire.base.Tools\.\|java.lang.Math;\|create.tina.variation.FlameTransformationContext;\|java.util.EnumSet;\|hehl.gl.Complex;\|hehl.gl.Msg;$JEPOK" | wc -l)
   [ "$bad" -eq 0 ] && echo "$f" >> "$TMP/cand.txt"
 done
 echo "candidates: $(wc -l < "$TMP/cand.txt")"
