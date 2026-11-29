@@ -154,7 +154,7 @@ function xformFunc(name, x, preserveZ) {
       if (preserveZ && v.g.zAdd) code += '\nS_pz += @AMT@ * S_z;';
       // xform->a..f = x' = a*x + b*y + c, y' = d*x + e*y + f  (coefs[0..5] = 00 01 10 11 20 21)
       const XFI = { a: 0, b: 2, c: 4, d: 1, e: 3, f: 5 };
-      code = code.replace(/@XF:(p?)([a-f])@/g, (m, q, l) => P(b + (q ? 18 : 0) + XFI[l])).replace(/@ST([0-2])@/g, (m, i) => 'W_st' + (v.slot + +i)).replace(/@AMT@/g, P(v.off)).replace(/@P:([A-Za-z0-9_]+)@/g, (m, pn) => P(v.off + 1 + v.g.params.indexOf(pn)));
+      code = code.replace(/@XF:(p?)([a-f])@/g, (m, q, l) => P(b + (q ? 18 : 0) + XFI[l])).replace(/@ST([0-2])@/g, (m, i) => 'W_st' + (v.slot + +i)).replace(/@AMT@/g, P(v.off)).replace(/@P:([A-Za-z0-9_ ]+)@/g, (m, pn) => P(v.off + 1 + v.g.params.indexOf(pn)));
       lines.push('  {', code.split('\n').map(l => '    ' + l).join('\n'), '  }');
       if (gi === 0) lines.push('  precalc();');
     }

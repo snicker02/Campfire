@@ -18,9 +18,23 @@ export const COMPLEX_GLSL = ${JSON.stringify(COMPLEX_GLSL)};
 const srcs = process.argv.slice(2); // JWildfire's dump first, then generated snippets (tools/java2gpu.mjs): the first that passes wins
 const src = srcs[0];
 if (!src) { console.error('usage: node tools/gpu_build.mjs gpu.jsonl'); process.exit(1); }
-// hand-written snippets (tools/gpu_manual.jsonl) come right after JWildfire's own
-srcs.splice(1, 0, path.join(root, 'tools/gpu_manual.jsonl'));
-const L = srcs.flatMap(f => fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse)).filter(x => x.gpu && x.code && x.name);
+// hand-written snippets come right after JWildfire's own: tools/gpu_manual/<variation>.cu, in the same
+// C dialect. Optional header lines: "// state: v0 v1 .." (starting values of __st0..), and everything
+// after a line "// helpers" is helper functions (like JWildfire's getGPUFunctions). "// zextra: stmt" adds a
+// statement for flames that keep z (the validator adds the usual z line itself only for normal variations).
+const passCls = new Map(JSON.parse(fs.readFileSync(path.join(root, 'tests/variation_pass.json'), 'utf8')).map(p => [p.name, p.cls]));
+const manual = [];
+for (const f of fs.readdirSync(path.join(root, 'tools/gpu_manual')).filter(f => f.endsWith('.cu')).sort()) {
+  const name = f.slice(0, -3), txt = fs.readFileSync(path.join(root, 'tools/gpu_manual', f), 'utf8');
+  const st = txt.match(/^\/\/ state:([^\n]*)/m);
+  const [code, fn = ''] = txt.split(/^\/\/ helpers[^\n]*$/m);
+  if (!passCls.get(name)) { console.log('manual: no validated CPU variation', name); continue; }
+  const zx = txt.match(/^\/\/ zextra:([^\n]*)/m); // appended when the flame keeps z (post / pre variations)
+  manual.push({ cls: passCls.get(name), name, gpu: true, manual: true, code, codeZ: zx ? code + '\n' + zx[1] : code, fn, state: st ? st[1].trim().split(/\s+/).map(Number) : undefined });
+}
+const CHECK = process.env.GPU_CHECK ? new Set(process.env.GPU_CHECK.split(',')) : null; // check these manual snippets only, write nothing
+const L0 = srcs.flatMap(f => fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse));
+const L = (CHECK ? manual.filter(x => CHECK.has(x.name) || CHECK.has('all')) : [...L0.filter(x => !x.auto), ...manual, ...L0.filter(x => x.auto)]).filter(x => x.gpu && x.code && x.name);
 for (const x of L) { x.key = x.cls + (x.auto ? '|auto' : x.manual ? '|manual' : ''); x.cls = x.cls.replace(/^auto:/, ''); }
 // hand-written replacements (same C dialect) where JWildfire's own GPU code differs from its Java code;
 // they go through the same translation and validation as everything else
@@ -47,6 +61,7 @@ for (const x of L) {
     if ((a.uses.state || 0) > (x.state || []).length) throw new Unsupported('state without initial values');
     cands.push({ key: x.key, auto: !!x.auto, manual: !!x.manual, state: x.state, name: x.name, cls: x.cls, prio, params, code: a.body, codeZ: b.body, fn: h.glsl, uses: a.uses });
   } catch (e) {
+    if (x.manual) console.log('manual: translate', x.name, e.message);
     const k = e instanceof Unsupported ? e.message.split(' ').slice(0, 3).join(' ') : 'CRASH ' + e.message;
     fails[k] = (fails[k] || 0) + 1;
   }
@@ -70,6 +85,7 @@ try {
   results = await page.evaluate(() => window.runValidate('.gpu_cands.json'));
 } finally { await browser.close(); srv.kill(); fs.unlinkSync(path.join(root, 'tools/.gpu_cands.json')); }
 
+if (CHECK) { for (const r of results) console.log(r.ok ? 'OK  ' : 'FAIL', r.name, r.match, r.zAdd ? 'zAdd' : '', r.why || r.firstBad || ''); process.exit(0); }
 const good = new Map(results.filter(r => r.ok).map(r => [r.key, r]));
 console.log(`validated ${good.size} / ${cands.length}`);
 fs.writeFileSync(path.join(root, 'tests/gpu_fail.json'), JSON.stringify({ translate: fails, validate: results.filter(r => !r.ok) }, null, 1));

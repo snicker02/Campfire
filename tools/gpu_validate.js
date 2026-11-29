@@ -76,7 +76,7 @@ void main() {
   float S_phi = atan(S_x, S_y); float S_theta = 0.5 * PI - S_phi; if (S_theta > PI) S_theta -= 2.0 * PI;
   ${(c.state || []).map((v, i) => `float W_st${i} = ${Number(v).toFixed(8)};`).join(' ')}
   {
-${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) => `uX[${(q ? 6 : 0) + 'abcdef'.indexOf(l)}]`).replace(/@AMT@/g, 'uP[0]').replace(/@P:([A-Za-z0-9_]+)@/g, (m, p) => `uP[${1 + pn.indexOf(p)}]`)}
+${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) => `uX[${(q ? 6 : 0) + 'abcdef'.indexOf(l)}]`).replace(/@AMT@/g, 'uP[0]').replace(/@P:([A-Za-z0-9_ ]+)@/g, (m, p) => `uP[${1 + pn.indexOf(p)}]`)}
   }
   o0 = vec4(S_px, S_py, S_pz, S_pal); o1 = vec4(S_x, S_y, S_z, S_doHide ? 1.0 : 0.0);
 }`;
@@ -120,8 +120,8 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
           const gpu = c.prio < 0 ? [g1[i * 4], g1[i * 4 + 1], g1[i * 4 + 2]] : [g0[i * 4], g0[i * 4 + 1], g0[i * 4 + 2], g0[i * 4 + 3]];
           const cpu = c.prio < 0 ? [A.x, A.y, A.z] : [V.x, V.y, V.z, V.color];
           total++;
-          if ((g1[i * 4 + 3] > 0.5) !== !!V.doHide) { if (!firstBad) firstBad = `hide pt${i}`; continue; }
-          if (V.doHide) { matched++; continue; }
+          if ((g1[i * 4 + 3] > 0.5) !== !!(c.prio < 0 ? A.doHide : V.doHide)) { if (!firstBad) firstBad = `hide pt${i}`; continue; }
+          if ((c.prio < 0 ? A.doHide : V.doHide)) { matched++; continue; }
           let good = true;
           for (let q = 0; q < gpu.length; q++) {
             const a = gpu[q], b = cpu[q];
@@ -147,7 +147,7 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
         const [g0, g1] = runGPU(body, true);
         let f = new C();
         pn.forEach((n, i) => f.setParameter(n, pv[i]));
-        const ctx = { random: (n) => { const v = R2(); return n === undefined ? v : Math.trunc(v * n); }, isPreserveZCoordinate: () => preserveZ, isPreview: () => false, getFrame: () => 1, getThreadId: () => 0 };
+        const ctx = { random: (n) => { let v = R2(); if (n !== undefined && n > 16777216) v += R2() / 16777216; return n === undefined ? v : Math.trunc(v * n); }, isPreserveZCoordinate: () => preserveZ, isPreview: () => false, getFrame: () => 1, getThreadId: () => 0 };
         f.init(ctx, null, xf, amount);
         const nc = c.prio < 0 ? 3 : 4;
         let pass = 0, tests = 0, why = null;
@@ -163,7 +163,7 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
             const cv = c.prio < 0 ? [A.x, A.y, A.z] : [V.x, V.y, V.z, V.color];
             const o = (j * SW + k) * 4;
             const gv = c.prio < 0 ? [g1[o], g1[o + 1], g1[o + 2]] : [g0[o], g0[o + 1], g0[o + 2], g0[o + 3]];
-            if (V.doHide) ch++; else cv.forEach((v, q) => { if (v === v && Math.abs(v) < 1e30) cpu[q].push(v); });
+            if ((c.prio < 0 ? A.doHide : V.doHide)) ch++; else cv.forEach((v, q) => { if (v === v && Math.abs(v) < 1e30) cpu[q].push(v); });
             if (g1[o + 3] > 0.5) gh++; else gv.forEach((v, q) => { if (v === v && Math.abs(v) < 1e30) gpu[q].push(v); });
           }
           tests++;
@@ -174,19 +174,21 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
             const a = cpu[q].sort((x, y) => x - y), b = gpu[q].sort((x, y) => x - y);
             if (Math.abs(a.length - b.length) > 0.05 * SW) { if (!why) why = `stat finite p${j}c${q}`; continue; }
             if (a.length < 100) { pass++; continue; }
-            // two-sample Kolmogorov-Smirnov on values snapped to the float tolerance
-            const snap = (v) => { const t = 2e-3 * Math.max(1, Math.abs(v)); return Math.round(v / t) * t; };
-            const A2 = a.map(snap), B2 = b.map(snap);
+            // two-sample Kolmogorov-Smirnov, with the float tolerance
+            const A2 = a, B2 = b;
             let ia = 0, ib = 0, D = 0;
             while (ia < A2.length && ib < B2.length) {
               const v = Math.min(A2[ia], B2[ib]);
-              while (ia < A2.length && A2[ia] <= v) ia++;
-              while (ib < B2.length && B2[ib] <= v) ib++;
+              // values within the float tolerance count as equal (rounding to a grid would split a point
+              // mass in two whenever CPU and GPU land on either side of a grid boundary)
+              const tol = 2e-3 * Math.max(1, Math.abs(v));
+              while (ia < A2.length && A2[ia] <= v + tol) ia++;
+              while (ib < B2.length && B2[ib] <= v + tol) ib++;
               D = Math.max(D, Math.abs(ia / A2.length - ib / B2.length));
             }
             const ok = D < 0.075;
             const qa = (arr, p) => arr[Math.min(arr.length - 1, Math.floor(p * arr.length))], spread = qa(a, 0.9) - qa(a, 0.1);
-            if (ok) pass++; else if (!why) why = `stat p${j}c${q} q50 cpu=${qa(a, .5).toPrecision(4)} gpu=${qa(b, .5).toPrecision(4)} spread=${spread.toPrecision(3)}`;
+            if (ok) pass++; else if (!why) why = `stat p${j}c${q} D=${D.toFixed(3)} n=${a.length}/${b.length} q10 ${qa(a, .1).toPrecision(4)}/${qa(b, .1).toPrecision(4)} q50 cpu=${qa(a, .5).toPrecision(4)} gpu=${qa(b, .5).toPrecision(4)} q90 ${qa(a, .9).toPrecision(4)}/${qa(b, .9).toPrecision(4)} spread=${spread.toPrecision(3)}`;
           }
         }
         return { r: pass / tests, firstBad: why };
