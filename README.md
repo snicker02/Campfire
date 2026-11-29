@@ -4,18 +4,19 @@ A browser flame fractal editor and renderer that reads and writes JWildfire `.fl
 The renderer pipeline and the variations are ported from [JWildfire](https://github.com/thargor6/JWildfire)
 (Andreas Maschke and contributors). No dependencies, no build step: open `index.html` from any static server.
 
-**Version 0.6.5**
+**Version 0.6.6**
 
 Campfire is an independent project and is not affiliated with or endorsed by the JWildfire project.
 
 ## What it does
 
 - **Render**: progressive chaos-game renderer running in Web Workers. Uses JWildfire's transform pipeline (pre / normal / post variations, post affine, final transforms, xaos tables, colour symmetry, opacity), view projection (2D rotate, 3D pitch / yaw / bank / perspective), post symmetry, log-density tone mapping, gamma threshold, vibrancy, white level, saturation and spatial filter kernels.
-- **CPU or GPU**: a Device switch in the Render panel picks the CPU renderer (Web Workers) or the GPU renderer (WebGL2) for both the preview and the final PNG. The GPU renderer runs 673 of the variations (see *GPU* below); a flame that uses any of the others is rendered on the CPU and the status bar shows **CPU (fallback)** with the reason.
+- **CPU or GPU**: a Device switch in the Render panel picks the CPU renderer (Web Workers) or the GPU renderer (WebGL2) for both the preview and the final PNG. The GPU renderer runs 675 of the variations (see *GPU* below); a flame that uses any of the others is rendered on the CPU and the status bar shows **CPU (fallback)** with the reason.
 - **738 variations** from JWildfire (see [VARIATIONS.md](VARIATIONS.md) for all 1027 of JWildfire's, with CPU / GPU support and why the missing ones are missing). Each one is a mechanical translation of its Java source, and only variations whose output matched the compiled Java code on the same inputs are included (see *Variations* below).
 - **7 more** written for JWildfire that aren't in its repository yet: aperiodic_tiles, friezeGroups, ifs_tile, inversion3D, kleinian3D, polyhedral_sphere and space_group (see *Not in JWildfire yet* below). All but polyhedral_sphere also run on the GPU.
+- **Symmetry, conformal maps and effects** from Brad Stefanov's JWildfire extensions v1.15 (see *JWildfire extensions v1.15* below): dihedral symmetry, the 17 wallpaper groups, the 7 frieze groups, quasiperiodic tilings (5-, 8-, 10- and 12-fold), hyperbolic {p, q} tilings (Poincaré disk, half-plane and band, with Möbius pan), the 230 space groups and the 7 polyhedral groups, with Cut / Gap and random symmetry generators (Symmetry tab); Droste, log, exp, Möbius and inversion maps of the whole picture (Conformal tab); trail mode, relief shading and contour lines with SVG export (Effects tab); and 15 new xform colour types.
 - **Files**: opens JWildfire (`<flame>` and multi-layer `<jwf-flame>`), Apophysis and flam3 files, including several flames in one file. Saves `.flame` files JWildfire can open. Variations this build does not support yet are kept in the file when you save, but are not rendered.
-- **Edit**: transforms list, weight / colour / symmetry / opacity, numeric affine and post affine, a draggable triangle editor (corners, move / rotate / scale), variations with parameters and pre / normal / post placement, xaos matrix, camera, colouring, filter and post symmetry, palette presets, random palettes, shift / hue / saturation / lightness, `.map` / `.ugr` gradient import.
+- **Edit**: transforms list, weight / colour / symmetry / opacity / colour type, numeric affine and post affine, a draggable triangle editor (corners, move / rotate / scale), variations with parameters and pre / normal / post placement, xaos matrix, camera, colouring, filter, post symmetry, conformal map and effects, palette presets, random palettes, shift / hue / saturation / lightness, `.map` / `.ugr` gradient import.
 - **Random batch**: JWildfire's own random flame generators (51 of them, from Black&White and Brokat to Galaxies, Julians, Tile Ball and Xenomorph) with its Symmetry and Gradient generator choices and batch quality, in the Flame panel. A batch renders as thumbnails; click one to load it (see *Random batch* below).
 - **Explore**: random flame generator (Classic, Symmetric, Spiral, Blur-lit, Exotic), plus JWildfire's script-based random generator with 119 of its built-in scripts (see *JWildfire scripts* below), Nudge / Mutate, the 33 JWildfire example flames, undo / redo, and the last flame is restored on reload.
 - **Shelf**: the ⇄ Shelf button in the top bar puts the current image on the shared shelf of snicker02.github.io apps, or sends it straight to one of them (Catoptron, Databender, Entoptica, Painterly, ...). It takes the last finished PNG render if the flame hasn't changed since, otherwise the preview.
@@ -45,6 +46,10 @@ engine/
   flame.js          data model (Flame / Layer / XForm, as in JWildfire)
   flamexml.js       .flame reader / writer, .map / .ugr gradients
   iterator.js       chaos game: XForm.transformPoint, xaos tables, view projection, plotting
+  postsym.js        the v1.15 post-processing chain: cut -> post symmetry -> conformal map (JWildfire extensions)
+  trail.js          trail mode (TrailPlotter)
+  colortypes.js     the v1.15 colour types (ColorType.diffuse, TransformationPatternColorStep)
+  relief.js         relief shading, contour lines and their SVG (DensityHeightMap, ReliefShader, ContourRenderer)
   tonemap.js        LogScaleCalculator + LogDensityFilter + GammaCorrectionFilter
   filters.js        spatial filter kernels
   renderer.js       worker pool, histogram merge, progress
@@ -55,6 +60,7 @@ engine/
     randgen_runtime.js  the sampler (coverage test), generator state, random variation picks, HSL and gradient curves
     batch.js        pick generators by name and make samples; batch-worker.js runs it off the main thread
     list.js         GENERATED: the generators that run here
+    symmetrygroups.js  the v1.15 random symmetry generators (wallpaper, frieze, dihedral, quasiperiodic, hyperbolic, space, polyhedral)
     vartypes.js     GENERATED: each variation's JWildfire type set and evaluation cost (for random picks)
   scripts/
     list.js         GENERATED: the scripts that run (loaded up front)
@@ -77,9 +83,10 @@ engine/
     formula.js      compiles their formulas (Java expressions) to JS with Java's int arithmetic
     plotpresets.js  GENERATED: their formula presets (LGPL 2.1)
     extra.js        GENERATED: variations written for JWildfire, not in its repository yet (tools/jwf_extra, LGPL 2.1)
+    postsym_gen.js  GENERATED: the v1.15 symmetry groups, Cut and conformal maps and their GPU forms (tools/jwf_ext, LGPL 2.1)
     j2jsrt.js       the Java runtime extra.js uses (int / long arithmetic, strings, regex, collections, Random, gzip)
     jwfnames.js     all JWildfire variation names and legacy aliases
-ui/                 widgets, phone tabs, triangle / camera overlay
+ui/                 widgets, phone tabs, triangle / camera overlay; extpanels.js: the Symmetry, Conformal and Effects panels
 examples/           JWildfire's example flames
 tools/              Java -> JS translator and validation harness
 tests/run.mjs       Node test suite (node tests/run.mjs)
@@ -112,6 +119,27 @@ JWF_SRC=/path/to/JWildfire/src JWF_LIB=/path/to/JWildfire/lib tools/build_plots.
 
 ```
 tools/build_extra.sh
+```
+
+## JWildfire extensions v1.15
+
+Brad Stefanov's extensions to JWildfire's core (not in JWildfire's repository yet): new post symmetries, Cut / Gap, conformal post-maps, trail mode, relief, contours and colour types. Campfire has all of them, in three new tabs (Symmetry, Conformal, Effects) and the transform's Color mode, and reads and writes their `.flame` attributes as the extended JWildfire does (only those of the flame's symmetry kind, as its writer).
+
+- **Post symmetry** (Symmetry tab): the type box lists families, the box under it the groups of the family, with JWildfire's labels. Dihedral D<sub>n</sub>; the 17 wallpaper groups (Cell size, Rotation, Aspect and Lattice angle where the lattice is free); the 7 frieze groups; quasiperiodic tilings with 5-, 8-, 10- and 12-fold symmetry (de Bruijn multigrid, with Phason shift); hyperbolic {p, q} tilings with rotations or also mirrors, shown in the Poincaré disk, the half-plane or the band, with a Möbius Pan; the 230 crystallographic space groups (Layers, c / a) and the 7 polyhedral groups (Tilt) for 3D flames. Every point goes to random copies that can land in the view, and the counts are weighted so each copy has the flame's own brightness, as JWildfire's LogScaleCalculator does. **Cut** cuts the flame to one fundamental region before copying (with Cut angle, Cut offset and Gap), so copies meet edge to edge. **Random** applies one of the eight new random symmetry generators to the flame; they are also in the Random batch's Symmetry list.
+- **Conformal map** (Conformal tab): Droste / Escher's Print Gallery spiral (Twist, Ratio, Inner radius, Zoom, Cut to annulus), log z, exp z, a Möbius map (Pole) and inversion, applied to the whole picture after the post symmetry, with Even brightness.
+- **Trail mode** (Effects tab): lines between the points of the chaos game, drawn as random points along them: lines, curves, arcs, chords, rays, ribbons and motion (along the xform's own path), with Samples, Max length, Tail and Fade. Several points are plotted per iteration and the brightness is kept.
+- **Relief** and **contours** (Effects tab): the flame's density as a height map, lit from a direction (depth, softness, light, highlights, tint), or traced as lines of equal density (lines only or over the flame, gradient / black / white lines, paper). **Export SVG…** renders at the final size and quality and saves the contour lines as SVG, one Inkscape layer per level, for pen plotters and cutters. Both work on the density after tone mapping, so they apply to CPU and GPU renders, and editing them only re-tones the image.
+- **Colour types**: diffusion variants that carry the colour from point to point (mirror, opposite, circular, lighten, darken, pingpong, contrast, geometric, quadratic; Color = target, Speed = how much of the old colour is kept) and patterns that lay the gradient out in space (radial, angular, spiral, checker, mosaic, voronoi; Color = phase, Speed = frequency). On the CPU and the GPU.
+
+How it's made and checked:
+
+- The geometry (the symmetry groups, SymmetryCut, ConformalMap and the GPU forms PostSymmetryGroupWFFunc / ConformalMapWFFunc: 16 Java files, 5,900 lines) is translated by `tools/j2js.mjs`, which now handles enums, interfaces, generics, inner classes and `String.format`, into `engine/variations/postsym_gen.js`. The projectors of JWildfire's DefaultRenderIterationState (the chain cut → symmetry → conformal map), TrailPlotter, the colour types, DensityHeightMap, ReliefShader and ContourRenderer are ported by hand.
+- `tools/build_jwf_ext.sh` compiles the Java sources (`tools/jwf_ext/`) against small stubs and compares Campfire's ports with them: the whole chain on 307 random cases (every symmetry type with random settings, with and without Cut, every conformal map alone and after symmetries, zoomed, rolled and 3D cameras; 18,420 input points, every plotted copy and the brightness weights match), the GPU forms' configure() and transform() (259 configurations), trail mode (all 7 modes, 28,000 steps, 149,675 plotted points), the colour types (62,000 cases: all exact except that Java's and V8's `Math.pow` differ in the last bit for 421 of them; those come out exactly with that ulp) and relief / contours (40 rasters: the height maps, shaded pixels and SVG text are identical). A smaller sample of all of it is in `tests/ext_java_cases.json.gz` for `node tests/run.mjs`.
+- On the GPU, dihedral, wallpaper, frieze, hyperbolic and polyhedral symmetry (with Cut and Gap) and the conformal maps run as the GPU forms of the extensions (whose CUDA is translated and checked like every other GPU variation, on 54 and 10 parameter sets). JWildfire adds them in a final transform with one copy per sample; Campfire runs them in the plot shader, one instance per copy, so a sample is plotted as often as on the CPU and the GPU image is as dense. CPU and GPU renders of the same flame correlate at 0.97 to 1.0. Quasiperiodic and space groups, Cut with point or axis symmetry, and trail mode render on the CPU, as they do in JWildfire.
+
+```
+tools/build_jwf_ext.sh                              # translate, check against the Java, write the GPU snippets and the test sample
+node tools/gpu_build.mjs gpu.jsonl auto.jsonl        # then put the snippets on the GPU
 ```
 
 ## GPU
@@ -172,17 +200,20 @@ node tools/build_scripts.mjs /path/to/JWildfire/resources/org/jwildfire/create/t
 - 289 JWildfire variations (see [VARIATIONS.md](VARIATIONS.md)): about 190 use JWildfire's GLSL-style helpers (`js.glsl`); the rest compile user-written Java code at run time, or use noise / Voronoi tools, images, fonts, meshes, sub-flames or code the translator doesn't handle yet. They are kept on save.
 - Depth of field, solid / shaded rendering, weighting fields, background gradients and images, gradient maps, smooth gradients, motion curves and blur, and `mod_gamma` / `mod_contrast` / `mod_saturation` / `mod_hue`.
 - The `TARGET`, `TARGETG` and `DISTANCE` colour types (rendered as diffusion).
+- Motion curves for the v1.15 settings (JWildfire can animate Pan, Phason, Zoom and others).
 - The adaptive filter approximates JWildfire's `MITCHELL_SINEPOW` choice per pixel.
 - Very large renders are limited by browser memory. Each worker holds a full-resolution histogram, so the app uses fewer workers for big images.
 
 ## Tests
 
 - `tests/gpu_compare.html` renders the example flames on the CPU and the GPU in the browser and compares them.
-- `node tests/run.mjs` runs 1358 checks. It exercises every variation; parses, round-trips and renders all examples; covers Apophysis / flam3 / multi-layer input, gradients, filter normalisation and the generators.
+- `node tests/run.mjs` runs 1426 checks. It exercises every variation; parses, round-trips and renders all examples; covers Apophysis / flam3 / multi-layer input, gradients, filter normalisation and the generators; and checks the JWildfire extensions v1.15 against the Java (`tests/ext_java_cases.json.gz`), their file attributes, random symmetry, the GPU's choices and a render of every new colour type and effect.
+- `tests/gpu_colortypes.html` checks the GPU colour types against the CPU ones in the browser.
 - The UI was checked in headless Chrome at 1440×900, 390×844 and 844×390. Checks covered pan, wheel zoom, pinch, double-tap, the triangle drag, undo, adding a variation, tone-only edits, the XML round trip and the final PNG render.
 
 ## Changelog
 
+- **0.6.6**: Brad Stefanov's **JWildfire extensions v1.15** (see *JWildfire extensions v1.15*): dihedral symmetry, the 17 wallpaper groups, 7 frieze groups, quasiperiodic tilings, hyperbolic {p, q} tilings (disk, half-plane, band, Möbius pan), the 230 space groups and the 7 polyhedral groups, with Cut / Gap and random symmetry generators (new **Symmetry** tab; post symmetry moved there from Coloring); Droste, log, exp, Möbius and inversion maps (new **Conformal** tab); trail mode, relief and contour lines with SVG export (new **Effects** tab); 15 new colour types (Color mode). All checked against the compiled Java. Dihedral, wallpaper, frieze, hyperbolic and polyhedral symmetry, the conformal maps and the colour types also run on the GPU. complex and quaternion now run on the GPU too: they have more than 63 parameters, which the GPU check couldn't pass before (675 GPU variations). The point symmetry's angles are now summed as in JWildfire. Fixed: random flames failed now and then when a picked variation lists documentation resources (auger, flora, synth, ...).
 - **0.6.5**: Seven variations Brad Stefanov wrote for JWildfire that aren't in its repository yet: **aperiodic_tiles** (hat, spectre, Penrose and de Bruijn multigrid tilings), **friezeGroups**, **ifs_tile** (self-similar tiles from IFStile, with its sample library and spec text box), **inversion3D**, **kleinian3D**, **polyhedral_sphere** and **space_group** (the 230 crystallographic space groups). Translated by a new typed translator (`tools/j2js.mjs`) and checked against the Java on 706 parameter sets. All but polyhedral_sphere run on the GPU (673 GPU variations), checked on 11 to 22 parameter sets each (defaults included). GPU variations can now read tables their CPU instance builds. Variations whose parameter list depends on their settings show the parameters that apply, and save as JWildfire does. polyhedral_sphere's projection 5 reads the transform's YZ / ZX affines, which variations now see.
 - **0.6.4**: The six **formula plot variations** from JWildfire's `plot` package: parplot2d_wf, yplot2d_wf, yplot3d_wf, polarplot2d_wf, polarplot3d_wf and isosfplot3d_wf (738 variations). Their formulas are editable in the Variations panel, load and save in .flame files like JWildfire's, and `preset_id` picks from JWildfire's presets. They run on the CPU. VARIATIONS.md now also lists the variations in JWildfire's sub-packages (plot, mesh, iflames): 1027 in all.
 - **0.6.3**: **⇄ Shelf** button: Campfire is on the snicker02.github.io shared image shelf (send the current image to the other apps). domain_fold and moebius_strip (also on the GPU) and juliascopePlus added (732 variations, 667 on the GPU). VARIATIONS.md is reorganised into *On the GPU* (with where each GPU version comes from), *CPU only* (with why) and *Not in Campfire yet* (with clearer reasons), plus a summary table.
@@ -203,7 +234,7 @@ node tools/build_scripts.mjs /path/to/JWildfire/resources/org/jwildfire/create/t
 
 The renderer pipeline, filters, tone mapping and all variation code are derived from JWildfire
 (Copyright © 1995–2021 Andreas Maschke and the JWildfire contributors). JWildfire is licensed under the GNU LGPL 2.1 or later.
-Individual variation authors are credited in the comments of `generated.js`, copied from the Java sources. The variations in `tools/jwf_extra/` (aperiodic_tiles, friezeGroups, ifs_tile, inversion3D, kleinian3D, polyhedral_sphere, space_group) are by Brad Stefanov, written for JWildfire under the same licence. inversion3D generalises CozyG's (Gregg Helt) inversion. ifs_tile's built-in sample tiles are IFStile's, by Dmitry Mekhontsev (https://ifstile.com).
+Individual variation authors are credited in the comments of `generated.js`, copied from the Java sources. The post symmetries, Cut / Gap, conformal maps, trail mode, relief, contours, colour types and random symmetry generators of version 0.6.6 are Brad Stefanov's JWildfire extensions v1.15 (`tools/jwf_ext/`), written for JWildfire under the same licence. The variations in `tools/jwf_extra/` (aperiodic_tiles, friezeGroups, ifs_tile, inversion3D, kleinian3D, polyhedral_sphere, space_group) are by Brad Stefanov, written for JWildfire under the same licence. inversion3D generalises CozyG's (Gregg Helt) inversion. ifs_tile's built-in sample tiles are IFStile's, by Dmitry Mekhontsev (https://ifstile.com).
 The random batch generators are JWildfire's own (`org.jwildfire.create.tina.randomflame` and friends, by Andreas Maschke and contributors), translated in `engine/randgen/generated.js`.
 The random-flame scripts are JWildfire's built-in scripts by their named authors (Michael Bourne, Brad Stefanov, Geoffrey Barnes, MickHogan and others), translated in `engine/scripts/generated.js` with their header comments.
 The GPU Complex functions (`tools/gpu_complex.cu`, `engine/gpu/complexlib.js`) come from the Fractal Architect Render Engine kernel that JWildfire ships (© 2008 Steven Brodhead Jr., 2011–2016 Steven Brodhead Sr., Centcom Inc.; JWildfire extensions © 2021 Andreas Maschke and Jesus Sosa; LGPL 2.1 or later). `hehl.gl.Complex` (in `javalib.js`, and in `tools/jstub` for validation) is the complex-number class by hehl@tfh-berlin.de that JWildfire ships. JEP's `Complex` and Colt's factorials are re-implemented in `javalib.js`; the JEP and Colt jars are only used to check them.

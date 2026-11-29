@@ -4,7 +4,7 @@ import { parseFlames } from '../engine/flamexml.js';
 import { FlameIterator } from '../engine/iterator.js';
 import { toneMap, achievedDensity } from '../engine/tonemap.js';
 import { GPURenderer } from '../engine/gpu/gpurenderer.js';
-const W = 320, H = 240, DENS = 40;
+const W = 320, H = 240; let DENS = 40;
 function cpuRender(flame) {
   const it = new FlameIterator(flame, W, H, 1234);
   const v = it.view, acc = new Float64Array(v.rasterW * v.rasterH * 4);
@@ -36,6 +36,7 @@ function corr(a, b) {
   return { r: sab / Math.sqrt(saa * sbb + 1e-12), ma, mb };
 }
 window.compare = async (files) => {
+  DENS = window.DENS || 40;
   const out = [];
   for (const f of files) {
     const fl = parseFlames(await (await fetch('../examples/' + f)).text()).flames[0]; if (window.MOD) window.MOD(fl);

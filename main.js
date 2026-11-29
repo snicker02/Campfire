@@ -10,9 +10,12 @@ import { GENERATORS, goodRandomFlame, mutateFlame, fitView, randomPalette, PALET
 import { KERNEL_NAMES } from './engine/filters.js';
 import { el, numRow, selectRow, toast, download, fmtNum } from './ui/widgets.js';
 import { initTabs } from './ui/tabs.js';
+import { buildSymmetry, buildConformal, buildEffects } from './ui/extpanels.js';
+import { traceContours, contoursSVG } from './engine/relief.js';
+import { COLOR_TYPES } from './engine/colortypes.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.6.5';
+const VERSION = '0.6.6';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -427,7 +430,12 @@ function buildXforms() {
   props.append(colorRow);
   props.append(numRow('Symmetry', { get: () => xf.colorSymmetry, set: (v, fin) => { xf.colorSymmetry = v; changed('render', fin); }, min: -1, max: 1, step: 0.01, slider: true }));
   props.append(numRow('Opacity', { get: () => xf.opacity, set: (v, fin) => { xf.opacity = v; changed('render', fin); }, min: 0, max: 1, step: 0.01, slider: true }));
-  props.append(selectRow('Color mode', [['', isF ? 'default (none)' : 'default (diffusion)'], ['DIFFUSION', 'diffusion'], ['NONE', 'none'], ['CYCLIC', 'cyclic']], () => xf.colorType || '', (v) => { xf.colorType = v || null; changed('render', true); }));
+  // the colour types (DIFFUSION, NONE, CYCLIC and the v1.15 diffusion variants and patterns)
+  const ctOpts = [['', isF ? 'default (none)' : 'default (diffusion)'], ...COLOR_TYPES.map(c => [c, c.toLowerCase()])];
+  if (xf.colorType && !COLOR_TYPES.includes(xf.colorType)) ctOpts.push([xf.colorType, xf.colorType.toLowerCase() + ' (as diffusion)']);
+  const ctRow = selectRow('Color mode', ctOpts, () => xf.colorType || '', (v) => { xf.colorType = v || null; changed('render', true); });
+  ctRow.title = 'Diffusion variants (mirror, opposite, circular, lighten, darken, pingpong, contrast, geometric, quadratic): Color = target, Speed = how much of the old colour is kept. Patterns (radial, angular, spiral, checker, mosaic, voronoi): Color = phase, Speed = frequency';
+  props.append(ctRow);
   buildAffine();
 }
 $('selLayer').addEventListener('change', () => { app.layerIdx = +$('selLayer').value; app.sel = { kind: 'x', i: 0 }; resetPalAdjust(); buildAll(); overlay.draw(); });
@@ -761,18 +769,14 @@ function buildColoring() {
   fb.append(t('Oversample', 'spatialOversampling', { min: 1, max: 4, int: true, slider: true, smin: 1, smax: 4 }, 'render'));
   fb.append(t('Antialias amt', 'antialiasAmount', { min: 0, max: 1, step: 0.01, slider: true }, 'render'));
   fb.append(t('Antialias rad', 'antialiasRadius', { min: 0, step: 0.01, slider: true, smin: 0, smax: 2 }, 'render'));
-  const symBox = el('div');
-  const buildSym = () => {
-    symBox.innerHTML = '';
-    if (f.postSymmetryType === 'POINT') symBox.append(t('Order', 'postSymmetryOrder', { min: 1, max: 64, int: true, slider: true, smin: 1, smax: 24 }, 'render'));
-    if (f.postSymmetryType !== 'NONE') {
-      symBox.append(t('Sym centre X', 'postSymmetryCentreX', { step: 0.01 }, 'render'), t('Sym centre Y', 'postSymmetryCentreY', { step: 0.01 }, 'render'));
-      if (f.postSymmetryType !== 'POINT') symBox.append(t('Distance', 'postSymmetryDistance', { step: 0.01, slider: true, smin: -2, smax: 2 }, 'render'), t('Rotation', 'postSymmetryRotation', { step: 1, slider: true, smin: -180, smax: 180 }, 'render'));
-    }
-  };
-  fb.append(selectRow('Post symmetry', [['NONE', 'none'], ['POINT', 'rotational'], ['X_AXIS', 'mirror X'], ['Y_AXIS', 'mirror Y']], () => f.postSymmetryType, (v) => { f.postSymmetryType = v; buildSym(); changed('render', true); }));
-  buildSym();
-  fb.append(symBox);
+}
+
+// ------------------------------------------------------------------ panels: Symmetry, Conformal, Effects (JWildfire extensions v1.15)
+const extCtx = { flame: () => app.flame, changed: (kind, fin) => changed(kind, fin), exportContours: () => startFinalRender(true) };
+function buildExtPanels() {
+  buildSymmetry($('symProps'), extCtx);
+  buildConformal($('confProps'), extCtx);
+  buildEffects($('fxProps'), extCtx);
 }
 $('bgColor').addEventListener('input', () => { const h = $('bgColor').value; app.flame.bgColor = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); changed('tone', false); });
 $('bgColor').addEventListener('change', () => changed('tone', true));
@@ -905,8 +909,10 @@ $('selSize').addEventListener('change', () => {
   $('selSize').value = '';
 });
 
-let finalR = null, finalSize = null;
-$('bRender').onclick = () => {
+let finalR = null, finalSize = null, finalSvg = false;
+$('bRender').onclick = () => startFinalRender(false);
+// svg: render, then save the contour lines as SVG instead of the PNG
+function startFinalRender(svg) {
   const w = Math.round(+$('rW').value), h = Math.round(+$('rH').value), q = Math.max(1, +$('rQ').value || app.flame.sampleDensity);
   if (!(w >= 16 && h >= 16 && w <= 16000 && h <= 16000)) { toast('Size must be 16…16000 px'); return; }
   const os = Math.max(1, app.flame.spatialOversampling | 0);
@@ -918,7 +924,7 @@ $('bRender').onclick = () => {
   if (rasterBytes * 4 > budget) { if (!confirm(`This render needs about ${(rasterBytes * 4 / 1e9).toFixed(1)} GB of memory and may fail. Continue?`)) return; workers = 1; }
   preview.stop();
   if (finalR) finalR.destroy();
-  finalSize = [w, h];
+  finalSize = [w, h]; finalSvg = svg;
   $('bRender').disabled = true; $('bRenderCancel').hidden = false; $('rProg').hidden = false; $('rResult').hidden = true;
   const t0 = performance.now();
   const finalOpts = {
@@ -942,7 +948,7 @@ $('bRender').onclick = () => {
   }
   finalR = new Renderer({ workers, toneLive: false, postEvery: 1500, float32: rasterBytes > 64e6, ...finalOpts });
   finalR.start(fl, w, h, q);
-};
+}
 $('bRenderCancel').onclick = () => { if (finalR) { finalR.destroy(); finalR = null; } endRender(); toast('Render cancelled'); };
 function endRender() {
   $('bRender').disabled = false; $('bRenderCancel').hidden = true; $('rProg').hidden = true;
@@ -950,6 +956,16 @@ function endRender() {
 }
 let lastRender = null, renderXml = ''; // { blob, xml } of the last finished PNG render (xml as at its start), for the shelf
 function finishRender(rgba, w, h) {
+  if (finalSvg && finalR) {
+    // the contour lines of the finished render (ContourRenderer.trace + writeSVG)
+    const lines = traceContours(app.flame, finalR.acc, finalR.view);
+    const name = (app.flame.name || 'campfire').replace(/[^\w\-.]+/g, '_') + `_${w}x${h}_contours.svg`;
+    download(name, contoursSVG(app.flame, lines, w, h), 'image/svg+xml');
+    toast(`Contours saved: ${lines.length} lines`);
+    finalR.destroy(); finalR = null; finalSvg = false;
+    endRender();
+    return;
+  }
   const cv = el('canvas', { width: w, height: h });
   cv.getContext('2d').putImageData(new ImageData(rgba, w, h), 0, 0);
   cv.toBlob((blob) => {
@@ -1007,7 +1023,7 @@ window.addEventListener('drop', async (e) => {
 });
 
 function buildAll() {
-  buildFlamePanel(); buildXforms(); buildVars(); buildXaos(); buildCamera(); buildColoring(); drawPalStrip(); syncRenderSize();
+  buildFlamePanel(); buildXforms(); buildVars(); buildXaos(); buildCamera(); buildColoring(); buildExtPanels(); drawPalStrip(); syncRenderSize();
   for (const r of palRows) r.refresh();
 }
 

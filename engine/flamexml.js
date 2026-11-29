@@ -1,6 +1,7 @@
 // flamexml.js — read/write JWildfire, flam3 and Apophysis .flame XML.
 // Attribute names and semantics follow JWildfire's AbstractFlameReader / JWFFlameWriter.
-import { newFlame, newLayer, newXForm, identity6, isIdentity, PALETTE_SIZE } from './flame.js';
+import { newFlame, newLayer, newXForm, identity6, isIdentity, PALETTE_SIZE, extensionDefaults } from './flame.js';
+import { POST_SYMMETRY_TYPES, POST_KINDS } from './postsym.js';
 import { hasVariation, resolveName, variationInfo, isKnownUnsupported, createVariation, isDynamicVariation, allParamNames, visibleParams } from './variations/registry.js';
 
 const unesc = (s) => s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
@@ -70,6 +71,57 @@ const FLAME_ATTRS = [
   ['post_symmetry_centre_x', 'postSymmetryCentreX', 'n'], ['post_symmetry_centre_y', 'postSymmetryCentreY', 'n'],
   ['post_symmetry_distance', 'postSymmetryDistance', 'n'], ['post_symmetry_rotation', 'postSymmetryRotation', 'n'],
 ];
+// the JWildfire extensions v1.15 (AbstractFlameReader / AbstractFlameWriter): [attr, key, kind, group]; kind 'b' is
+// 1 / 0, 'e' an enum name (kept if unknown); written only when its group applies, as JWildfire does
+const EXT_ATTRS = [
+  ['post_symmetry_aspect', 'postSymmetryAspect', 'n', 'sym'], ['post_symmetry_angle', 'postSymmetryAngle', 'n', 'sym'],
+  ['post_symmetry_phason', 'postSymmetryPhason', 'n', 'quasi'], ['post_symmetry_phason_angle', 'postSymmetryPhasonAngle', 'n', 'quasi'],
+  ['post_symmetry_space_group', 'postSymmetrySpaceGroup', 'i', 'space'], ['post_symmetry_layers', 'postSymmetryLayers', 'i', 'space'],
+  ['post_symmetry_c_ratio', 'postSymmetryCRatio', 'n', 'space'], ['post_symmetry_tilt', 'postSymmetryTilt', 'n', 'poly'],
+  ['post_symmetry_hyper_view', 'postSymmetryHyperView', 'e', 'hyper'], ['post_symmetry_pan', 'postSymmetryPan', 'n', 'hyper'],
+  ['post_symmetry_pan_angle', 'postSymmetryPanAngle', 'n', 'hyper'], ['post_symmetry_hyper_p', 'postSymmetryHyperP', 'i', 'hyper'],
+  ['post_symmetry_hyper_q', 'postSymmetryHyperQ', 'i', 'hyper'],
+  ['post_symmetry_cut', 'postSymmetryCut', 'b', 'cut'], ['post_symmetry_cut_angle', 'postSymmetryCutAngle', 'n', 'cut'],
+  ['post_symmetry_cut_offset', 'postSymmetryCutOffset', 'n', 'cut'], ['post_symmetry_gap', 'postSymmetryGap', 'n', 'cut'],
+  ['relief', 'reliefEnabled', 'b', 'relief'], ['relief_depth', 'reliefDepth', 'n', 'relief'], ['relief_softness', 'reliefSoftness', 'n', 'relief'],
+  ['relief_azimuth', 'reliefAzimuth', 'n', 'relief'], ['relief_elevation', 'reliefElevation', 'n', 'relief'], ['relief_ambient', 'reliefAmbient', 'n', 'relief'],
+  ['relief_specular', 'reliefSpecular', 'n', 'relief'], ['relief_shininess', 'reliefShininess', 'n', 'relief'], ['relief_tint', 'reliefTint', 'n', 'relief'],
+  ['conformal_type', 'conformalType', 'e', 'conformal'], ['conformal_twist', 'conformalTwist', 'i', 'conformal'], ['conformal_cut', 'conformalCut', 'b', 'conformal'],
+  ['conformal_even', 'conformalEven', 'b', 'conformal'], ['conformal_centre_x', 'conformalCentreX', 'n', 'conformal'], ['conformal_centre_y', 'conformalCentreY', 'n', 'conformal'],
+  ['conformal_scale', 'conformalScale', 'n', 'conformal'], ['conformal_rotation', 'conformalRotation', 'n', 'conformal'], ['conformal_ratio', 'conformalRatio', 'n', 'conformal'],
+  ['conformal_inner_radius', 'conformalInnerRadius', 'n', 'conformal'], ['conformal_zoom', 'conformalZoom', 'n', 'conformal'],
+  ['conformal_pole_x', 'conformalPoleX', 'n', 'conformal'], ['conformal_pole_y', 'conformalPoleY', 'n', 'conformal'],
+  ['contour_mode', 'contourMode', 'e', 'contour'], ['contour_line_color', 'contourLineColor', 'e', 'contour'], ['contour_paper', 'contourPaper', 'b', 'contour'],
+  ['contour_levels', 'contourLevels', 'i', 'contour'], ['contour_softness', 'contourSoftness', 'n', 'contour'], ['contour_threshold', 'contourThreshold', 'n', 'contour'],
+  ['contour_line_width', 'contourLineWidth', 'n', 'contour'],
+  ['trail_mode', 'trailMode', 'e', 'trail'], ['trail_samples', 'trailSamples', 'i', 'trail'], ['trail_max_length', 'trailMaxLength', 'n', 'trail'],
+  ['trail_tail', 'trailTail', 'n', 'trail'], ['trail_fade', 'trailFade', 'n', 'trail'], ['trail_points', 'trailPoints', 'b', 'trail'],
+  ['trail_param1', 'trailParam1', 'n', 'trail'], ['trail_param2', 'trailParam2', 'n', 'trail'],
+];
+const EXT_ATTR_MAP = new Map(EXT_ATTRS.map(a => [a[0], a]));
+export const ENUM_VALUES = {
+  postSymmetryType: POST_SYMMETRY_TYPES, postSymmetryHyperView: ['DISK', 'HALF_PLANE', 'BAND'],
+  conformalType: ['NONE', 'DROSTE', 'LOG', 'EXP', 'MOBIUS', 'INVERSION'],
+  contourMode: ['OFF', 'LINES', 'OVERLAY'], contourLineColor: ['GRADIENT', 'BLACK', 'WHITE'],
+  trailMode: ['OFF', 'LINES', 'CURVES', 'ARCS', 'CHORDS', 'RAYS', 'RIBBONS', 'MOTION'],
+};
+const isKind = (t, k) => { const i = POST_SYMMETRY_TYPES.indexOf(t); return i >= 0 && POST_KINDS[i] === k; };
+function extGroupOn(f, g) {
+  const t = f.postSymmetryType || 'NONE';
+  switch (g) {
+    case 'sym': return t !== 'NONE';
+    case 'quasi': return isKind(t, 'QUASI');
+    case 'space': return isKind(t, 'SPACE');
+    case 'poly': return isKind(t, 'POLYHEDRAL');
+    case 'hyper': return isKind(t, 'HYPERBOLIC');
+    case 'cut': return !!f.postSymmetryCut;
+    case 'relief': return !!f.reliefEnabled;
+    case 'conformal': return !!f.conformalType && f.conformalType !== 'NONE';
+    case 'contour': return !!f.contourMode && f.contourMode !== 'OFF';
+    case 'trail': return !!f.trailMode && f.trailMode !== 'OFF';
+  }
+  return false;
+}
 const FLAME_ATTR_MAP = new Map(FLAME_ATTRS.map(a => [a[0], a]));
 const XFORM_CORE = new Set(['name', 'weight', 'color', 'symmetry', 'color_speed', 'color_type', 'opacity', 'coefs', 'post', 'chaos', 'yzCoefs', 'yzPost', 'zxCoefs', 'zxPost', 'animate', 'var_color', 'plotmode']);
 
@@ -192,7 +244,14 @@ function parseFlameAttrs(f, attrs) {
   for (const [k, val] of attrs) {
     const a = FLAME_ATTR_MAP.get(k);
     if (a) {
+      if (a[1] === 'postSymmetryType') { if (POST_SYMMETRY_TYPES.includes(val)) f.postSymmetryType = val; continue; } // PostSymmetryType.valueOf
       f[a[1]] = a[2] === 'n' ? num(val) : a[2] === 'i' ? parseInt(val, 10) : val;
+      continue;
+    }
+    const x = EXT_ATTR_MAP.get(k);
+    if (x) {
+      if (x[2] === 'e') { if (ENUM_VALUES[x[1]].includes(val)) f[x[1]] = val; }
+      else f[x[1]] = x[2] === 'n' ? num(val) : x[2] === 'b' ? parseInt(val, 10) === 1 : parseInt(val, 10);
       continue;
     }
     if (k === 'size') { const s = nums(val); f.width = Math.max(1, Math.round(s[0])); f.height = Math.max(1, Math.round(s[1])); continue; }
@@ -314,12 +373,18 @@ function flameAttrsXML(f, appVersion) {
     if (a.startsWith('post_symmetry_') && a !== 'post_symmetry_type' && f.postSymmetryType === 'NONE') continue;
     s += attr(a, kind === 's' ? f[k] : fmt(f[k]));
   }
+  const D = extensionDefaults();
+  for (const [a, k, kind, g] of EXT_ATTRS) {
+    if (!extGroupOn(f, g)) continue;
+    const v = f[k] === undefined ? D[k] : f[k];
+    s += attr(a, kind === 'e' ? v : kind === 'b' ? (v ? '1' : '0') : kind === 'i' ? String(v | 0) : fmt(v));
+  }
   for (const [k, v] of Object.entries(f.extra || {})) if (!s.includes(` ${k}="`)) s += attr(k, v);
   if (!('preserve_z' in (f.extra || {}))) s += attr('preserve_z', f.preserveZ ? '1' : '0');
   return s;
 }
 
-export function flameToXML(f, appVersion = '0.6.5') {
+export function flameToXML(f, appVersion = '0.6.6') {
   if (f.layers.length === 1) {
     const L = f.layers[0];
     let s = `<flame${flameAttrsXML(f, appVersion)}>\n`;

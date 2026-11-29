@@ -83,13 +83,6 @@
    "why": "pt0 z=true gpu=1.0633,0.084614,0.050000,0.45530 cpu=1.0633,-0.16462,0.29923,0.45530"
   },
   {
-   "name": "complex",
-   "key": "ComplexFunc",
-   "ok": false,
-   "match": 0,
-   "why": "ERROR: 0:516: '[]' : array index out of range\n"
-  },
-  {
    "name": "cos2_bs",
    "key": "Cos2_BSFunc",
    "ok": false,
@@ -350,13 +343,6 @@
    "why": "pt0 z=true gpu=0.98544,-0.54683,0.29923,0.45530 cpu=0.98544,-0.54683,0.050000,0.45530"
   },
   {
-   "name": "quaternion",
-   "key": "QuaternionFunc",
-   "ok": false,
-   "match": 0,
-   "why": "ERROR: 0:527: '[]' : array index out of range\nERROR: 0:532: '[]' : array index out of range\nERROR: 0:533: '[]' : array index out of range\nERROR: 0:534: '[]' : array index out of range\nERROR: 0:535: '[]' : array index out of range\nERROR: 0:536: '[]' : array index out of range\nERROR: 0:537: '[]' : arr"
-  },
-  {
    "name": "xtrb",
    "key": "XTrbFunc",
    "ok": false,
@@ -382,20 +368,6 @@
    "stat": true,
    "match": 0.825,
    "why": "stat p0c1 D=0.080 n=2048/2048 q10 -0.5440/-0.6521 q50 cpu=0.5325 gpu=0.3603 q90 1.134/1.136 spread=1.68"
-  },
-  {
-   "name": "complex",
-   "key": "auto:ComplexFunc|auto",
-   "ok": false,
-   "match": 0,
-   "why": "ERROR: 0:522: '[]' : array index out of range\n"
-  },
-  {
-   "name": "quaternion",
-   "key": "auto:QuaternionFunc|auto",
-   "ok": false,
-   "match": 0,
-   "why": "ERROR: 0:531: '[]' : array index out of range\nERROR: 0:536: '[]' : array index out of range\nERROR: 0:537: '[]' : array index out of range\nERROR: 0:538: '[]' : array index out of range\nERROR: 0:539: '[]' : array index out of range\nERROR: 0:540: '[]' : array index out of range\nERROR: 0:541: '[]' : arr"
   },
   {
    "name": "r_circleblur",

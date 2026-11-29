@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Campfire: GPU colour types vs CPU</title></head>
+<body><pre id="out">running…</pre>
+<script type="module">
+// The v1.15 colour types in GLSL (engine/gpu/glslgen.js COLOR_GLSL) against engine/colortypes.js (checked
+// against JWildfire's Java by tools/harness/colortypes) on random inputs, in float32 on the GPU.
+import { COLOR_GLSL } from '../engine/gpu/glslgen.js';
+import { GLSL_PRELUDE } from '../engine/gpu/prelude.js';
+import { diffuse, patternIndex, patternParams, pingPong, contrast } from '../engine/colortypes.js';
+window.check = () => {
+  const gl = document.createElement('canvas').getContext('webgl2');
+  gl.getExtension('EXT_color_buffer_float');
+  const N = 4096;
+  const DV = ['MIRROR', 'OPPOSITE', 'CIRCULAR', 'LIGHTEN', 'DARKEN', 'GEOMETRIC', 'QUADRATIC', 'PINGPONG', 'CONTRAST'];
+  const PT = ['RADIAL', 'ANGULAR', 'SPIRAL', 'CHECKER', 'MOSAIC', 'VORONOI'];
+  let s = 1234567;
+  const R = () => { s = (Math.imul(s, 1103515245) + 12345) >>> 0; return s / 4294967296; };
+  const inp = new Float32Array(N * 4);
+  for (let i = 0; i < N * 4; i++) inp[i] = R();
+  const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, N, 1, 0, gl.RGBA, gl.FLOAT, inp);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  const out = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, out);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, N, 1, 0, gl.RGBA, gl.FLOAT, null);
+  const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, out, 0);
+  const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+  const vs = sh(gl.VERTEX_SHADER, `#version 300 es
+void main() { vec2 p = vec2(float((gl_VertexID & 1) * 4 - 1), float((gl_VertexID >> 1) * 4 - 1)); gl_Position = vec4(p, 0.0, 1.0); }`);
+  const run = (expr) => {
+    const fs = sh(gl.FRAGMENT_SHADER, `#version 300 es
+precision highp float; precision highp int;
+uniform sampler2D uIn; uniform int uT; out vec4 o;
+${GLSL_PRELUDE}
+${COLOR_GLSL}
+void main() { vec4 a = texelFetch(uIn, ivec2(int(gl_FragCoord.x), 0), 0); o = vec4(${expr}, 0.0, 0.0, 1.0); }`);
+    const pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.linkProgram(pr);
+    gl.useProgram(pr);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(gl.getUniformLocation(pr, 'uIn'), 0);
+    return (t) => {
+      gl.uniform1i(gl.getUniformLocation(pr, 'uT'), t);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, N, 1); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const o = new Float32Array(N * 4); gl.readPixels(0, 0, N, 1, gl.RGBA, gl.FLOAT, o); return o;
+    };
+  };
+  // inputs: a.x colour / x, a.y keep / y, a.z target / phase, a.w speed (each mapped from 0..1)
+  const res = {};
+  const circ = (a, b) => { const d = Math.abs(a - b) % 1; return Math.min(d, 1 - d); };
+  const dif = run('cf_diffuse(uT, a.x * 1.4 - 0.2, a.y * 1.2 - 0.1, a.z)');
+  DV.forEach((name, t) => {
+    const o = dif(t); let bad = 0;
+    for (let i = 0; i < N; i++) {
+      const c = Math.fround(inp[i * 4] * 1.4 - 0.2), k = Math.fround(inp[i * 4 + 1] * 1.2 - 0.1), tg = inp[i * 4 + 2];
+      const e = diffuse(name, c, k, tg);
+      if (circ(o[i * 4], e) > 2e-5) bad++;
+    }
+    res[name] = bad / N;
+  });
+  for (const [name, f, expr] of [['pingpong', pingPong, 'cf_pingpong(a.x * 3.0 - 1.0)'], ['contrast', contrast, 'cf_contrast(a.x * 1.4 - 0.2)']]) {
+    const o = run(expr)(0); let bad = 0;
+    for (let i = 0; i < N; i++) { const v = name === 'pingpong' ? Math.fround(inp[i * 4] * 3 - 1) : Math.fround(inp[i * 4] * 1.4 - 0.2); if (Math.abs(o[i * 4] - f(v)) > 2e-5) bad++; }
+    res[name] = bad / N;
+  }
+  const pat = run('cf_pattern(uT, a.x * 16.0 - 8.0, a.y * 16.0 - 8.0, a.z, a.w * 2.0 - 1.0)');
+  PT.forEach((name, t) => {
+    const o = pat(t); let bad = 0;
+    for (let i = 0; i < N; i++) {
+      const x = Math.fround(inp[i * 4] * 16 - 8), y = Math.fround(inp[i * 4 + 1] * 16 - 8), ph = inp[i * 4 + 2], sp = Math.fround(inp[i * 4 + 3] * 2 - 1);
+      const p = patternParams(ph, sp);
+      const e = patternIndex(name, x, y, p.phase, p.freq, p.repeats);
+      // float32: cell boundaries and phases may move by a rounding step; tolerance scales with the coordinate
+      const tol = name === 'RADIAL' || name === 'SPIRAL' ? 2e-5 * (1 + 16 * Math.max(1, p.freq, Math.abs(p.repeats))) : 2e-5;
+      if (circ(o[i * 4], e) > tol) bad++;
+    }
+    res[name] = bad / N;
+  });
+  return res;
+};
+document.getElementById('out').textContent = 'ready';
+window.ready = true;
+</script></body></html>

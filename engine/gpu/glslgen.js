@@ -7,6 +7,8 @@ import { GPU_VARS } from './gpuvars.js';
 import { GLSL_PRELUDE } from './prelude.js';
 import { createVariation, resolveName } from '../variations/registry.js';
 import { tableFor } from './gputables.js';
+import { javaFlame, PostSymmetryGroupWFFunc, ConformalMapWFFunc, ConformalMap, POST_SYMMETRY_TYPES, POST_KINDS } from '../postsym.js';
+import { COLOR_TYPES, isDiffusionVariant, isPattern } from '../colortypes.js';
 
 const EPS = 1e-8;
 export const PAR_W = 4096;
@@ -20,6 +22,12 @@ export function gpuSupportsVariation(name) { return !!GPU_VARS[resolveName(name)
 // why a flame can't run on the GPU (null = it can)
 export function gpuUnsupportedReason(flame) {
   const bad = new Set();
+  // the v1.15 post-processing: what JWildfire's GPU renderer leaves out stays on the CPU here
+  const t = flame.postSymmetryType || 'NONE', kind = POST_KINDS[POST_SYMMETRY_TYPES.indexOf(t)];
+  const basic = t === 'POINT' || t === 'X_AXIS' || t === 'Y_AXIS';
+  if (kind === 'QUASI' || kind === 'SPACE') bad.add('post symmetry ' + t + ' (CPU only)');
+  if (basic && flame.postSymmetryCut) bad.add('Cut with point / axis symmetry (CPU only)');
+  if (flame.trailMode && flame.trailMode !== 'OFF') bad.add('trail mode (CPU only)');
   for (const L of flame.layers) {
     if (!L.visible || !L.xforms.length) continue;
     // variations that keep state between iterations share MAX_STATE floats per walker
@@ -28,7 +36,7 @@ export function gpuUnsupportedReason(flame) {
     if (st > MAX_STATE) bad.add('more than ' + MAX_STATE + ' state values (dc_dmodulus, ...) in one layer');
     for (const xf of [...L.xforms, ...L.finalXForms]) {
       const ct = xf.colorType;
-      if (ct && !['DIFFUSION', 'NONE', 'CYCLIC'].includes(ct)) bad.add('color type ' + ct);
+      if (ct && !COLOR_TYPES.includes(ct)) bad.add('color type ' + ct);
       for (const v of xf.variations) {
         if (!v.amount && v.amount !== 0) continue;
         const n = resolveName(v.name);
@@ -41,6 +49,54 @@ export function gpuUnsupportedReason(flame) {
     }
   }
   return bad.size ? [...bad] : null;
+}
+
+/**
+ * The v1.15 post symmetries (dihedral, wallpaper, frieze, hyperbolic, polyhedral, with Cut and Gap) and conformal
+ * maps on the GPU: JWildfire's GPU forms post_symmetry_group_wf / post_conformal_map_wf (FAFlameWriter puts them in
+ * a final transform), run in the plot shader instead, one random copy per instance, so that a sample is plotted
+ * as often as on the CPU (the post symmetry order, or 2n for dihedral) and the image is as dense. The counts are
+ * weighted by configure()'s factors divided by the instances (dihedral: like the CPU, which divides k1 by 2n).
+ * Returns { snippets: [{ name, code, values }], kSym, kConf, countScale, k1Div }, or null when there is nothing.
+ */
+export function gpuPost(flame, imageW, imageH) {
+  const conf = flame.conformalType && flame.conformalType !== 'NONE';
+  const jf = javaFlame(flame, imageW, imageH);
+  const snippets = [];
+  let countScale = 1.0, k1Div = 1.0, kSym = 0, kConf = 0;
+  const snippet = (cfg) => {
+    const f = cfg[0], g = GPU_VARS[f.getName()];
+    if (!g) throw new Error(f.getName() + ' has no GPU code');
+    const names = f.getParameterNames(), vals = f.getParameterValues(), byName = {};
+    names.forEach((n, i) => { byName[n] = Number(vals[i]); });
+    const values = new Float32Array(4 * Math.ceil(g.params.length / 4));
+    g.params.forEach((n, i) => { values[i] = byName[n] || 0; });
+    return { name: f.getName(), code: g.code, params: g.params, values };
+  };
+  if (PostSymmetryGroupWFFunc.supports(jf.postSymmetryType)) {
+    const cfg = PostSymmetryGroupWFFunc.configure(jf, imageW, imageH);
+    snippets.push(snippet(cfg));
+    if (flame.postSymmetryType === 'DIHEDRAL') { const n = Math.max(1, Math.min(64, flame.postSymmetryOrder | 0)); kSym = 2 * n; countScale = 1.0; k1Div = 2 * n; }
+    else { kSym = Math.max(1, Math.min(64, flame.postSymmetryOrder | 0)); countScale = cfg[1] / kSym; } // RandomCopySymmetry.plotsPerSample
+  }
+  if (conf) {
+    const cfg = ConformalMapWFFunc.configure(jf, imageW, imageH);
+    if (cfg) {
+      snippets.push(snippet(cfg));
+      const pointInst = plotSymInstances(flame);
+      kConf = Math.max(1, Math.min(16, cfg[0] ? Math.round(maxCopies(jf, imageW, imageH)) : 1, Math.floor(256 / Math.max(1, kSym || pointInst))));
+      countScale *= cfg[1] / kConf;
+    }
+  }
+  if (!snippets.length) return null;
+  return { snippets, kSym, kConf, countScale, k1Div };
+}
+function maxCopies(jf, w, h) { const m = ConformalMap.create(jf, w, h); return m ? m.maxCopies() : 1; }
+// the copies the plot shader draws for the original point / axis symmetries
+function plotSymInstances(flame) {
+  const sym = flame.postSymmetryType || 'NONE';
+  if (sym === 'POINT') { const order = Math.min(64, Math.max(1, flame.postSymmetryOrder | 0)); return order > 1 ? order + 1 : 1; }
+  return sym === 'X_AXIS' || sym === 'Y_AXIS' ? 2 : 1;
 }
 
 // numeric parameter values in the order the GPU snippet expects
@@ -75,7 +131,11 @@ function packXForm(xf, fin, arr, st) {
   const colorType = xf.colorType || (fin ? 'NONE' : 'DIFFUSION');
   const sym = Math.max(-1, Math.min(1, xf.colorSymmetry));
   let c1 = (1 + sym) * 0.5, c2 = xf.color * (1 - sym) * 0.5;
-  if (colorType !== 'DIFFUSION') { c1 = 1; c2 = 0; }
+  // v1.15 colour types: [36] keeps c1 (the share of the old colour) for the diffusion variants, [37] holds the
+  // target (diffusion variants) or the phase (patterns) instead of c2
+  if (isDiffusionVariant(colorType)) c2 = xf.color;
+  else if (isPattern(colorType)) { c1 = 1; c2 = xf.color; }
+  else if (colorType !== 'DIFFUSION') { c1 = 1; c2 = 0; }
   arr.push(c1, c2, sym, xf.opacity);
   const vars = [];
   for (const v of xf.variations) {
@@ -131,6 +191,74 @@ export function packLayer(flame, L) {
   return { par, parH: h, next, nXf: n, xfs, fin, pal, stateInit: st.init };
 }
 
+// ------------------------------------------------------------------ the v1.15 colour types (engine/colortypes.js)
+export const COLOR_GLSL = `
+// ColorType.diffuse: 0 MIRROR 1 OPPOSITE 2 CIRCULAR 3 LIGHTEN 4 DARKEN 5 GEOMETRIC 6 QUADRATIC 7 PINGPONG 8 CONTRAST
+float cf_rint(float x) { float r = floor(x + 0.5); return (r - x == 0.5 && mod(r, 2.0) != 0.0) ? r - 1.0 : r; }
+float cf_circ(float c, float keep, float t) { float d = t - c; d -= cf_rint(d); float r = c + (1.0 - keep) * d; return r - floor(r); }
+float cf_diffuse(int type, float c, float pKeep, float t) {
+  float keep = clamp(pKeep, 0.0, 1.0);
+  if (isnan(c) || isinf(c)) c = t;
+  float r;
+  if (type == 0) r = keep * (1.0 - c) + (1.0 - keep) * t;
+  else if (type == 1) r = cf_circ(c + 0.5, keep, t);
+  else if (type == 2) r = cf_circ(c, keep, t);
+  else if (type == 3) r = max(t, keep * c + (1.0 - keep) * t);
+  else if (type == 4) r = min(t, keep * c + (1.0 - keep) * t);
+  else if (type == 5) { float a = max(c, 0.0) + 0.1, b = max(t, 0.0) + 0.1; r = exp(keep * log(a) + (1.0 - keep) * log(b)) - 0.1; }
+  else if (type == 6) r = sqrt(keep * c * c + (1.0 - keep) * t * t);
+  else r = keep * c + (1.0 - keep) * t;
+  return clamp(r, 0.0, 1.0);
+}
+float cf_contrast(float t) { if (isnan(t)) return 0.5; t = clamp(t, 0.0, 1.0); t = t * t * (3.0 - 2.0 * t); return t * t * (3.0 - 2.0 * t); }
+float cf_pingpong(float t) { if (isnan(t) || isinf(t)) return 0.0; t -= floor(t); return t < 0.5 ? 2.0 * t : 2.0 - 2.0 * t; }
+// TransformationPatternColorStep.hash01: exact 64-bit arithmetic on uint halves (h.x high, h.y low)
+uint cf_mulhi(uint a, uint b) {
+  uint a0 = a & 0xffffu, a1 = a >> 16, b0 = b & 0xffffu, b1 = b >> 16;
+  uint p00 = a0 * b0, p01 = a0 * b1, p10 = a1 * b0, p11 = a1 * b1;
+  uint mid = (p00 >> 16) + (p01 & 0xffffu) + (p10 & 0xffffu);
+  return p11 + (p01 >> 16) + (p10 >> 16) + (mid >> 16);
+}
+uvec2 cf_mul(uvec2 a, uvec2 b) { return uvec2(cf_mulhi(a.y, b.y) + a.y * b.x + a.x * b.y, a.y * b.y); }
+uvec2 cf_add(uvec2 a, uvec2 b) { uint lo = a.y + b.y; return uvec2(a.x + b.x + (lo < a.y ? 1u : 0u), lo); }
+uvec2 cf_long(int v) { return uvec2(v < 0 ? 0xffffffffu : 0u, uint(v)); }
+float cf_hash01(int ix, int iy, int salt) {
+  uvec2 h = cf_add(cf_mul(cf_long(ix), uvec2(0x9E3779B9u, 0x7F4A7C15u)), cf_mul(cf_long(iy), uvec2(0xC2B2AE3Du, 0x27D4EB4Fu)));
+  if (salt != 0) h = cf_add(h, cf_mul(uvec2(0u, uint(salt)), uvec2(0x165667B1u, 0x9E3779F9u)));
+  h.y ^= h.x >> 1; h = cf_mul(h, uvec2(0xff51afd7u, 0xed558ccdu));
+  h.y ^= h.x >> 1; h = cf_mul(h, uvec2(0xc4ceb9feu, 0x1a85ec53u));
+  h.y ^= h.x >> 1;
+  // ((h >>> 11) & (2^52 - 1)) / 2^52, to float precision
+  return float(h.x & 0x7fffffffu) / 2147483648.0 + float(h.y >> 11) / 4503599627370496.0;
+}
+// a grid cell index (the float -> int conversion is undefined out of range: cells that far out are clamped)
+int cf_cell(float v) { return int(clamp(floor(v), -1.0e9, 1.0e9)); }
+// 0 RADIAL 1 ANGULAR 2 SPIRAL 3 CHECKER 4 MOSAIC 5 VORONOI; Color = phase, Speed = frequency
+float cf_pattern(int type, float x, float y, float phase, float speed) {
+  float freq = pow(2.0, 3.0 * speed);
+  float n = 1.0 + floor(abs(speed) * 11.0 + 0.5), rep = speed < 0.0 ? -n : n;
+  float c;
+  if (type == 0) c = phase + freq * sqrt(x * x + y * y);
+  else if (type == 1) c = phase + rep * atan(y, x) / (2.0 * PI);
+  else if (type == 2) c = phase + rep * atan(y, x) / (2.0 * PI) + abs(rep) * sqrt(x * x + y * y);
+  else if (type == 3) { int ix = cf_cell(x * freq), iy = cf_cell(y * freq); c = phase + (((ix + iy) & 1) == 0 ? 0.0 : 0.5); }
+  else if (type == 4) c = phase + cf_hash01(cf_cell(x * freq), cf_cell(y * freq), 0);
+  else {
+    float gx = x * freq, gy = y * freq;
+    int cx = cf_cell(gx), cy = cf_cell(gy), bx = cx, by = cy;
+    float best = 3.4e38;
+    for (int j = cy - 1; j <= cy + 1; j++) for (int i = cx - 1; i <= cx + 1; i++) {
+      float px = float(i) + 0.1 + 0.8 * cf_hash01(i, j, 1), py = float(j) + 0.1 + 0.8 * cf_hash01(i, j, 2);
+      float d = (px - gx) * (px - gx) + (py - gy) * (py - gy);
+      if (d < best) { best = d; bx = i; by = j; }
+    }
+    c = phase + cf_hash01(bx, by, 0);
+  }
+  if (isnan(c) || isinf(c)) return phase - floor(phase);
+  return c - floor(c);
+}
+`;
+
 // ------------------------------------------------------------------ shader source
 const P = (k) => `PAR(${k})`;
 const fmtF = (v) => { const t = String(Number(v)); return /[.eE]/.test(t) ? t : t + '.0'; };
@@ -140,7 +268,10 @@ function xformFunc(name, x, preserveZ) {
   const lines = [];
   lines.push(`void ${name}() {`);
   // colour
-  if (x.colorType === 'CYCLIC') lines.push(`  float aCol = c_fmod(T_col + ${P(b + 38)}, 1.0); if (aCol < 0.0) aCol += 1.0;`);
+  const ct = x.colorType, DV = ['MIRROR', 'OPPOSITE', 'CIRCULAR', 'LIGHTEN', 'DARKEN', 'GEOMETRIC', 'QUADRATIC', 'PINGPONG', 'CONTRAST'];
+  if (ct === 'CYCLIC') lines.push(`  float aCol = c_fmod(T_col + ${P(b + 38)}, 1.0); if (aCol < 0.0) aCol += 1.0;`);
+  else if (DV.includes(ct)) lines.push(`  float aCol = cf_diffuse(${DV.indexOf(ct)}, T_col, ${P(b + 36)}, ${P(b + 37)});`);
+  else if (['RADIAL', 'ANGULAR', 'SPIRAL', 'CHECKER', 'MOSAIC', 'VORONOI'].includes(ct)) lines.push('  float aCol = T_col;');
   else lines.push(`  float aCol = T_col * ${P(b + 36)} + ${P(b + 37)};`);
   // affine (XY, then YZ, then ZX, then the offsets — as XForm.transformPoint)
   lines.push(`  float x = T_x, y = T_y, z = T_z, nx, ny, nz;
@@ -171,7 +302,13 @@ function xformFunc(name, x, preserveZ) {
   nx = ${P(b + 30)} * x + ${P(b + 32)} * z; nz = ${P(b + 31)} * x + ${P(b + 33)} * z; x = nx; z = nz;
   T_x = x + ${P(b + 22)} + ${P(b + 34)}; T_y = y + ${P(b + 23)} + ${P(b + 28)}; T_z = z + ${P(b + 29)} + ${P(b + 35)};
   T_col = S_pal; T_hide = S_doHide;`);
-  if (x.colorType !== 'NONE') lines.push('  T_rgb = S_pal;');
+  // the gradient index: the pattern types lay it out in space (TransformationPatternColorStep), PINGPONG and
+  // CONTRAST only remap the lookup
+  const PT = ['RADIAL', 'ANGULAR', 'SPIRAL', 'CHECKER', 'MOSAIC', 'VORONOI'];
+  if (PT.includes(ct)) lines.push(`  T_col = cf_pattern(${PT.indexOf(ct)}, T_x, T_y, ${P(b + 37)}, ${P(b + 38)}); T_rgb = T_col;`);
+  else if (ct === 'PINGPONG') lines.push('  T_rgb = cf_pingpong(S_pal);');
+  else if (ct === 'CONTRAST') lines.push('  T_rgb = cf_contrast(S_pal);');
+  else if (x.colorType !== 'NONE') lines.push('  T_rgb = S_pal;');
   lines.push('}');
   return lines.join('\n');
 }
@@ -204,6 +341,7 @@ float rnd() {
 float PAR(int k) { return texelFetch(uPar, ivec2(k & ${PAR_W - 1}, k >> ${Math.log2(PAR_W)}), 0).r; }
 float PART(int b, int i) { return PAR(b + i); }
 ${GLSL_PRELUDE}
+${COLOR_GLSL}
 float S_x, S_y, S_z, S_px, S_py, S_pz, S_pal, S_r2, S_r, S_rinv, S_phi, S_theta, S_x0, S_y0, S_z0;
 bool S_doHide;
 float W_st0, W_st1, W_st2;   // per-walker variation state, kept in o3.yzw
@@ -263,8 +401,16 @@ void main() {
 // ------------------------------------------------------------------ plot shaders
 // one vertex per walker (x one instance per post-symmetry copy); projection and binning match
 // FlameIterator.projectSym/project exactly, raster row sy lands in readPixels row sy.
-export function plotShaders(flame, view) {
+export function plotShaders(flame, view, post = null) {
   const sym = flame.postSymmetryType || 'NONE';
+  // v1.15 post symmetry / conformal map snippets (gpuPost): parameters in vec4 uniform arrays, read by constant index
+  const snips = post ? post.snippets : [];
+  const postDecl = snips.map((sn, k) => `uniform vec4 uPost${k}[${sn.values.length / 4}];`).join('\n');
+  const postCode = snips.map((sn, k) => {
+    const P = (n) => { const i = sn.params.indexOf(n); return `uPost${k}[${i >> 2}].${'xyzw'[i & 3]}`; };
+    const body = sn.code.replace(/@AMT@/g, '1.0').replace(/@P:([A-Za-z0-9_ ]+)@/g, (m, n) => P(n));
+    return `  {\n${body.split('\n').map(l => '    ' + l).join('\n')}\n  }\n  if (S_doHide) { off(); return; }`;
+  }).join('\n');
   const vs = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 uniform sampler2D uP0, uP1, uPal;
@@ -273,9 +419,11 @@ uniform float uLw;
 uniform vec3 uA, uB;          // fx = px*ax + py*bx + cx ; fy = py*ay - px*by + cy
 uniform float uRW, uRH, uTile0, uTileH;
 uniform mat3 uCam; uniform vec3 uCamPos; uniform float uPersp; uniform int u3D;
-uniform int uSym; uniform vec2 uSymC; uniform float uSymHalf, uSymCa, uSymSa; uniform int uSymRot; uniform float uSymDa;
+uniform int uSym; uniform vec2 uSymC; uniform float uSymHalf, uSymCa, uSymSa; uniform int uSymRot; uniform float uSymDa; uniform int uSymN;
 uniform float uAA, uAAr, uBws, uBhs; uniform uint uSeed;
 out vec4 vCol;
+${postDecl}
+${snips.length ? GLSL_PRELUDE : ''}
 uint g_s;
 float rnd() {
   g_s = g_s * 747796405u + 2891336453u;
@@ -289,7 +437,8 @@ void main() {
   vec4 a = texelFetch(uP0, t, 0);
   if (a.w < 0.5) { off(); return; }
   float x = a.x, y = a.y, z = a.z;
-  int inst = gl_InstanceID;
+  // instance = point / axis symmetry copy + uSymN * (post symmetry and conformal copy)
+  int inst = gl_InstanceID % uSymN, pinst = gl_InstanceID / uSymN;
   if (uSym == 1) {            // POINT: original, then 'order' rotations (the first is the identity, as on the CPU)
     if (inst > 0) {
       float an = float(inst - 1) * uSymDa, c = cos(an), s = sin(an);
@@ -306,6 +455,11 @@ void main() {
       x = uSymC.x + dx * uSymCa + dy * sa; y = uSymC.y + dy * uSymCa - dx * sa;
     }
   }
+${snips.length ? `  // v1.15 post symmetry, then conformal map: one random copy each (post_symmetry_group_wf, post_conformal_map_wf)
+  g_s = uint(gl_VertexID) * 2654435761u ^ uint(pinst) * 2246822519u ^ (uSeed * 3266489917u); rnd(); rnd();
+  float S_px = x, S_py = y, S_pz = z; bool S_doHide = false;
+${postCode}
+  x = S_px; y = S_py; z = S_pz;` : ''}
   float px = x, py = y;
   if (u3D == 1) {
     vec3 c = uCam * vec3(x, y, z) + uCamPos;
@@ -342,5 +496,7 @@ void main() { o = vCol; }`;
   if (sym === 'POINT') { const order = Math.min(64, Math.max(1, flame.postSymmetryOrder | 0)); if (order > 1) { instances = order + 1; symCode = 1; } }
   else if (sym === 'X_AXIS') { instances = 2; symCode = 2; }
   else if (sym === 'Y_AXIS') { instances = 2; symCode = 3; }
-  return { vs, fs, instances, symCode };
+  const symN = instances;
+  if (post) instances *= Math.max(1, post.kSym) * Math.max(1, post.kConf);
+  return { vs, fs, instances, symCode, symN };
 }

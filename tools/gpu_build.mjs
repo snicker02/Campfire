@@ -6,10 +6,10 @@ import path from 'path';
 import { createRequire } from 'module';
 import { spawn } from 'child_process';
 import { translateVariation, compileHelpers, Unsupported, COMPLEX_GLSL } from './cuda2glsl.mjs';
-import { variationInfo } from '../engine/variations/registry.js';
+import { variationInfo, INTERNAL_CLASSES } from '../engine/variations/registry.js';
 import { CLASSES as GEN } from '../engine/variations/generated.js';
 import { EXTRA_CLASSES } from '../engine/variations/extra.js';
-const CLASSES = { ...GEN, ...EXTRA_CLASSES };
+const CLASSES = { ...GEN, ...EXTRA_CLASSES, ...INTERNAL_CLASSES };
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 // the FARender Complex helpers, compiled to GLSL, go into every shader's prelude
@@ -27,6 +27,8 @@ if (!src) { console.error('usage: node tools/gpu_build.mjs gpu.jsonl'); process.
 const passCls = new Map(JSON.parse(fs.readFileSync(path.join(root, 'tests/variation_pass.json'), 'utf8')).map(p => [p.name, p.cls]));
 // variations translated by tools/j2js.mjs (tools/jwf_extra), checked against their Java by tools/build_extra.sh
 for (const [cls, C] of Object.entries(EXTRA_CLASSES)) passCls.set(new C().getName(), cls);
+// the GPU forms of the v1.15 post symmetries and conformal maps (engine/variations/postsym_gen.js, checked by tools/build_postsym.sh)
+for (const [cls, C] of Object.entries(INTERNAL_CLASSES)) passCls.set(new C().getName(), cls);
 const manual = [];
 for (const f of fs.readdirSync(path.join(root, 'tools/gpu_manual')).filter(f => f.endsWith('.cu')).sort()) {
   const name = f.slice(0, -3), txt = fs.readFileSync(path.join(root, 'tools/gpu_manual', f), 'utf8');

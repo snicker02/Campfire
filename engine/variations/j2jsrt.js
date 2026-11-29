@@ -554,3 +554,87 @@ function inflate(src, pos) {
   }
   return out.subarray(0, op);
 }
+
+// ------------------------------------------------------------------ enums
+export function enumConst(o, name, ord) { o.$n = name; o.$o = ord; return o; }
+export function enumValueOf(E, s) {
+  if (s === null || s === undefined) throw new NullPointerException('Name is null');
+  for (const v of E.$values) if (v.$n === s) return v;
+  throw new IllegalArgumentException('No enum constant ' + E.name + '.' + s);
+}
+
+// ------------------------------------------------------------------ String.format (Locale.US)
+// %[flags][width][.precision]conversion for d, x, X, s, S, b, B, f, e, E, g, G, %, n; the translator passes
+// %s / %b arguments already as Java strings / booleans, %e / %f / %g ones as doubles
+function fmtExp(a, prec, upper) {
+  let [m, e] = a.toExponential(prec).split('e');
+  const ev = +e;
+  const s = m + 'e' + (ev < 0 ? '-' : '+') + String(Math.abs(ev)).padStart(2, '0');
+  return upper ? s.toUpperCase() : s;
+}
+export function format(fmt, ...args) {
+  let k = 0;
+  return fmt.replace(/%([-#+ 0,(]*)(\d*)(?:\.(\d+))?([a-zA-Z%])/g, (all, flags, width, prec, conv) => {
+    if (conv === '%') return '%';
+    if (conv === 'n') return '\n';
+    const v = args[k++];
+    let s;
+    const p = prec === undefined ? undefined : +prec;
+    const signed = (neg, body) => (neg ? '-' : flags.includes('+') ? '+' : flags.includes(' ') ? ' ' : '') + body;
+    switch (conv) {
+      case 'd': { const n = BigInt(v); s = signed(n < 0n, String(n < 0n ? -n : n)); break; }
+      case 'x': case 'X': {
+        const n = typeof v === 'bigint' ? BigInt.asUintN(64, v) : BigInt(v >>> 0);
+        s = n.toString(16); if (conv === 'X') s = s.toUpperCase(); break;
+      }
+      case 's': case 'S': s = String(v); if (p !== undefined) s = s.slice(0, p); if (conv === 'S') s = s.toUpperCase(); break;
+      case 'b': case 'B': s = String(!!v); if (conv === 'B') s = s.toUpperCase(); break;
+      case 'f': case 'e': case 'E': case 'g': case 'G': {
+        const d = Number(v);
+        if (d !== d) { s = 'NaN'; break; }
+        if (!isFinite(d)) { s = signed(d < 0, 'Infinity'); break; }
+        const a = Math.abs(d), neg = d < 0 || Object.is(d, -0);
+        if (conv === 'f') s = signed(neg, a.toFixed(p === undefined ? 6 : p));
+        else if (conv === 'e' || conv === 'E') s = signed(neg, fmtExp(a, p === undefined ? 6 : p, conv === 'E'));
+        else {
+          const P = p === undefined ? 6 : (p === 0 ? 1 : p);
+          // Java: rounded to P significant digits, fixed notation if 1e-4 <= value < 10^P
+          const r = a === 0 ? 0 : Number(a.toPrecision(P));
+          if (a !== 0 && (r < 1e-4 || r >= Math.pow(10, P))) s = signed(neg, fmtExp(a, P - 1, conv === 'G'));
+          else { const ex = r === 0 ? 0 : Math.floor(Math.log10(r)); let fx = a.toFixed(Math.max(0, P - 1 - ex)); if (Number(fx) >= Math.pow(10, ex + 1) && ex + 1 < P) fx = a.toFixed(Math.max(0, P - 2 - ex)); s = signed(neg, fx); }
+        }
+        break;
+      }
+      default: throw new IllegalArgumentException('Conversion = ' + conv);
+    }
+    if (width && s.length < +width) {
+      if (flags.includes('-')) s = s.padEnd(+width);
+      else if (flags.includes('0') && /[dxXfeEgG]/.test(conv)) { const sg = /^[-+ ]/.test(s) ? s[0] : ''; s = sg + s.slice(sg.length).padStart(+width - sg.length, '0'); }
+      else s = s.padStart(+width);
+    }
+    return s;
+  });
+}
+
+// ------------------------------------------------------------------ LinkedHashMap (insertion / access order, removeEldestEntry)
+export class LinkedHashMap extends HashMap {
+  constructor(accessOrder = false) { super(); this.accessOrder = !!accessOrder; }
+  get(k) {
+    const v = super.get(k);
+    if (this.accessOrder && v !== null && !isHashedKey(k)) { const nk = normKey(k); this.m.delete(nk); this.m.set(nk, v); }
+    return v;
+  }
+  put(k, v) {
+    const had = this.containsKey(k);
+    const o = super.put(k, v);
+    if (this.accessOrder && had && !isHashedKey(k)) { const nk = normKey(k); this.m.delete(nk); this.m.set(nk, v); }
+    if (!had && typeof this.removeEldestEntry === 'function') {
+      const first = this.entries().next().value;
+      if (first && this.removeEldestEntry({ getKey: () => first[0], getValue: () => first[1] })) this.remove(first[0]);
+    }
+    return o;
+  }
+}
+
+// ------------------------------------------------------------------ inner (non-static) classes: the enclosing instance
+export function withOuter(o, outer) { o.$outer = outer; return o; }

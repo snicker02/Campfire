@@ -53,10 +53,35 @@ export function newFlame() {
     sampleDensity: 100,
     antialiasAmount: 0, antialiasRadius: 0,
     postSymmetryType: 'NONE', postSymmetryOrder: 3, postSymmetryCentreX: 0, postSymmetryCentreY: 0, postSymmetryDistance: 1, postSymmetryRotation: 6,
+    ...extensionDefaults(),
     preserveZ: false,
     layers: [newLayer()],
     extra: {},
   };
+}
+
+// Brad Stefanov's JWildfire extensions v1.15: post symmetry groups, Cut, conformal maps, relief, contours and
+// trail mode, with JWildfire's defaults (Flame.reset*Settings); a flame read from a file starts from these too
+export function extensionDefaults() {
+  return {
+    postSymmetryAspect: 1.0, postSymmetryAngle: 75.0, postSymmetryCut: false, postSymmetryHyperP: 7, postSymmetryHyperQ: 3,
+    postSymmetrySpaceGroup: 225, postSymmetryLayers: 1, postSymmetryCRatio: 1.0, postSymmetryPhason: 0.0, postSymmetryPhasonAngle: 0.0,
+    postSymmetryHyperView: 'DISK', postSymmetryTilt: 0.0, postSymmetryPan: 0.0, postSymmetryPanAngle: 0.0, postSymmetryCutAngle: 20.0,
+    postSymmetryCutOffset: 0.25, postSymmetryGap: 0.0,
+    conformalType: 'NONE', conformalTwist: 1, conformalCut: true, conformalEven: true, conformalCentreX: 0.0, conformalCentreY: 0.0,
+    conformalScale: 1.0, conformalRotation: 0.0, conformalRatio: 4.0, conformalInnerRadius: 0.5, conformalZoom: 0.0, conformalPoleX: 2.0, conformalPoleY: 0.0,
+    reliefEnabled: false, reliefDepth: 10.0, reliefSoftness: 2.0, reliefAzimuth: 135.0, reliefElevation: 45.0, reliefAmbient: 0.3,
+    reliefSpecular: 0.4, reliefShininess: 24.0, reliefTint: 0.0,
+    contourMode: 'OFF', contourLineColor: 'GRADIENT', contourPaper: false, contourLevels: 12, contourSoftness: 4.0, contourThreshold: 0.05, contourLineWidth: 1.0,
+    trailMode: 'OFF', trailSamples: 8, trailMaxLength: 0.0, trailTail: 1.0, trailFade: 0.0, trailPoints: true, trailParam1: 0.0, trailParam2: 0.0,
+  };
+}
+
+// points plotted per iteration in trail mode (Flame.getTrailPlotsPerIteration)
+export const clampTrailSamples = n => n < 1 ? 1 : (n > 256 ? 256 : n);
+export function trailPlotsPerIteration(f) {
+  if (!f.trailMode || f.trailMode === 'OFF') return 1;
+  return clampTrailSamples(f.trailSamples | 0) + (f.trailPoints ? 1 : 0);
 }
 
 export function defaultPalette() {
