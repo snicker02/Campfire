@@ -1,6 +1,6 @@
 // flamexml.js — read/write JWildfire, flam3 and Apophysis .flame XML.
 // Attribute names and semantics follow JWildfire's AbstractFlameReader / JWFFlameWriter.
-import { newFlame, newLayer, newXForm, identity6, isIdentity, PALETTE_SIZE, extensionDefaults } from './flame.js';
+import { newFlame, newLayer, newXForm, identity6, isIdentity, PALETTE_SIZE, extensionDefaults, jwfDefaultSize } from './flame.js';
 import { POST_SYMMETRY_TYPES, POST_KINDS } from './postsym.js';
 import { hasVariation, resolveName, variationInfo, isKnownUnsupported, createVariation, isDynamicVariation, allParamNames, visibleParams } from './variations/registry.js';
 
@@ -271,7 +271,7 @@ export function parseFlames(xml) {
   const flames = [];
   const jwf = elements(xml, 'jwf-flame');
   for (const fe of jwf) {
-    const f = newFlame();
+    const f = jwfDefaultSize(newFlame());
     f.layers = [];
     parseFlameAttrs(f, fe.attrs);
     for (const le of elements(fe.body, 'layer')) {
@@ -290,7 +290,7 @@ export function parseFlames(xml) {
   }
   if (!jwf.length) {
     for (const fe of elements(xml, 'flame')) {
-      const f = newFlame();
+      const f = jwfDefaultSize(newFlame());
       parseFlameAttrs(f, fe.attrs);
       // flam3 defaults that differ from JWildfire when absent
       fillLayer(f.layers[0], fe.body, warnings);
@@ -384,7 +384,7 @@ function flameAttrsXML(f, appVersion) {
   return s;
 }
 
-export function flameToXML(f, appVersion = '0.6.8') {
+export function flameToXML(f, appVersion = '0.6.9') {
   if (f.layers.length === 1) {
     const L = f.layers[0];
     let s = `<flame${flameAttrsXML(f, appVersion)}>\n`;

@@ -4,7 +4,7 @@ A browser flame fractal editor and renderer that reads and writes JWildfire `.fl
 The renderer pipeline and the variations are ported from [JWildfire](https://github.com/thargor6/JWildfire)
 (Andreas Maschke and contributors). No dependencies, no build step: open `index.html` from any static server.
 
-**Version 0.6.8**
+**Version 0.6.9**
 
 Campfire is an independent project and is not affiliated with or endorsed by the JWildfire project.
 
@@ -33,6 +33,7 @@ Campfire is an independent project and is not affiliated with or endorsed by the
 | Start from scratch | ✦ New button (undo brings the old flame back) | same |
 | Random flame | **R** | 🎲 button |
 | Fit view | **F** | Fit button |
+| Image size / shape | Camera panel: Aspect size, or a Preset (16:9, 16:10, 4:3, 3:2, 1:1, 4:5, 9:16, 21:9, large to small); new flames start at 1920×1080 | same |
 | Undo / redo | Ctrl+Z / Ctrl+Shift+Z (or Ctrl+Y) | ↶ ↷ |
 | Open / save | Ctrl+O / Ctrl+S, or drop a `.flame` / `.map` / `.ugr` file on the page | buttons |
 
@@ -215,12 +216,13 @@ node tools/build_scripts.mjs /path/to/JWildfire/resources/org/jwildfire/create/t
 ## Tests
 
 - `tests/gpu_compare.html` renders the example flames on the CPU and the GPU in the browser and compares them.
-- `node tests/run.mjs` runs 1657 checks. It exercises every variation; parses, round-trips and renders all examples; covers Apophysis / flam3 / multi-layer input, gradients, filter normalisation and the generators; checks the j2js variations against the Java (`tests/more_java_cases.jsonl.gz`) and the JWildfire extensions v1.15 against the Java (`tests/ext_java_cases.json.gz`), their file attributes, random symmetry, the GPU's choices and a render of every new colour type and effect.
+- `node tests/run.mjs` runs 1662 checks. It exercises every variation; parses, round-trips and renders all examples; covers Apophysis / flam3 / multi-layer input, gradients, filter normalisation and the generators; checks the j2js variations against the Java (`tests/more_java_cases.jsonl.gz`) and the JWildfire extensions v1.15 against the Java (`tests/ext_java_cases.json.gz`), their file attributes, random symmetry, the GPU's choices and a render of every new colour type and effect.
 - `tests/gpu_colortypes.html` checks the GPU colour types against the CPU ones in the browser.
 - The UI was checked in headless Chrome at 1440×900, 390×844 and 844×390. Checks covered pan, wheel zoom, pinch, double-tap, the triangle drag, undo, adding a variation, tone-only edits, the XML round trip and the final PNG render.
 
 ## Changelog
 
+- **0.6.9**: New flames start at **1920×1080** (was 800×600), at the same framing as before. The Camera panel has a **Preset** list next to Aspect size: 16:9, 16:10, 4:3, 3:2, 1:1, 4:5 and 9:16 portrait and 21:9, each from large to small (4K down to 640×360, 512×512 square). The final render's Preset list has the same sizes. 🎲 Random keeps the current size and fits the new flame to it (it used to switch back to 800×600). Flame files without a size and JWildfire scripts' `new Flame()` still mean JWildfire's 800×600, so they frame as in JWildfire.
 - **0.6.8**: **230 more JWildfire variations (968 of its 1027 now)**, translated by `tools/j2js.mjs` and checked against the compiled Java (see *Variations*): the `cut_*` (46), `dc_*` (52) and `glsl_*` (17) families, the 3D shapes (box3D, torus3D, cylinder3D, ...), the band and net symmetries (sym_bg1-7, sym_ng1-17), the crops (crop_box, crop_stars, post_crop_*, ...), curliecue, mandala, sunflower, rhodonea, maurer_lines, hilbert_js, waves2b, jac_dn / jac_sn and more, plus the ten that `jwf2js.mjs` translated differently from the Java (arctruchet, flame_bulb, glitchy1, hilbert_js, maurer_rose, pixel_flow, point_mirror_symmetry, splitbrdr, tess_shape, threepoint_js) and camouflage (overloaded methods). 99 of them also run on the GPU (774 GPU variations), 43 with GPU code written for Campfire where JWildfire's doesn't match its Java. Fixed: `Tools.FTOI` in j2js-translated code rounded toward zero instead of to the nearest integer (affected non-integer values typed into integer parameters of Brad's seven variations).
 - **0.6.7**: **Iris…** and **🎲 Iris** in the Palette panel pick from the shared [Iris](https://snicker02.github.io/Iris/) gradient library: your saved gradients plus 6,000+ community gradients (Lea Wiggins, RK, Jane's Jux, C-91, Tatasz, the flam3 set and more). **Save to Iris** puts the current palette into your library, so other snicker02 apps can use it.
 - **0.6.6**: Brad Stefanov's **JWildfire extensions v1.15** (see *JWildfire extensions v1.15*): dihedral symmetry, the 17 wallpaper groups, 7 frieze groups, quasiperiodic tilings, hyperbolic {p, q} tilings (disk, half-plane, band, Möbius pan), the 230 space groups and the 7 polyhedral groups, with Cut / Gap and random symmetry generators (new **Symmetry** tab; post symmetry moved there from Coloring); Droste, log, exp, Möbius and inversion maps (new **Conformal** tab); trail mode, relief and contour lines with SVG export (new **Effects** tab); 15 new colour types (Color mode). All checked against the compiled Java. Dihedral, wallpaper, frieze, hyperbolic and polyhedral symmetry, the conformal maps and the colour types also run on the GPU. complex and quaternion now run on the GPU too: they have more than 63 parameters, which the GPU check couldn't pass before (675 GPU variations). The point symmetry's angles are now summed as in JWildfire. Fixed: random flames failed now and then when a picked variation lists documentation resources (auger, flora, synth, ...).

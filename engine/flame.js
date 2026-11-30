@@ -36,11 +36,16 @@ export function newLayer() {
   };
 }
 
+// JWildfire's Flame defaults (Flame.java): what a .flame file without size / scale, or a script's new Flame(), means
+export function jwfDefaultSize(f) { f.width = 800; f.height = 600; f.pixelsPerUnit = 50; return f; }
+
 export function newFlame() {
   return {
     name: '',
-    width: 800, height: 600,
-    centreX: 0, centreY: 0, pixelsPerUnit: 50, camZoom: 1,
+    // Campfire's default view: 1920x1080, at the scale JWildfire's 800x600 default shows (50 px/unit at 800 wide).
+    // Flames read from files and JWildfire scripts' new Flame() start from JWildfire's own 800x600 (jwfDefaultSize)
+    width: 1920, height: 1080,
+    centreX: 0, centreY: 0, pixelsPerUnit: 120, camZoom: 1,
     camRoll: 0, camPitch: 0, camYaw: 0, camBank: 0, camPerspective: 0,
     camPosX: 0, camPosY: 0, camPosZ: 0, camZ: 0,
     brightness: 4, contrast: 1, gamma: 4, gammaThreshold: 0.01, vibrancy: 1,

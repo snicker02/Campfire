@@ -15,7 +15,7 @@ import { traceContours, contoursSVG } from './engine/relief.js';
 import { COLOR_TYPES } from './engine/colortypes.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.6.8';
+const VERSION = '0.6.9';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -367,12 +367,21 @@ async function randomFlameAction() {
     } catch (e) { console.warn(e); toast('Script failed: ' + (e.message || e)); return; }
     if (!f) { toast('That script did not produce a flame — try again'); return; }
   } else f = goodRandomFlame(g);
-  if (f) { setFlame(f); showWarnings([], ''); }
+  if (!f) return;
+  // keep the viewer's size: a generated flame is fitted to it again; a script's keeps its horizontal framing
+  if (app.flame && (f.width !== app.flame.width || f.height !== app.flame.height)) {
+    const w0 = f.width;
+    f.width = app.flame.width; f.height = app.flame.height;
+    if (g.startsWith('script:') || !fitView(f)) f.pixelsPerUnit *= f.width / w0;
+  }
+  setFlame(f); showWarnings([], '');
 }
 $('bRandom').onclick = randomFlameAction; $('bRandomTop').onclick = randomFlameAction;
 // start from scratch: default camera, colouring and gradient, one linear transform; the image size is kept
 function newFlameAction() {
   const f = newFlame();
+  // the image size is kept, at the default framing (newFlame's scale is for its width)
+  f.pixelsPerUnit *= app.flame.width / f.width;
   f.width = app.flame.width; f.height = app.flame.height;
   const xf = newXForm({ weight: 0.5, color: 0, variations: [newVariation('linear', 1)] });
   f.layers[0].xforms.push(xf);
@@ -699,6 +708,26 @@ function buildXaos() {
 }
 $('bXaosReset').onclick = () => { for (const xf of app.layer().xforms) xf.modWeights = []; buildXaos(); changed('render', true); };
 
+// ------------------------------------------------------------------ image size presets (viewer and final render)
+const SIZE_PRESETS = [
+  ['16:9', [[3840, 2160, '4K'], [2560, 1440, 'QHD'], [1920, 1080, 'Full HD'], [1600, 900], [1280, 720, 'HD'], [960, 540], [640, 360]]],
+  ['16:10', [[2560, 1600], [1920, 1200], [1440, 900], [1280, 800]]],
+  ['4:3', [[1600, 1200], [1024, 768], [800, 600, 'JWildfire default'], [640, 480]]],
+  ['3:2', [[1800, 1200], [1200, 800]]],
+  ['1:1', [[2048, 2048], [1080, 1080], [1024, 1024], [800, 800], [512, 512]]],
+  ['4:5 portrait', [[1080, 1350], [800, 1000]]],
+  ['9:16 portrait', [[1080, 1920], [720, 1280]]],
+  ['21:9', [[2560, 1080]]],
+];
+// fill a <select> with the presets, grouped by aspect (values "WxH")
+function fillSizePresets(sel) {
+  for (const [group, sizes] of SIZE_PRESETS) {
+    const g = el('optgroup', { label: group });
+    for (const [w, h, note] of sizes) g.append(el('option', { value: w + 'x' + h, text: `${w}×${h}${note ? ' (' + note + ')' : ''}` }));
+    sel.append(g);
+  }
+}
+
 // ------------------------------------------------------------------ panels: Camera
 let camRows = [];
 function buildCamera() {
@@ -726,7 +755,20 @@ function buildCamera() {
   };
   wI.addEventListener('change', setSize); hI.addEventListener('change', setSize);
   sz.append(wI, el('span', { text: '×' }), hI);
-  box.append(sz);
+  // presets: the viewer takes the preset's shape; "Custom" when the size is none of them
+  const pr = el('div', { class: 'row' }, el('label', { text: 'Preset' }));
+  const sel = el('select', { id: 'selViewSize' });
+  sel.append(el('option', { value: '', text: 'Custom' }));
+  fillSizePresets(sel);
+  sel.value = f.width + 'x' + f.height;
+  if (sel.value !== f.width + 'x' + f.height) sel.value = '';
+  sel.addEventListener('change', () => {
+    if (!sel.value) return;
+    const [w, h] = sel.value.split('x').map(Number);
+    wI.value = w; hI.value = h; setSize();
+  });
+  pr.append(sel);
+  box.append(sz, pr);
   updateCamHint();
 }
 function refreshCamera() { for (const r of camRows) r.refresh(); }
@@ -920,6 +962,7 @@ function syncRenderSize() {
 $('rW').addEventListener('change', () => { if ($('cbKeepAspect').checked) $('rH').value = Math.round(+$('rW').value * app.flame.height / app.flame.width); });
 $('rH').addEventListener('change', () => { if ($('cbKeepAspect').checked) $('rW').value = Math.round(+$('rH').value * app.flame.width / app.flame.height); });
 $('rQ').addEventListener('change', () => { const q = parseFloat($('rQ').value); if (q > 0) { app.flame.sampleDensity = q; pushHistory(); } });
+fillSizePresets($('selSize'));
 $('selSize').addEventListener('change', () => {
   const v = $('selSize').value;
   if (v === 'flame') { $('rW').value = app.flame.width; $('rH').value = app.flame.height; }
