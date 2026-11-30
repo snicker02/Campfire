@@ -61,5 +61,15 @@ float c_pow(float x, float y) {
 }
 vec2 c_pow(vec2 x, vec2 y) { return vec2(c_pow(x.x, y.x), c_pow(x.y, y.y)); }
 vec3 c_pow(vec3 x, vec3 y) { return vec3(c_pow(x.x, y.x), c_pow(x.y, y.y), c_pow(x.z, y.z)); }
+// the dc_ variations (JWildfire's DC_BaseFunc): a 0..1 colour channel as its 0..255 integer (dbl2int; NaN -> 0 like
+// Java's (int) cast), the integer grey value, and the squared distance between two colours compared as those integers
+// (findKey); with the gradient read as integers / 256 (c_palrgb) this picks the same palette entry as the CPU
+int c_dc8(float v) { return isnan(v) ? 0 : int(clamp(floor(v * 256.0), 0.0, 255.0)); }
+ivec3 c_dbl2int(vec3 c) { return ivec3(c_dc8(c.x), c_dc8(c.y), c_dc8(c.z)); }
+float c_greyscale(float r, float g, float b) { return float(int(r * 0.299) + int(g * 0.587) + int(b * 0.114)) / 255.0; }
+int c_distance_color(float r, float g, float b, float pr, float pg, float pb) {
+  int dr = c_dc8(r) - c_dc8(pr), dg = c_dc8(g) - c_dc8(pg), db = c_dc8(b) - c_dc8(pb);
+  return dr * dr + dg * dg + db * db;
+}
 ${COMPLEX_GLSL}
 `;

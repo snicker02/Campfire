@@ -49,9 +49,9 @@ for (const f of fs.readdirSync(path.join(root, 'tools/gpu_manual')).filter(f => 
   const table = /^\/\/ table\b/m.test(txt) || undefined;
   manual.push({ table, cls: passCls.get(name), name, gpu: true, manual: true, code, codeZ: zx ? code + '\n' + zx[1] : code, fn, inv, state: st ? st[1].trim().split(/\s+/).map(Number) : undefined, sets: sets.length ? sets : undefined });
 }
-const CHECK = process.env.GPU_CHECK ? new Set(process.env.GPU_CHECK.split(',')) : null; // check these manual snippets only, write nothing
+const CHECK = process.env.GPU_CHECK ? new Set(process.env.GPU_CHECK.split(',')) : null; // check these variations only (manual snippets and dump entries; 'all' = every manual snippet), write nothing
 const L0 = srcs.flatMap(f => fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse));
-const L = (CHECK ? manual.filter(x => CHECK.has(x.name) || CHECK.has('all')) : [...L0.filter(x => !x.auto), ...manual, ...L0.filter(x => x.auto)]).filter(x => x.gpu && x.code && x.name);
+const L = (CHECK ? [...manual, ...L0.filter(x => !x.auto), ...L0.filter(x => x.auto)].filter(x => CHECK.has(x.name) || (CHECK.has('all') && x.manual)) : [...L0.filter(x => !x.auto), ...manual, ...L0.filter(x => x.auto)]).filter(x => x.gpu && x.code && x.name);
 for (const x of L) { x.key = x.cls + (x.auto ? '|auto' : x.manual ? '|manual' : ''); x.cls = x.cls.replace(/^auto:/, ''); }
 // hand-written replacements (same C dialect) where JWildfire's own GPU code differs from its Java code;
 // they go through the same translation and validation as everything else
@@ -63,6 +63,18 @@ float ang = (atan2f(__y, __x) + 2.f*M_PI_F*(float)rn) / n;
 __px += r2*cosf(ang); __py += r2*sinf(ang); __pz += r*z;`,
 };
 for (const x of L) if (OVERRIDES[x.name]) { x.code = x.codeZ = OVERRIDES[x.name]; x.fn = ''; }
+// the dc_ variations that run DC_BaseFunc.transform (no transform of their own): JWildfire's GPU code for them
+// keeps z at 0.5 instead of the colour's grey value (so scale_z / offset_z come out wrong), and some draw the
+// point from [-1, 1) instead of the Java's [-0.5, 0.5)
+const DC_BASE = new Set(["dc_booleans", "dc_cairotiles", "dc_fingerprint", "dc_fractcolor", "dc_gabornoise", "dc_glypho", "dc_kaleidocomplex", "dc_mandbrot", "dc_mandelbox2D", "dc_menger", "dc_moebiuslog", "dc_pentatiles", "dc_poincaredisc", "dc_quadtree", "dc_randomoctree", "dc_rotations", "dc_spacefold", "dc_squares", "dc_starsfield", "dc_sunflower", "dc_tesla", "dc_tree", "dc_truchet", "dc_turbulence", "dc_voronoise", "dc_vortex", "dc_warping", "dc_worley"]);
+// dc_ variations with a transform of their own that also take z from the grey value (JWildfire's GPU code: 0.5)
+const DC_GREY = new Set(["dc_acrilic", "dc_apollonian", "dc_circlesblue", "dc_circuits", "dc_code", "dc_ducks", "dc_fractaldots", "dc_gmandelbroot", "dc_grid3D", "dc_hexagons", "dc_hoshi", "dc_hyperbolictile", "dc_inversion", "dc_kaleidoscopic", "dc_kaliset", "dc_kaliset2", "dc_layers", "dc_mandala", "dc_portal", "dc_triantess"]);
+for (const x of L) {
+  if (!DC_BASE.has(x.name) && !DC_GREY.has(x.name)) continue;
+  const fix = (c) => (DC_BASE.has(x.name) ? c.replace(/\b([xy])\s*=\s*2\.0\s*\*\s*RANDFLOAT\(\)\s*-\s*1\.0\s*;/g, '$1=RANDFLOAT()-0.5;') : c)
+    .replace(/(color\s*=\s*\w+_getRGBColor\s*\([^;]*\);)/, '$1{int3 _dcg=dbl2int(color);z=greyscale((float)_dcg.x,(float)_dcg.y,(float)_dcg.z);}');
+  x.code = fix(x.code); if (x.codeZ) x.codeZ = fix(x.codeZ);
+}
 // post variations that read the affine-point symbols are ambiguous in the GPU template
 const EXCLUDE = new Set(['post_depth', 'post_smartcrop']);
 const cands = [], fails = {};
@@ -94,9 +106,20 @@ for (const x of L) {
     if (x.manual) console.log('manual: translate', x.name, e.message);
     const k = e instanceof Unsupported ? e.message.split(' ').slice(0, 3).join(' ') : 'CRASH ' + e.message;
     fails[k] = (fails[k] || 0) + 1;
+    if (process.env.GPU_WHY) console.log("WHY", x.name, "::", e.message.slice(0, 90));
   }
 }
+// the dc_ variations: also check their other colour modes (Gradient 1: the nearest gradient colour, 2: a gradient
+// index), not just the default direct colour
+for (const c of cands) {
+  if (!c.uses || !c.uses.rgb) continue;
+  const g = (c.params || []).find(p => /^gradient$/i.test(p));
+  if (g) { if (!c.sets) c.loose = true; c.sets = [...(c.sets || []), { [g]: 1 }, { [g]: 2 }]; }
+  // and z: scale_z / offset_z, then reset_z
+  if ((c.params || []).includes('scale_z')) { if (!c.sets) c.loose = true; c.sets = [...(c.sets || []), { scale_z: 0.6, offset_z: -0.2 }, { scale_z: 0.6, offset_z: 0.1, reset_z: 1 }]; } // loose: the usual 90% bar (the hand-written snippets' sets get 98%)
+}
 console.log(`translated ${cands.length} / ${L.length}`);
+if (process.env.GPU_WHY) process.exit(0); // GPU_WHY=1: list why each variation does not translate, then stop
 fs.mkdirSync('/tmp/gpuval', { recursive: true });
 fs.writeFileSync(path.join(root, 'tools/.gpu_cands.json'), JSON.stringify(cands));
 
@@ -126,7 +149,7 @@ for (const c of cands) {
   const iv = cands.find(d => d.pp === 'inv' && d.key === c.key.replace(/\|fwd$/, '|inv'));
   if (good.has(c.key) && iv && good.has(iv.key)) out[c.name] = { prio: 2, manual: true, table: c.table || undefined, state: c.state || undefined, params: c.params, code: c.code, codeZ: c.codeZ === c.code ? undefined : c.codeZ, inv: iv.code, fn: c.fn || undefined };
 }
-for (const c of cands) if (!c.pp && good.has(c.key) && !out[c.name]) out[c.name] = { prio: c.prio, auto: c.auto || undefined, manual: c.manual || undefined, table: c.table || undefined, state: c.state || undefined, zAdd: good.get(c.key).zAdd || undefined, params: c.params, code: c.code, codeZ: c.codeZ === c.code ? undefined : c.codeZ, fn: c.fn || undefined };
+for (const c of cands) if (!c.pp && good.has(c.key) && !out[c.name]) out[c.name] = { prio: c.prio, auto: c.auto || undefined, manual: c.manual || undefined, rgb: (c.uses && c.uses.rgb) || undefined, table: c.table || undefined, state: c.state || undefined, zAdd: good.get(c.key).zAdd || undefined, params: c.params, code: c.code, codeZ: c.codeZ === c.code ? undefined : c.codeZ, fn: c.fn || undefined };
 fs.mkdirSync(path.join(root, 'engine/gpu'), { recursive: true });
 fs.writeFileSync(path.join(root, 'engine/gpu/gpuvars.js'),
   '// GENERATED by tools/gpu_build.mjs from JWildfire\'s GPU variation code (LGPL-2.1-or-later).\n' +

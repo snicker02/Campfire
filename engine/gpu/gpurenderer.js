@@ -287,7 +287,9 @@ export class GPURenderer {
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, L.parTex);
       gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, L.nextTex);
       gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, L.p1[L.cur]);
+      gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, L.palTex);
       gl.uniform1i(u.uS0, 0); gl.uniform1i(u.uS1, 1); gl.uniform1i(u.uPar, 2); gl.uniform1i(u.uNext, 3); gl.uniform1i(u.uS3, 4);
+      if (u.uPalI) gl.uniform1i(u.uPalI, 5);
       gl.uniform1ui(u.uSeed, seed);
       gl.uniform1f(u.uDens2, L.density < 1 ? L.density * L.density : 1);
       gl.drawArrays(gl.TRIANGLES, 0, 3);

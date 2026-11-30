@@ -261,6 +261,17 @@ float cf_pattern(int type, float x, float y, float phase, float speed) {
 }
 `;
 
+// ------------------------------------------------------------------ direct colour (the dc_ variations)
+// c_palrgb: gradient entry t * 256 as JWildfire's 0..255 integers / 256 (the palette texture holds them * 200 / 256;
+// RGBPalette rounds); c_rgbpack: a direct colour (0..1 channels, as dbl2int) packed into the walker's colour float
+export const RGB_GLSL = `
+vec4 c_palrgb(float t) {
+  int i = isnan(t) ? 0 : int(clamp(floor(t * 256.0 + 0.5), 0.0, 255.0));
+  return vec4(floor(texelFetch(uPalI, ivec2(i, 0), 0).rgb * (256.0 / 200.0) + 0.5) / 256.0, 1.0);
+}
+float c_rgbpack(float r, float g, float b) { return -1.0 - float(c_dc8(r) * 65536 + c_dc8(g) * 256 + c_dc8(b)); }
+`;
+
 // ------------------------------------------------------------------ shader source
 const P = (k) => `PAR(${k})`;
 const fmtF = (v) => { const t = String(Number(v)); return /[.eE]/.test(t) ? t : t + '.0'; };
@@ -282,7 +293,7 @@ function xformFunc(name, x, preserveZ) {
   nx = ${P(b + 12)} * x + ${P(b + 14)} * z; nz = ${P(b + 13)} * x + ${P(b + 15)} * z; x = nx; z = nz;
   S_x = x + ${P(b + 4)} + ${P(b + 16)}; S_y = y + ${P(b + 5)} + ${P(b + 10)}; S_z = z + ${P(b + 11)} + ${P(b + 17)};
   S_x0 = S_x; S_y0 = S_y; S_z0 = S_z;
-  S_doHide = T_hide; S_pal = aCol;
+  S_doHide = T_hide; S_pal = aCol; S_useRgb = false;
   S_px = 0.0; S_py = 0.0; S_pz = 0.0;
   precalc();`);
   // pre, normal, post (as XForm.initTransform); a pre/post-inverse variation (priority 2) is in two groups: its
@@ -296,7 +307,7 @@ function xformFunc(name, x, preserveZ) {
       const XFI = { a: 0, b: 2, c: 4, d: 1, e: 3, f: 5 };
       code = code.replace(/@XF:(p?)([a-f])@/g, (m, q, l) => P(b + (q ? 18 : 0) + XFI[l])).replace(/@ST([0-2])@/g, (m, i) => 'W_st' + (v.slot + +i)).replace(/@TB@/g, String(v.tb)).replace(/@AMT@/g, P(v.off)).replace(/@P:([A-Za-z0-9_ ]+)@/g, (m, pn) => P(v.off + 1 + v.g.params.indexOf(pn)));
       lines.push('  {', code.split('\n').map(l => '    ' + l).join('\n'), '  }');
-      if (gi === 0) lines.push('  precalc();');
+      if (gi === 0) lines.push('  precalc(); S_useRgb = false;');
     }
   });
   // post affine
@@ -309,10 +320,14 @@ function xformFunc(name, x, preserveZ) {
   // the gradient index: the pattern types lay it out in space (TransformationPatternColorStep), PINGPONG and
   // CONTRAST only remap the lookup
   const PT = ['RADIAL', 'ANGULAR', 'SPIRAL', 'CHECKER', 'MOSAIC', 'VORONOI'];
+  // a direct colour (the dc_ variations) skips the gradient step, whatever the colour type, as on the CPU
+  // (XForm.transformPoint: !rgbColor); it travels in T_rgb as -1 - (R * 65536 + G * 256 + B) (c_rgbpack)
+  if (x.vars.some(v => v.g.rgb)) lines.push('  if (S_useRgb) T_rgb = c_rgbpack(S_cR, S_cG, S_cB); else {');
   if (PT.includes(ct)) lines.push(`  T_col = cf_pattern(${PT.indexOf(ct)}, T_x, T_y, ${P(b + 37)}, ${P(b + 38)}); T_rgb = T_col;`);
   else if (ct === 'PINGPONG') lines.push('  T_rgb = cf_pingpong(S_pal);');
   else if (ct === 'CONTRAST') lines.push('  T_rgb = cf_contrast(S_pal);');
-  else if (x.colorType !== 'NONE') lines.push('  T_rgb = S_pal;');
+  else if (x.colorType !== 'NONE') lines.push('  T_rgb = max(S_pal, 0.0);'); // a negative index is entry 0 (CPU), and never reads as a direct colour
+  if (x.vars.some(v => v.g.rgb)) lines.push('  }');
   lines.push('}');
   return lines.join('\n');
 }
@@ -328,7 +343,7 @@ export function iterateShader(flame, packed) {
   const opac = packed.xfs.map((x, i) => `${i ? 'else ' : ''}if (k == ${i}) op = ${P(x.base + 39)};`).join(' ');
   return `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
-uniform sampler2D uS0, uS1, uPar, uNext, uS3;
+uniform sampler2D uS0, uS1, uPar, uNext, uS3, uPalI;
 uniform uint uSeed;
 uniform float uDens2;
 layout(location=0) out vec4 o0;
@@ -346,8 +361,10 @@ float PAR(int k) { return texelFetch(uPar, ivec2(k & ${PAR_W - 1}, k >> ${Math.l
 float PART(int b, int i) { return PAR(b + i); }
 ${GLSL_PRELUDE}
 ${COLOR_GLSL}
+${RGB_GLSL}
 float S_x, S_y, S_z, S_px, S_py, S_pz, S_pal, S_r2, S_r, S_rinv, S_phi, S_theta, S_x0, S_y0, S_z0;
-bool S_doHide;
+bool S_doHide, S_useRgb;
+float S_cR, S_cG, S_cB, S_cA;   // a direct colour, 0..1 (__colorR ...)
 float W_st0, W_st1, W_st2;   // per-walker variation state, kept in o3.yzw
 float T_x, T_y, T_z, T_col, T_rgb; bool T_hide;
 void precalc() {
@@ -486,9 +503,15 @@ ${postCode}
   float ty = sy - uTile0;
   if (ty < 0.0 || ty >= uTileH) { off(); return; }
   float c = texelFetch(uP1, t, 0).x;
-  float fi = trunc(c * 254.0 + 0.5);
-  int idx = isnan(fi) ? 0 : int(clamp(fi, 0.0, 255.0));
-  vCol = vec4(texelFetch(uPal, ivec2(idx, 0), 0).rgb * uLw, 1.0);
+  if (c <= -0.5) {
+    // a direct colour (c_rgbpack): JWildfire's 0..255 integers go to the raster as they are (FlameIterator)
+    int p = int(round(-c)) - 1;   // -c is 1 + the packed value, an exact integer up to 2^24 (white): no fractions
+    vCol = vec4(float(p >> 16), float((p >> 8) & 255), float(p & 255), 1.0) * vec4(uLw, uLw, uLw, 1.0);
+  } else {
+    float fi = trunc(c * 254.0 + 0.5);
+    int idx = isnan(fi) ? 0 : int(clamp(fi, 0.0, 255.0));
+    vCol = vec4(texelFetch(uPal, ivec2(idx, 0), 0).rgb * uLw, 1.0);
+  }
   gl_Position = vec4(-1.0 + 2.0 * (sx + 0.5) / uRW, -1.0 + 2.0 * (ty + 0.5) / uTileH, 0.0, 1.0);
   gl_PointSize = 1.0;
 }`;
