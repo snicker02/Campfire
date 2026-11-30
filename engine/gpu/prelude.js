@@ -19,6 +19,19 @@ float c_fmod(float x, float y) { return x - y * trunc(x / y); }
 float c_round(float x) { return x < 0.0 ? -floor(-x + 0.5) : floor(x + 0.5); }
 int c_lround(float x) { return int(c_round(x)); }
 int j_round(float x) { return int(floor(x + 0.5)); }
+// Java's int / and % (toward zero; GLSL ES leaves negative operands undefined)
+int j_idiv(int a, int b) { int q = abs(a) / abs(b); return (a < 0) != (b < 0) ? -q : q; }
+int j_imod(int a, int b) { return a - j_idiv(a, b) * b; }
+// js.glsl.G.smoothstep: the formula, also for reversed edges (GLSL's smoothstep is undefined there)
+float c_gsmooth(float e0, float e1, float x) { float t = clamp((x - e0) / (e1 - e0), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+vec2 c_gsmooth(float e0, float e1, vec2 x) { return vec2(c_gsmooth(e0, e1, x.x), c_gsmooth(e0, e1, x.y)); }
+vec3 c_gsmooth(float e0, float e1, vec3 x) { return vec3(c_gsmooth(e0, e1, x.x), c_gsmooth(e0, e1, x.y), c_gsmooth(e0, e1, x.z)); }
+vec4 c_gsmooth(float e0, float e1, vec4 x) { return vec4(c_gsmooth(e0, e1, x.x), c_gsmooth(e0, e1, x.y), c_gsmooth(e0, e1, x.z), c_gsmooth(e0, e1, x.w)); }
+vec2 c_gsmooth(vec2 e0, vec2 e1, vec2 x) { return vec2(c_gsmooth(e0.x, e1.x, x.x), c_gsmooth(e0.y, e1.y, x.y)); }
+vec3 c_gsmooth(vec3 e0, vec3 e1, vec3 x) { return vec3(c_gsmooth(e0.x, e1.x, x.x), c_gsmooth(e0.y, e1.y, x.y), c_gsmooth(e0.z, e1.z, x.z)); }
+// js.glsl mat2 carried as a vec4 of its columns (a00, a10, a01, a11): m * v and v * m
+vec2 c_m2v(vec4 m, vec2 v) { return vec2(m.x * v.x + m.z * v.y, m.y * v.x + m.w * v.y); }
+vec2 c_vm2(vec2 v, vec4 m) { return vec2(v.x * m.x + v.y * m.y, v.x * m.z + v.y * m.w); }
 int c_lrint(float x) { return int(roundEven(x)); }
 float c_log10(float x) { return log(x) * 0.4342944819032518; }
 float c_log1p(float x) { return log(1.0 + x); }

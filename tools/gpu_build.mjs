@@ -52,7 +52,7 @@ for (const f of fs.readdirSync(path.join(root, 'tools/gpu_manual')).filter(f => 
 const CHECK = process.env.GPU_CHECK ? new Set(process.env.GPU_CHECK.split(',')) : null; // check these variations only (manual snippets and dump entries; 'all' = every manual snippet), write nothing
 const L0 = srcs.flatMap(f => fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse));
 const L = (CHECK ? [...manual, ...L0.filter(x => !x.auto), ...L0.filter(x => x.auto)].filter(x => CHECK.has(x.name) || (CHECK.has('all') && x.manual)) : [...L0.filter(x => !x.auto), ...manual, ...L0.filter(x => x.auto)]).filter(x => x.gpu && x.code && x.name);
-for (const x of L) { x.key = x.cls + (x.auto ? '|auto' : x.manual ? '|manual' : ''); x.cls = x.cls.replace(/^auto:/, ''); }
+for (const x of L) { x.key = x.cls + (x.auto ? '|auto' : x.manual ? '|manual' : '') + (x.src ? '|' + x.src : ''); x.cls = x.cls.replace(/^auto:/, ''); }
 // hand-written replacements (same C dialect) where JWildfire's own GPU code differs from its Java code;
 // they go through the same translation and validation as everything else
 const OVERRIDES = {
