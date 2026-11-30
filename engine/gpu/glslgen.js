@@ -30,9 +30,12 @@ function turtleSize(name, params) {
 // ringer's hide_inner puts the point back at the variation's previous output: on the CPU that is one long orbit per
 // thread, which can settle on a single point; GPU walkers each keep their own, which doesn't
 const RINGER_HIDE = { test: (p) => Math.round(Number(p.hide_inner) || 0) !== 0, why: 'hide_inner (keeps its previous output)' };
+// nBlur with stripes: the GPU code gives the CPU's points on the validator's random sequences, but whole renders
+// show a faint fill in some stripe gaps that the CPU doesn't have (cause not found yet): striped nBlur stays on the CPU
+const NBLUR_STRIPES = { test: (p) => Math.round(Number(p.numStripes) || 0) !== 0, why: 'stripes' };
 export const CPU_ONLY_WHEN = {
-  ringer: RINGER_HIDE,
-  koch_js: TURTLE, hilbert_js: TURTLE, dragon_js: TURTLE, gosperisland_js: TURTLE, htree_js: TURTLE, tree_js: TURTLE, dla_wf: TURTLE, snowflake_wf: TURTLE,
+  ringer: RINGER_HIDE, nBlur: NBLUR_STRIPES,
+  koch_js: TURTLE, hilbert_js: TURTLE, dragon_js: TURTLE, gosperisland_js: TURTLE, htree_js: TURTLE, tree_js: TURTLE, rsquares_js: TURTLE, brownian_js: TURTLE, dla_wf: TURTLE, snowflake_wf: TURTLE,
   // the fract_* buddhabrot mode follows one orbit per walker (current and start point, count, a flag): more state
   // than a GPU walker carries (MAX_STATE); the normal mode is on the GPU (tools/jwf_more/make_gpu_fract.mjs)
   fract_dragon_wf: BUDDHA, fract_julia_wf: BUDDHA, fract_mandelbrot_wf: BUDDHA, fract_meteors_wf: BUDDHA, fract_pearls_wf: BUDDHA, fract_salamander_wf: BUDDHA,
