@@ -82,7 +82,9 @@ export async function validate(cands) {
       // a variation with a table: the numbers its CPU instance computes, in a texture
       let tabTex = null;
       if (c.table) {
-        const t = instanceTable(c.name, null, null, inst0);
+        // an instance with every parameter set (some build their table in setParameter, e.g. the turtle curves' level)
+        const tf = new C(); pn.forEach((n, i) => { if (!n.endsWith('__lo')) tf.setParameter(n, pv[i]); });
+        const t = instanceTable(c.name, null, null, tf);
         const h = Math.max(1, Math.ceil(t.length / 4096)), data = new Float32Array(4096 * h); data.set(t);
         tabTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tabTex);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, 4096, h, 0, gl.RED, gl.FLOAT, data);
@@ -100,7 +102,7 @@ layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=
 int g_ri; int g_pi;
 uint g_s;
 float rnd() {
-${stat ? `g_s = g_s * 747796405u + 2891336453u; uint w = ((g_s >> ((g_s >> 28u) + 4u)) ^ g_s) * 277803737u; w = (w >> 22u) ^ w; g_s = w; return float(w >> 8) * (1.0 / 16777216.0);` : `float v = texelFetch(uRnd, ivec2(g_ri, g_pi), 0).r; g_ri++; return v;`}
+${stat ? `g_s = g_s * 747796405u + 2891336453u; uint w = ((g_s >> ((g_s >> 28u) + 4u)) ^ g_s) * 277803737u; w = (w >> 22u) ^ w; g_s = w; return float(w >> 8) * (1.0 / 16777216.0);` : `if (g_ri >= ${NR}) { g_s = g_s * 747796405u + 2891336453u; uint w = ((g_s >> ((g_s >> 28u) + 4u)) ^ g_s) * 277803737u; w = (w >> 22u) ^ w; g_s = w; return float(w >> 8) * (1.0 / 16777216.0); } float v = texelFetch(uRnd, ivec2(g_ri, g_pi), 0).r; g_ri++; return v;`}
 }
 ${GLSL_PRELUDE}
 ${RGB_GLSL}
@@ -150,7 +152,8 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
         let f = new C();
         pn.forEach((n, i) => { if (!n.endsWith('__lo')) f.setParameter(n, pv[i]); });
         let seq = null, k = 0;
-        const ctx = { random: (n) => { const v = seq[k++]; return n === undefined ? v : Math.trunc(v * n); }, isPreserveZCoordinate: () => preserveZ, isPreview: () => false, getFrame: () => 1, getThreadId: () => 0 };
+        // past the point's 64 numbers (retry loops): a generator of its own, so a loop can't run out
+        const ctx = { random: (n) => { const v = k < seq.length ? seq[k++] : R2(); return n === undefined ? v : Math.trunc(v * n); }, isPreserveZCoordinate: () => preserveZ, isPreview: () => false, getFrame: () => 1, getThreadId: () => 0 };
         seq = rnd.subarray(0, NR); k = 0;
         f.init(ctx, null, xf, amount);
         let matched = 0, total = 0, firstBad = null;

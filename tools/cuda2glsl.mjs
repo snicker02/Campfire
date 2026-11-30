@@ -426,10 +426,15 @@ class Compiler {
         continue;
       }
       if (t.v === '->') {
-        // p->re where p is a Complex* parameter (an inout struct in GLSL)
-        if (e.type !== 'Complex' || !e.ptr) fail('->');
+        // p->re where p is a Complex* parameter (an inout struct in GLSL); p->x where p is a float3* (an inout vec3)
+        if (!e.ptr || (e.type !== 'Complex' && !isVec(e.type))) fail('->');
         this.next();
         const m = this.next().v;
+        if (isVec(e.type)) {
+          if (!/^[xyzw]$/.test(m) || 'xyzw'.indexOf(m) >= +e.type.slice(3)) fail('vector member ' + m);
+          e = { code: `${e.code}.${m}`, type: 'float', lvalue: true };
+          continue;
+        }
         if (!COMPLEX_FIELDS.includes(m)) fail('Complex member ' + m);
         e = { code: `${e.code}.${m}`, type: 'float', lvalue: true };
         continue;
@@ -716,7 +721,7 @@ export function compileHelpers(fnSrc, varName, lib = false) {
       if (pt === undefined) fail('helper param type ' + toks[q].v);
       q++;
       let ptr = false;
-      if (toks[q].v === '*') { if (pt !== 'float' && pt !== 'int' && pt !== 'Complex') fail('pointer param type'); ptr = true; q++; }
+      if (toks[q].v === '*') { if (pt !== 'float' && pt !== 'int' && pt !== 'Complex' && !isVec(pt)) fail('pointer param type'); ptr = true; q++; }
       else if (toks[q].v === '&') fail('reference param');
       params.push({ type: pt, name: toks[q].v, ptr });
       p = q + 1;

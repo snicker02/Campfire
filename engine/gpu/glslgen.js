@@ -6,7 +6,7 @@
 import { GPU_VARS } from './gpuvars.js';
 import { GLSL_PRELUDE } from './prelude.js';
 import { createVariation, resolveName } from '../variations/registry.js';
-import { tableFor } from './gputables.js';
+import { tableFor, instanceTable, TURTLE_MAX } from './gputables.js';
 import { javaFlame, PostSymmetryGroupWFFunc, ConformalMapWFFunc, ConformalMap, POST_SYMMETRY_TYPES, POST_KINDS } from '../postsym.js';
 import { COLOR_TYPES, isDiffusionVariant, isPattern } from '../colortypes.js';
 
@@ -19,7 +19,16 @@ export const MAX_STATE = 3; // per-walker floats for variations that remember so
 
 // variations whose GPU code covers only some of their settings: the rest render on the CPU
 const BUDDHA = { test: (p) => Math.round(Number(p.buddhabrot_mode) || 0) > 0, why: 'buddhabrot mode' };
+// a curve whose point table would be larger than TURTLE_MAX floats (the CPU instance is built to count)
+const TURTLE = { test: (p) => { const n = turtleSize(p.__name, p); return !(n > 0) || n > TURTLE_MAX; }, why: 'curve too large for the GPU' };
+const turtleSizes = new Map();
+function turtleSize(name, params) {
+  const key = name + JSON.stringify(params);
+  if (!turtleSizes.has(key)) { try { turtleSizes.set(key, instanceTable(name, Object.fromEntries(Object.entries(params).filter(([k]) => k !== '__name'))).length); } catch (e) { turtleSizes.set(key, 0); } if (turtleSizes.size > 64) turtleSizes.delete(turtleSizes.keys().next().value); }
+  return turtleSizes.get(key);
+}
 export const CPU_ONLY_WHEN = {
+  koch_js: TURTLE, hilbert_js: TURTLE, dragon_js: TURTLE, gosperisland_js: TURTLE, htree_js: TURTLE,
   // the fract_* buddhabrot mode follows one orbit per walker (current and start point, count, a flag): more state
   // than a GPU walker carries (MAX_STATE); the normal mode is on the GPU (tools/jwf_more/make_gpu_fract.mjs)
   fract_dragon_wf: BUDDHA, fract_julia_wf: BUDDHA, fract_mandelbrot_wf: BUDDHA, fract_meteors_wf: BUDDHA, fract_pearls_wf: BUDDHA, fract_salamander_wf: BUDDHA,
@@ -52,7 +61,7 @@ export function gpuUnsupportedReason(flame) {
         if (!g) { bad.add(v.name); continue; }
         // settings the GPU code doesn't cover (CPU_ONLY_WHEN)
         const cw = CPU_ONLY_WHEN[n];
-        if (cw && cw.test(v.params || {})) { bad.add(v.name + ' (' + cw.why + ')'); continue; }
+        if (cw && cw.test({ ...(v.params || {}), __name: n })) { bad.add(v.name + ' (' + cw.why + ')'); continue; }
         // a pre/post-inverse variation needs its inverse part too (tools/gpu_manual: "// inverse")
         if (g.prio === -2 || (g.prio === 2 && !g.inv)) { bad.add(v.name + ' (pre/post inverse)'); continue; }
         // a priority override that moves a variation out of its natural group ("enforced") stays on the CPU
@@ -163,7 +172,7 @@ function packXForm(xf, fin, arr, st) {
     let tb = -1;
     if (g.table) { tb = arr.length; const t = tableFor(resolveName(v.name), v); for (let i = 0; i < t.length; i++) arr.push(t[i]); }
     const slot = st.init.length;
-    if (g.state) st.init.push(...g.state);
+    if (g.state) st.init.push(...(g.stateReset || g.state));
     vars.push({ g, off, slot, tb });
   }
   return { base, colorType, vars };
