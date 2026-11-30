@@ -31,6 +31,7 @@ const VDIR = path.join(SRC, 'org/jwildfire/create/tina/variation');
 
 
 class Skip extends Error {}
+class Retry extends Error {}
 const skip = (m) => { throw new Skip(m); };
 
 // ------------------------------------------------------------------------------------------------ classes
@@ -57,6 +58,40 @@ function loadChain(decl) {
 
 // ------------------------------------------------------------------------------------------------ types
 // 'float' 'int' 'bool' 'vec2' 'vec3' 'vec4' 'mat2' 'void', arrays 'float[]' / 'int[]' / 'vec2[]' ...
+// small inner classes of doubles only (Point x y, Point3D, SinCosPair s c, Bubble x y z radius): vectors, the fields
+// their components in order (VALUE: class -> { t, fields }, VCOMP: field name -> component)
+let VALUE = new Map(), VCOMP = new Map();
+function valueClasses(decl) {
+  VALUE = new Map(); VCOMP = new Map();
+  for (const c of decl.inner || []) {
+    if (c.kind !== 'class' || c.methods.length || c.inner.length || (c.inits && c.inits.length)) continue;
+    const fs_ = c.fields.filter(f => !f.mods.has('static'));
+    if (c.fields.some(f => f.mods.has('static') && f.name !== 'serialVersionUID')) continue;
+    if (fs_.length < 2 || fs_.length > 4 || fs_.some(f => !['double', 'float'].includes(f.type.name) || f.type.dims || f.init)) continue;
+    const names = fs_.map(f => f.name);
+    // constructors: none, or ones that set every field from its parameters
+    let ok = true; const ctors = [];
+    for (const k of c.ctors) {
+      const map = new Map();
+      for (const st of k.body.stmts) {
+        const e = st.k === 'expr' && st.e;
+        if (!e || e.k !== 'assign' || e.op !== '=' || e.lhs.k !== 'field' || e.lhs.target.k !== 'this' || e.rhs.k !== 'name') { ok = false; break; }
+        map.set(e.lhs.name, k.params.findIndex(q => q.name === e.rhs.name));
+      }
+      if (!ok) break;
+      if (k.params.length === 0 && map.size === 0) continue;
+      if (map.size !== names.length || k.params.length !== names.length || names.some(n => !(map.get(n) >= 0))) { ok = false; break; }
+      ctors.push(names.map(n => map.get(n)));
+    }
+    if (!ok) continue;
+    const t = ['', '', 'vec2', 'vec3', 'vec4'][names.length];
+    let clash = false;
+    names.forEach((n, i) => { const comp = 'xyzw'[i]; if (/^[xyzw]$/.test(n) && n !== comp) clash = true; if (VCOMP.has(n) && VCOMP.get(n) !== comp) clash = true; });
+    if (clash) continue;
+    names.forEach((n, i) => VCOMP.set(n, 'xyzw'[i]));
+    VALUE.set(c.name, { t, fields: names, ctors });
+  }
+}
 function jtype(t) {
   if (!t) return 'void';
   let base;
@@ -67,6 +102,7 @@ function jtype(t) {
   else if (t.name === 'XYZPoint') base = 'pt';   // a temporary point: its x y z, as a float3
   else if (t.name === 'MarsagliaRandomGenerator') base = 'mrng';
   else if (t.name === 'DoublePoint2D') base = 'vec2';   // the turtle curves' point class: x y
+  else if (VALUE.has(t.name)) base = VALUE.get(t.name).t;
   else if (t.name === 'List' || t.name === 'ArrayList') base = 'list';   // a local List<double[]>: fixed-capacity arrays   // JWildfire's seeded generator: two int states
   else base = 'obj:' + t.name;
   if (t.dims > 1) skip('array dims');
@@ -122,7 +158,8 @@ function build(name, file) {
   if (decl.kind !== 'class') skip('kind');
   // inner classes: only the turtle-curve helpers (their point list becomes a table, see TURTLE below)
   const TURTLE_CLASSES = new Set(['Turtle', 'DoublePoint2D', 'DynamicArray', 'Hilbert']);
-  if (decl.inner && decl.inner.some(c => !TURTLE_CLASSES.has(c.name))) skip('inner classes');
+  valueClasses(decl);
+  if (decl.inner && decl.inner.some(c => !TURTLE_CLASSES.has(c.name) && !VALUE.has(c.name))) skip('inner classes');
   const turtle = decl.inner && decl.inner.some(c => c.name === 'DynamicArray');
   const chain = loadChain(decl);
   for (const c of chain.slice(1)) if (c.inner && c.inner.length) skip('inner classes in base');
@@ -154,6 +191,7 @@ function build(name, file) {
   const info = variationInfo(name);
   const pnames = info.params.map(p => p.name);
   const paramField = new Map(); // field -> parameter name
+  const paramWritten = new Set(); // parameter fields transform changes (locals, see fieldExpr)
   const scanSet = (st, pn, pv) => {
     if (!st) return;
     if (st.k === 'block') { for (const s of st.stmts) scanSet(s, pn, pv); return; }
@@ -203,6 +241,14 @@ function build(name, file) {
   function fieldExpr(fname, ctx) {
     const f = fields.get(fname);
     const ft = jtype(f.type);
+    if (paramField.has(fname) && paramWritten.has(fname)) {
+      // a parameter transform changes (hopalong's x0 y0, truchet2's seed): a local from the parameter, kept per
+      // walker when it is read before it is changed (state, see make)
+      if (!['float', 'int', 'bool'].includes(ft)) skip('parameter type ' + ft);
+      fieldUse.add(fname);
+      if (ctx.helper) ctx.helper.uses.add('f:' + fname);
+      return { c: `f_${fname}`, t: ft, field: fname };
+    }
     if (paramField.has(fname)) {
       const pn = paramField.get(fname);
       const raw = ctx.helper ? `p_${pn.replace(/[^A-Za-z0-9_]/g, '_')}` : `__${N}_${pn.replace(/[^A-Za-z0-9_]/g, '_')}`;
@@ -223,7 +269,7 @@ function build(name, file) {
         if (ctx.helper) ctx.helper.arrays.add(fname); else ctx.topArrays.add(fname);
         return { c: `ca_${fname}`, t: ft, n: items.length };
       }
-      if (f.init) { const r = expr(f.init, { ...ctx, scopes: [new Map()], helper: null }); if (r.lit !== undefined || /^[-0-9.eE()]+$/.test(r.c)) return { c: conv(r, ft), t: ft }; }
+      if (f.init) { const r = expr(f.init, { ...ctx, scopes: [new Map()], helper: null }); if (r.lit !== undefined || /^[-0-9.eE()]+$/.test(r.c)) return { c: conv(r, ft), t: ft }; if (isNum(r.t) && !/__|\bf_|ca_|RANDFLOAT|\bh_/.test(r.c)) return { c: `(${conv(r, ft)})`, t: ft }; }
     }
     if (f.mods.has('static')) skip('static field ' + fname);
     if (ft === 'mrng') { if (ctx.helper) skip('seeded generator in a helper'); fieldUse.add(fname); return { c: fname, t: 'mrng', field: fname }; }
@@ -312,7 +358,7 @@ function build(name, file) {
       if (tgt.name === ctx.tr.xform) skip('xform');
     }
     if (e.name === 'frac' && e.args.length === 1 && (!tgt || tname === 'MathLib') && !findMethod('frac', 1)) { const h = hashCall(e.args[0], ctx); if (h) return { c: `c_dftfrac(${h})`, t: 'float' }; }
-    if (tname && /^(Math|MathLib|FastMath|StrictMath)$/.test(tname) || (!tgt && !findMethod(e.name, e.args.length) && (MATHF[e.name] || ['sqr', 'min', 'max', 'round', 'fmod', 'atan2', 'sin', 'cos', 'toRadians', 'toDegrees', 'frac'].includes(e.name)))) {
+    if (tname && /^(Math|MathLib|FastMath|StrictMath)$/.test(tname) || (!tgt && !findMethod(e.name, e.args.length) && (MATHF[e.name] || ['sqr', 'iabs', 'min', 'max', 'round', 'fmod', 'atan2', 'sin', 'cos', 'toRadians', 'toDegrees', 'frac'].includes(e.name)))) {
       const as = args();
       const nm = e.name;
       if (nm === 'sqr') { const a = conv(as[0], 'float'); return { c: `((${a})*(${a}))`, t: 'float' }; }
@@ -321,6 +367,8 @@ function build(name, file) {
         return { c: `f${nm}f(${conv(as[0], 'float')}, ${conv(as[1], 'float')})`, t: 'float' };
       }
       if (nm === 'abs') return as[0].t === 'int' ? { c: `abs(${as[0].c})`, t: 'int' } : { c: `fabsf(${conv(as[0], 'float')})`, t: 'float' };
+      if (nm === 'random' && !as.length) return { c: 'RANDFLOAT()', t: 'float' };
+      if (nm === 'iabs') return { c: `abs(${conv(as[0], 'int')})`, t: 'int' };
       if (nm === 'round') return { c: `j_round(${conv(as[0], 'float')})`, t: 'int' };
       if (nm === 'toRadians') return { c: `(${conv(as[0], 'float')} * (PI / 180.0))`, t: 'float' };
       if (nm === 'toDegrees') return { c: `(${conv(as[0], 'float')} * (180.0 / PI))`, t: 'float' };
@@ -463,10 +511,11 @@ function build(name, file) {
       if (p.type.name === 'FlameTransformationContext') return null;
       const pt = jtype(p.type);
       if (pt.endsWith('[]')) skip('array argument');
-      if (pt === 'pt' && h0.ptrParams.has(p.name)) {
+      if ((pt === 'pt' || isVec(pt)) && h0.ptrParams.has(p.name)) {
         // a point the helper changes: &local, or a pointer parameter passed on
         if (as[k].ptr) return as[k].name;
-        if (as[k].local && as[k].t === 'pt') return `&${as[k].local}`;
+        if (as[k].local && as[k].t === pt) return `&${as[k].local}`;
+        if (as[k].field && as[k].t === pt && !ctx.helper) return `&f_${as[k].field}`;
         skip('point argument');
       }
       return conv(as[k], pt);
@@ -484,12 +533,12 @@ function build(name, file) {
     for (const p of md.params) {
       if (p.type.name === 'FlameTransformationContext') { hctx = p.name; continue; }
       const pt = jtype(p.type);
-      if (pt === 'pt') {
+      if (pt === 'pt' || (VALUE.has(p.type.name) && !p.type.dims)) {
         const nm = p.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         const written = new RegExp(`"k":"(assign","op":"[^"]*","lhs|preinc","op":"[^"]*","e|postinc","op":"[^"]*","e)":\\{"k":"field","target":\\{"k":"name","name":"${nm}"`).test(bodyJson)
           || new RegExp(`"k":"call","target":\\{"k":"name","name":"${nm}"[^}]*\\},"name":"assign"`).test(bodyJson)
           || new RegExp(`"args":\\[[^\\]]*\\{"k":"name","name":"${nm}"`).test(bodyJson);
-        if (written) { rec.ptrParams.add(p.name); scope.set(p.name, { t: 'pt', ptr: true }); continue; }
+        if (written) { rec.ptrParams.add(p.name); scope.set(p.name, { t: pt, ptr: true }); continue; }
       }
       scope.set(p.name, pt);
     }
@@ -505,6 +554,13 @@ function build(name, file) {
     const as = e.args.map(a => expr(a, ctx));
     const t = e.type === 'XYZPoint' ? 'pt' : e.type === 'DoublePoint2D' ? 'vec2' : e.type;
     if (e.type === 'DoublePoint2D') { if (as.length) skip('DoublePoint2D args'); return { c: 'make_float2(0.0, 0.0)', t: 'vec2' }; }
+    if (VALUE.has(e.type)) {
+      const V = VALUE.get(e.type), n = V.fields.length;
+      if (!as.length) return { c: `make_float${n}(${Array(n).fill('0.0').join(', ')})`, t: V.t };
+      const k = V.ctors.find(m => m.length === as.length);
+      if (!k) skip('value class constructor');
+      return { c: `make_float${n}(${k.map(i => conv(as[i], 'float')).join(', ')})`, t: V.t };
+    }
     if (t === 'pt') { if (as.length) skip('XYZPoint ctor args'); return { c: 'make_float3(0.0, 0.0, 0.0)', t: 'pt' }; }
     if (isVec(t)) {
       const n = VN[t];
@@ -553,7 +609,8 @@ function build(name, file) {
         if (e.target.k === 'name' && (e.target.name === decl.name || chain.some(c => c.name === e.target.name)) && fields.has(e.name)) return fieldExpr(e.name, ctx);
         const r = expr(e.target, ctx);
         if (r.t === 'pt') { if (!/^[xyz]$/.test(e.name)) skip('point temporary field ' + e.name); return { c: r.ptr ? `${r.name}->${e.name}` : `${r.c}.${e.name}`, t: 'float' }; }
-        if (isVec(r.t) && /^[xyzw]$/.test(e.name) && 'xyzw'.indexOf(e.name) < VN[r.t]) return { c: `${r.c}.${e.name}`, t: 'float', lv: r.lv };
+        if (isVec(r.t) && !/^[xyzw]$/.test(e.name) && VCOMP.has(e.name) && 'xyzw'.indexOf(VCOMP.get(e.name)) < VN[r.t]) return { c: r.ptr ? `${r.name}->${VCOMP.get(e.name)}` : `${r.c}.${VCOMP.get(e.name)}`, t: 'float', lv: r.lv };
+        if (isVec(r.t) && /^[xyzw]$/.test(e.name) && 'xyzw'.indexOf(e.name) < VN[r.t]) return { c: r.ptr ? `${r.name}->${e.name}` : `${r.c}.${e.name}`, t: 'float', lv: r.lv };
         // js.glsl's r g b (a) are fields of their own, which every constructor sets to x y z (w) (copyColor): the same
         // values as long as nothing changes a component or r g b in place
         if ((r.t === 'vec3' && /^[rgb]$/.test(e.name)) || (r.t === 'vec4' && /^[rgba]$/.test(e.name))) { if (rgbWritten) skip('vector r g b written'); track.rgbRead = true; return { c: `${r.c}.${'xyzw'['rgba'.indexOf(e.name)]}`, t: 'float' }; }
@@ -597,6 +654,7 @@ function build(name, file) {
         if (['==', '!=', '<', '>', '<=', '>='].includes(op)) {
           if (a.t === 'bool' || b.t === 'bool') return { c: `(${a.c} ${op} ${b.c})`, t: 'bool' };
           const t = a.t === 'int' && b.t === 'int' ? 'int' : 'float';
+          if ((op === '==' || op === '!=') && isVec(a.t) && a.t === b.t) { const cs = 'xyzw'.slice(0, VN[a.t]).split('').map(k => `(${a.c}).${k} == (${b.c}).${k}`).join(' && '); return { c: op === '==' ? `(${cs})` : `(!(${cs}))`, t: 'bool' }; }
           if (!isNum(a.t) || !isNum(b.t)) skip('compare ' + a.t);
           return { c: `(${conv(a, t)} ${op} ${conv(b, t)})`, t: 'bool' };
         }
@@ -630,7 +688,11 @@ function build(name, file) {
   const strip = (x) => JSON.parse(JSON.stringify(x, (k, v) => k === 'line' ? undefined : v));
   function checkWrite(l, ctx) {
     if (l.field) { if (ctx.helper) skip('helper writes field ' + l.field); ctx.written && ctx.written.add(l.field); }
-    if (/^__[A-Za-z0-9_]+_/.test(l.c) && !/^__p?[xyz]$/.test(l.c)) skip('writes a parameter');
+    if ((/^__[A-Za-z0-9_]+_/.test(l.c) || /^\(\(int\)__[A-Za-z0-9_]+\)$/.test(l.c) || /^\(__[A-Za-z0-9_]+ != 0\.0\)$/.test(l.c)) && !/^__p?[xyz]$/.test(l.c)) {
+      const pf = [...paramField].find(([f, pn]) => new RegExp(`__${N}_${pn.replace(/[^A-Za-z0-9_]/g, '_')}\\b`).test(l.c));
+      if (pf && !ctx.helper && !paramWritten.has(pf[0])) { paramWritten.add(pf[0]); throw new Retry(); }
+      skip('writes a parameter');
+    }
   }
   function assign(e, ctx) {
     if (e.lhs.k === 'name' && ctx.inits) ctx.inits.delete(e.lhs.name);
@@ -814,6 +876,7 @@ function build(name, file) {
   const tp = trF.md.params.map(p => p.name);
   const tr = { ctx: tp[0], xform: tp[1], aff: tp[2], var: tp[3], amount: tp[4] };
   const initF = findMethod('init', 4);
+  const stateVals = { v: [] };
   const make = (z) => {
     helpers.clear(); fieldUse.clear(); constArrays.clear(); usesMars.v = false;
     const topArrays = new Set();
@@ -840,11 +903,41 @@ function build(name, file) {
       const f = fields.get(fname);
       const t = jtype(f.type);
       if (t === 'mrng') { decls.push(`int f_${fname}_u = 12244355;`, `int f_${fname}_v = 34384;`); continue; }
-      let v = f.init ? conv(expr(f.init, { scopes: [new Map()], helper: null, z, tr: null, topArrays, loops: 0 }), t) : (t === 'float' ? '0.0' : t === 'int' ? '0' : t === 'bool' ? 'false' : (t === 'mat3' ? 'make_mat3(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)' : `make_${ctype(t)}(${Array(t === 'mat2' ? 4 : VN[t]).fill('0.0').join(', ')})`));
+      let v = paramWritten.has(fname) ? (() => { const pn = paramField.get(fname).replace(/[^A-Za-z0-9_]/g, '_'); return t === 'int' ? `((int)__${N}_${pn})` : t === 'bool' ? `(__${N}_${pn} != 0.0)` : `__${N}_${pn}`; })() : f.init ? conv(expr(f.init, { scopes: [new Map()], helper: null, z, tr: null, topArrays, loops: 0 }), t) : (t === 'float' ? '0.0' : t === 'int' ? '0' : t === 'bool' ? 'false' : (t === 'mat3' ? 'make_mat3(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)' : `make_${ctype(t)}(${Array(t === 'mat2' ? 4 : VN[t]).fill('0.0').join(', ')})`));
       decls.push(`${ctype(t)} f_${fname} = ${v};`);
     }
     for (const a of topArrays) { const ca = constArrays.get(a); decls.push(`${ctype(ca.t)} ca_${a}[${ca.n}];`, ...ca.vals.map((v, k) => `ca_${a}[${k}] = ${v};`)); }
-    const code = [...decls, initCode, body].filter(Boolean).join('\n');
+    // state: a number field that transform writes and whose first use there is not a plain assignment (ringer's
+    // oldx: the previous output) is kept per walker in __st<k> (read at the start, written back at the end)
+    const stVals = [], stBack = [], stLoad = [];
+    for (const fname of [...fieldUse]) {
+      const t = jtype(fields.get(fname).type);
+      if (t !== 'float' && t !== 'int' && t !== 'bool') continue;
+      const id = `f_${fname}`, re = new RegExp(`\\b${id}\\b`, 'g');
+      const writes = new RegExp(`\\(${id} [-+*/%]?= |&${id}\\b|\\(\\+\\+${id}\\)|\\(--${id}\\)|\\(${id}\\+\\+\\)|\\(${id}--\\)`).test(body);
+      if (!writes) continue;
+      const m = re.exec(body);
+      if (m && body.slice(m.index - 1).startsWith(`(${id} = `)) {
+        // a plain assignment first, unless its right-hand side reads the field (z1 = fmod2(k * z1 + c, 1))
+        let d = 0, j = m.index - 1;
+        for (; j < body.length; j++) { if (body[j] === '(') d++; else if (body[j] === ')' && --d === 0) break; }
+        if (!new RegExp(`\\b${id}\\b`).test(body.slice(m.index + id.length, j))) continue;
+      }
+      const fromInit = paramWritten.has(fname) || new RegExp(`\\(${id} [-+*/%]?= |&${id}\\b`).test(initCode);
+      const decl0 = decls.findIndex(d => d.startsWith(`${ctype(t)} ${id} = `));
+      const v0 = fromInit ? 0 : Number(decls[decl0].slice(`${ctype(t)} ${id} = `.length, -1).replace(/^\((.*)\)$/, '$1').replace(/^false$/, '0').replace(/^true$/, '1'));
+      if (!Number.isFinite(v0)) skip('state initial value');
+      const k = (usesTurtle.v ? 1 : 0) + stVals.length;
+      if (k > 2) skip('state slots');
+      const load = `${t === 'float' ? '' : t === 'int' ? '(int)' : '0.0 != '}__st${k}`;
+      // set by init(): a walker's first iteration (state still at the marker) keeps init()'s value
+      if (fromInit) stLoad.push(`if (__st${k} > -1e29) ${id} = ${load};`);
+      else decls[decl0] = `${ctype(t)} ${id} = ${load};`;
+      stVals.push(fromInit ? -1e30 : v0); stBack.push(`__st${k} = ${t === 'bool' ? `(${id} ? 1.0 : 0.0)` : `(float)${id}`};`);
+    }
+    if (stVals.length && /\breturn\b/.test(body)) skip('state with return');
+    stateVals.v = stVals;
+    const code = [...decls, initCode, ...stLoad, body, ...stBack].filter(Boolean).join('\n');
     // helpers, callees first (emitted in first-call order, which is callee-last): reverse dependency order
     // callees before callers (GLSL needs a function declared before it is used; no recursion)
     const order = [], state = new Map();
@@ -866,7 +959,8 @@ function build(name, file) {
     const mars = usesMars.v ? `__device__ void j_mars_seed(int *u, int *v, int s) {\n  *u = s << 16;\n  *v = (s << 16) >> 16;\n}\n__device__ float j_mars_rand(int *u, int *v) {\n  *v = 36969 * (*v & 65535) + (*v >> 16);\n  *u = 18000 * (*u & 65535) + (*u >> 16);\n  int rnd = (*v << 16) + *u;\n  float res = (float)rnd * (1.0 / 2147483647.0);\n  return res < 0.0 ? -res : res;\n}\n` : '';
     return { code, fn: mars + fn };
   };
-  const a = make(false), b = make(true);
+  let a, b;
+  for (let tries = 0; ; tries++) { try { a = make(false); b = make(true); break; } catch (e) { if (!(e instanceof Retry) || tries > 8) throw e; } }
   if (track.rgbRead && track.compWrite) skip('vector r g b diverge');
   // parameter sets for the check: each int parameter (modes, shapes, ...) at the other values 0..6 the CPU class keeps
   const sets = [];
@@ -883,7 +977,22 @@ function build(name, file) {
       }
     }
   } catch (e) { }
-  const extra = usesTurtle.v ? { table: true, state: [0], stateReset: [-1] } : {};
+  // an orbit: state, and an output that depends on neither the point nor random numbers (hopalong, macmillan,
+  // threeply). JWildfire follows one long orbit per thread; GPU walkers each follow their own from the start, which
+  // only ever covers the orbit's first iterations. So the orbit is computed on the CPU (engine/gpu/gputables.js
+  // orbitPoints: the outputs of a fresh pVarTP for amount 1) and each walker reads it from a random point on.
+  const live = a.code.replace(/if \(false\) \{[^{}]*\}/g, '');
+  const body0 = live.replace(/__st\d|__(?:p[xyz])\b/g, '');
+  if (stateVals.v.length && !usesTurtle.v && !/RANDFLOAT|\b__(?:x|y|z|r2|r|theta|phi|sinTheta|cosTheta|sinPhi|cosPhi|pal|doHide)\b/.test(body0)) {
+    const mode = (c) => /\(__p[xyz] = /.test(c) ? (/__p[xyz] \+=/.test(c) ? null : '=') : '+=';
+    const op = mode(live);
+    if (!op) skip('orbit output mode');
+    const read = `int tn = TABLEI(0); int ti = (int)__st0; if (__st0 < 0.0) { ti = (int)(RANDFLOAT() * (float)tn); if (ti >= tn) ti = 0; }`;
+    const out = ['x', 'y', 'z'].map((k, i) => new RegExp(`__p${k}\\b`).test(live) ? `__p${k} ${op} __${N} * TABLE(1 + ${i} * tn + ti);` : '').filter(Boolean).join(' ');
+    const code = `{ ${read} ${out} ti++; if (ti >= tn) ti = 0; __st0 = (float)ti; }`;
+    return { cls: 'auto:' + decl.name, src: 'j2gpu', name, gpu: true, code, codeZ: b.code === a.code ? code : code + `\n__pz += __${N} * __z;`, fn: '', auto: true, sets: sets.length ? sets : undefined, loose: sets.length ? true : undefined, table: true, orbit: true, state: [0], stateReset: [-1] };
+  }
+  const extra = usesTurtle.v ? { table: true, state: [0, ...stateVals.v], stateReset: [-1, ...stateVals.v] } : stateVals.v.length ? { state: stateVals.v } : {};
   return { cls: 'auto:' + decl.name, src: 'j2gpu', name, gpu: true, code: a.code, codeZ: b.code, fn: a.fn, auto: true, sets: sets.length ? sets : undefined, loose: sets.length ? true : undefined, ...extra };
 }
 
