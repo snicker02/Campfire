@@ -6,7 +6,7 @@
 const MQ = '(max-width: 760px), (max-height: 500px) and (orientation: landscape)';
 const KEY = 'campfire.tab';
 const TWO_BARS = 1200;
-const RIGHT = new Set(['xforms', 'vars', 'xaos']);
+const RIGHT = new Set(['xforms', 'vars', 'xaos', 'palette']);
 
 export function initTabs(onLayoutChange) {
   const panel = document.getElementById('panel');

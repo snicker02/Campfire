@@ -4,7 +4,7 @@ A browser flame fractal editor and renderer that reads and writes JWildfire `.fl
 The renderer pipeline and the variations are ported from [JWildfire](https://github.com/thargor6/JWildfire)
 (Andreas Maschke and contributors). No dependencies, no build step: open `index.html` from any static server.
 
-**Version 0.7.0**
+**Version 0.7.1**
 
 Campfire is an independent project and is not affiliated with or endorsed by the JWildfire project.
 
@@ -39,7 +39,7 @@ Campfire is an independent project and is not affiliated with or endorsed by the
 | Undo / redo | Ctrl+Z / Ctrl+Shift+Z (or Ctrl+Y) | ↶ ↷ |
 | Open / save | Ctrl+O / Ctrl+S, or drop a `.flame` / `.map` / `.ugr` file on the page | buttons |
 
-On wide screens (1200 px and up) the panels split into two bars beside the image: Transforms, Variations and Xaos on the right, everything else on the left. Narrower windows have one panel on the right; on phones the view stays docked and the panels become tabs underneath it. New transforms (and new flames) start with linear3D, which is linear that also keeps z.
+On wide screens (1200 px and up) the panels split into two bars beside the image: Transforms, Variations, Xaos and Palette on the right, everything else on the left. Narrower windows have one panel on the right; on phones the view stays docked and the panels become tabs underneath it. New transforms (and new flames) start with linear3D, which is linear that also keeps z.
 
 ## Files
 
@@ -224,6 +224,7 @@ node tools/build_scripts.mjs /path/to/JWildfire/resources/org/jwildfire/create/t
 
 ## Changelog
 
+- **0.7.1**: The Palette panel moved to the right bar (under Xaos) on wide screens.
 - **0.7.0**: **Two bars** on wide screens: Transforms, Variations and Xaos on the right, Flame, Camera, Coloring, Symmetry, Conformal, Effects, Palette, Render and About on the left (one bar below 1200 px, tabs on phones). **Replace a variation**: click (or tap) its name on its card and pick another; it keeps the place, amount and priority. New transforms start with **linear3D** instead of linear. **crackle, dc_crackle_wf and dc_cracklep_wf run on the GPU** (785 GPU variations): GPU code written for Campfire (JWildfire's uses preprocessor macros) with JWildfire's simplex noise and its permutation and gradient tables, plus the instance's cell-centre cache, in the variation's table; checked against the CPU like the rest. post_benesi_crop, post_bristorbrot_crop and post_bulbtorus_crop also passed the GPU check now. Includes 0.6.13.
 - **0.6.13**: **crackle** (977 JWildfire variations). It was translated all along as the base of dc_crackle_wf / dc_cracklep_wf, but the j2js build never registered it: it read variation names from `getName() { return "..." }` or a `NAME` constant, and crackle returns `VAR_NAME`. The build now follows whatever constant `getName()` returns (no other variation was affected). crackle matches the Java on all its cases; it renders on the CPU (its JWildfire GPU code uses C preprocessor macros, and its cell centres come from JWildfire's 3D simplex noise).
 - **0.6.12**: **Adding a variation on phones.** The Add box opens a full-screen list instead of a dropdown: the search field is at the top and brings up the keyboard only when tapped, the list fills the space above the keyboard, and a tap on a name adds it and closes the list (✕ closes it without adding). Before, the keyboard covered the dropdown, and the window resize the keyboard causes closed the list, so it never showed even with the keyboard hidden. A swipe that starts on a name no longer adds it.
