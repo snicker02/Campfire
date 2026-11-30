@@ -155,6 +155,14 @@ body.tabbed.land aside#panel { grid-column: 2; grid-row: 2; border-left: 1px sol
 .varpicklist .opt { padding: 5px 9px; font-size: 13px; cursor: pointer; white-space: nowrap; }
 .varpicklist .opt:hover, .varpicklist .opt.on { background: #3a2a1c; color: #ffcf9a; }
 .varpicklist .none { padding: 6px 9px; color: #8f8499; font-size: 12px; }
+.varpicklist.up { top: auto; bottom: 100%; margin: 0 0 2px; }
+/* desktop: the list opens large over the image view, the names in columns (right edge set from the side panel) */
+.varpicklist.big { position: fixed; top: 48px; bottom: 12px; left: 12px; margin: 0; max-height: none; z-index: 200;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); grid-auto-rows: max-content; align-content: start; gap: 1px 4px; padding: 0 8px 8px;
+  background: rgba(23, 19, 28, .97); border-color: #5a4a3a; box-shadow: 0 10px 40px rgba(0,0,0,.7); }
+.varpicklist.big .opt { overflow: hidden; text-overflow: ellipsis; border-radius: 4px; }
+.varpicklist.big .head { grid-column: 1 / -1; position: sticky; top: 0; z-index: 1; padding: 9px 2px 7px; margin-bottom: 4px; font-size: 12px; color: #a99db5; background: #17131c; border-bottom: 1px solid #3a3242; }
+.varpicklist.big .none { grid-column: 1 / -1; }
 @media (pointer: coarse) { .varpicklist .opt { padding: 9px 10px; } }
 /* plot-variation formulas */
 .var .frow { display: grid; grid-template-columns: 70px 1fr; gap: 6px; align-items: start; margin: 4px 0; font-size: 12px; color: var(--mut); }

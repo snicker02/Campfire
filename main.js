@@ -15,7 +15,7 @@ import { traceContours, contoursSVG } from './engine/relief.js';
 import { COLOR_TYPES } from './engine/colortypes.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.6.10';
+const VERSION = '0.6.11';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -643,36 +643,56 @@ $('bAddVar').onclick = () => addVariation($('varSearch').value);
   const inp = $('varSearch'), list = $('varPick');
   let shown = [], active = -1;
   const sorted = allNames.slice().sort((a, b) => a.localeCompare(b));
+  // on a desktop the list opens large over the image view (left of the side panel, so the search box stays in
+  // sight), the names in columns; on phones it is the dropdown under the search box
+  const big = () => !document.body.classList.contains('tabbed') && matchMedia('(pointer: fine)').matches && innerWidth >= 900;
+  const place = () => {
+    const isBig = big();
+    list.classList.toggle('big', isBig);
+    list.classList.remove('up'); list.style.maxHeight = '';
+    if (isBig) { list.style.right = Math.max(8, innerWidth - $('panel').getBoundingClientRect().left + 8) + 'px'; return; }
+    list.style.right = '';
+    // the dropdown opens upward when there is more room above the search box, and stays on the screen
+    const r = inp.getBoundingClientRect(), below = innerHeight - r.bottom - 10, above = r.top - 10;
+    const up = below < 240 && above > below;
+    list.classList.toggle('up', up);
+    list.style.maxHeight = Math.max(120, Math.min(320, up ? above : below)) + 'px';
+  };
+  const cols = () => { if (!list.classList.contains('big')) return 1; const o = list.querySelector('.opt'); return o ? Math.max(1, Math.round(list.clientWidth / o.offsetWidth)) : 1; };
   const render = () => {
     const q = inp.value.trim().toLowerCase();
     // names starting with the query first, then names containing it
     shown = q ? [...sorted.filter(n => n.toLowerCase().startsWith(q)), ...sorted.filter(n => !n.toLowerCase().startsWith(q) && n.toLowerCase().includes(q))] : sorted;
     list.textContent = '';
     const frag = document.createDocumentFragment();
-    shown.forEach((n, i) => frag.append(el('div', { class: 'opt' + (i === active ? ' on' : ''), role: 'option', text: n, 'data-i': String(i) })));
+    if (list.classList.contains('big')) frag.append(el('div', { class: 'head', text: `${shown.length} of ${sorted.length} variations${q ? ` matching “${inp.value.trim()}”` : ''} · type to filter · click or Enter to add · Esc closes` }));
+    shown.forEach((n, i) => frag.append(el('div', { class: 'opt' + (i === active ? ' on' : ''), role: 'option', text: n, title: n, 'data-i': String(i) })));
     if (!shown.length) frag.append(el('div', { class: 'none', text: 'no match' }));
     list.append(frag);
   };
-  const open = () => { active = -1; render(); list.hidden = false; inp.setAttribute('aria-expanded', 'true'); };
+  const open = () => { active = -1; place(); render(); list.hidden = false; list.scrollTop = 0; inp.setAttribute('aria-expanded', 'true'); };
   const close = () => { list.hidden = true; inp.setAttribute('aria-expanded', 'false'); };
   const pick = (n) => { close(); addVariation(n); };
   const move = (d) => {
     if (list.hidden) open();
     active = Math.max(0, Math.min(shown.length - 1, active + d));
     for (const o of list.querySelectorAll('.opt.on')) o.classList.remove('on');
-    const o = list.children[active]; if (o) { o.classList.add('on'); o.scrollIntoView({ block: 'nearest' }); }
+    const o = list.querySelector(`.opt[data-i="${active}"]`); if (o) { o.classList.add('on'); o.scrollIntoView({ block: 'nearest' }); }
   };
   inp.addEventListener('input', () => { active = -1; if (list.hidden) open(); else render(); });
   inp.addEventListener('focus', open);
   inp.addEventListener('pointerdown', () => { if (list.hidden) setTimeout(open, 0); }); // already focused (e.g. right after adding one)
   inp.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
+    // in the big list: up / down a row, left / right a name (the caret moves as usual while nothing is chosen)
+    if (e.key === 'ArrowDown') { e.preventDefault(); move(active < 0 ? 1 : cols()); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); move(-cols()); }
+    else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && active >= 0 && list.classList.contains('big')) { e.preventDefault(); move(e.key === 'ArrowRight' ? 1 : -1); }
     else if (e.key === 'Escape') close();
     else if (e.key === 'Enter') { e.preventDefault(); const n = active >= 0 ? shown[active] : (hasVariation(inp.value.trim()) ? inp.value : shown.length === 1 ? shown[0] : inp.value); pick(n); }
   });
-  // pointerdown keeps the input focused while choosing
-  list.addEventListener('pointerdown', (e) => { const o = e.target.closest('.opt'); if (o) { e.preventDefault(); pick(shown[+o.dataset.i]); } });
+  // pointerdown keeps the input focused while choosing (and while scrolling the list or clicking between names)
+  list.addEventListener('pointerdown', (e) => { e.preventDefault(); const o = e.target.closest('.opt'); if (o) pick(shown[+o.dataset.i]); });
+  addEventListener('resize', close);
   $('bVarDrop').addEventListener('pointerdown', (e) => { e.preventDefault(); if (list.hidden) { inp.focus(); open(); } else close(); });
   inp.addEventListener('blur', () => setTimeout(close, 120));
 }
@@ -719,6 +739,21 @@ const SIZE_PRESETS = [
   ['9:16 portrait', [[1080, 1920], [720, 1280]]],
   ['21:9', [[2560, 1080]]],
 ];
+// the flame's image size: the viewer's shape and the final render's size (one size, as in JWildfire). The visible
+// scale is kept when the width changes; the preview renders at the screen's size whatever this is.
+function setFlameSize(w, h) {
+  const f = app.flame;
+  w = Math.max(16, Math.min(16000, Math.round(w) || f.width)); h = Math.max(16, Math.min(16000, Math.round(h) || f.height));
+  if (w === f.width && h === f.height) { syncRenderSize(); return; }
+  f.pixelsPerUnit *= w / f.width;
+  f.width = w; f.height = h;
+  stageW = stageH = 0; layout(); changed('render', true); buildCamera(); syncRenderSize();
+}
+// a size <select>: the preset matching the flame, or "Custom"
+function showPreset(sel, f) {
+  sel.value = f.width + 'x' + f.height;
+  if (sel.value !== f.width + 'x' + f.height) sel.value = '';
+}
 // fill a <select> with the presets, grouped by aspect (values "WxH")
 function fillSizePresets(sel) {
   for (const [group, sizes] of SIZE_PRESETS) {
@@ -746,13 +781,7 @@ function buildCamera() {
   row('Perspective', 'camPerspective', { step: 0.01, slider: true, smin: 0, smax: 1 });
   const sz = el('div', { class: 'row' }, el('label', { text: 'Aspect size' }));
   const wI = el('input', { type: 'number', min: 16, step: 1, value: f.width }), hI = el('input', { type: 'number', min: 16, step: 1, value: f.height });
-  const setSize = () => {
-    const w = Math.max(16, parseInt(wI.value, 10) || f.width), h = Math.max(16, parseInt(hI.value, 10) || f.height);
-    // keep the visible scale when the width changes
-    f.pixelsPerUnit *= w / f.width;
-    f.width = w; f.height = h;
-    stageW = stageH = 0; layout(); changed('render', true); refreshCamera(); syncRenderSize();
-  };
+  const setSize = () => setFlameSize(parseInt(wI.value, 10) || f.width, parseInt(hI.value, 10) || f.height);
   wI.addEventListener('change', setSize); hI.addEventListener('change', setSize);
   sz.append(wI, el('span', { text: '×' }), hI);
   // presets: the viewer takes the preset's shape; "Custom" when the size is none of them
@@ -760,12 +789,11 @@ function buildCamera() {
   const sel = el('select', { id: 'selViewSize' });
   sel.append(el('option', { value: '', text: 'Custom' }));
   fillSizePresets(sel);
-  sel.value = f.width + 'x' + f.height;
-  if (sel.value !== f.width + 'x' + f.height) sel.value = '';
+  showPreset(sel, f);
   sel.addEventListener('change', () => {
     if (!sel.value) return;
     const [w, h] = sel.value.split('x').map(Number);
-    wI.value = w; hI.value = h; setSize();
+    setFlameSize(w, h);
   });
   pr.append(sel);
   box.append(sz, pr);
@@ -955,26 +983,21 @@ $('selPrevQ').addEventListener('change', () => { app.previewQ = +$('selPrevQ').v
   });
 }
 $('selPrevRes').addEventListener('change', () => { app.previewRes = +$('selPrevRes').value; try { localStorage.setItem('campfire.prevRes', app.previewRes); } catch (e) { } restart(); });
+// the final image is the flame's size (setFlameSize: the viewer follows)
 function syncRenderSize() {
   $('rW').value = app.flame.width; $('rH').value = app.flame.height;
   $('rQ').value = app.flame.sampleDensity;
+  showPreset($('selSize'), app.flame);
 }
-$('rW').addEventListener('change', () => { if ($('cbKeepAspect').checked) $('rH').value = Math.round(+$('rW').value * app.flame.height / app.flame.width); });
-$('rH').addEventListener('change', () => { if ($('cbKeepAspect').checked) $('rW').value = Math.round(+$('rH').value * app.flame.width / app.flame.height); });
+$('rW').addEventListener('change', () => setFlameSize(+$('rW').value, app.flame.height));
+$('rH').addEventListener('change', () => setFlameSize(app.flame.width, +$('rH').value));
 $('rQ').addEventListener('change', () => { const q = parseFloat($('rQ').value); if (q > 0) { app.flame.sampleDensity = q; pushHistory(); } });
 fillSizePresets($('selSize'));
 $('selSize').addEventListener('change', () => {
   const v = $('selSize').value;
-  if (v === 'flame') { $('rW').value = app.flame.width; $('rH').value = app.flame.height; }
-  else if (v) {
-    const [w, h] = v.split('x').map(Number);
-    if ($('cbKeepAspect').checked) {
-      // fit inside the preset box at the flame aspect
-      const a = app.flame.width / app.flame.height;
-      if (w / h > a) { $('rH').value = h; $('rW').value = Math.round(h * a); } else { $('rW').value = w; $('rH').value = Math.round(w / a); }
-    } else { $('rW').value = w; $('rH').value = h; }
-  }
-  $('selSize').value = '';
+  if (!v) return;
+  const [w, h] = v.split('x').map(Number);
+  setFlameSize(w, h);
 });
 
 let finalR = null, finalSize = null, finalSvg = false;
