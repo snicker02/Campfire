@@ -9,7 +9,10 @@ import { translateVariation, compileHelpers, Unsupported, COMPLEX_GLSL } from '.
 import { variationInfo, INTERNAL_CLASSES } from '../engine/variations/registry.js';
 import { CLASSES as GEN } from '../engine/variations/generated.js';
 import { EXTRA_CLASSES } from '../engine/variations/extra.js';
-const CLASSES = { ...GEN, ...EXTRA_CLASSES, ...INTERNAL_CLASSES };
+import { EXTRA_CLASSES as MORE_ALL, MORE_VALIDATED } from '../engine/variations/morevars.js';
+// the JWildfire variations of morevars.js (tools/jwf_more/build.mjs), validated against their Java
+const MORE = Object.fromEntries(MORE_VALIDATED.map(c => [c, MORE_ALL[c]]));
+const CLASSES = { ...GEN, ...MORE, ...EXTRA_CLASSES, ...INTERNAL_CLASSES };
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 // the FARender Complex helpers, compiled to GLSL, go into every shader's prelude
@@ -27,6 +30,7 @@ if (!src) { console.error('usage: node tools/gpu_build.mjs gpu.jsonl'); process.
 const passCls = new Map(JSON.parse(fs.readFileSync(path.join(root, 'tests/variation_pass.json'), 'utf8')).map(p => [p.name, p.cls]));
 // variations translated by tools/j2js.mjs (tools/jwf_extra), checked against their Java by tools/build_extra.sh
 for (const [cls, C] of Object.entries(EXTRA_CLASSES)) passCls.set(new C().getName(), cls);
+for (const [cls, C] of Object.entries(MORE)) { const n = new C().getName(); if (!passCls.has(n)) passCls.set(n, cls); }
 // the GPU forms of the v1.15 post symmetries and conformal maps (engine/variations/postsym_gen.js, checked by tools/build_postsym.sh)
 for (const [cls, C] of Object.entries(INTERNAL_CLASSES)) passCls.set(new C().getName(), cls);
 const manual = [];

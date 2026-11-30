@@ -23,6 +23,21 @@ int c_lrint(float x) { return int(roundEven(x)); }
 float c_log10(float x) { return log(x) * 0.4342944819032518; }
 float c_log1p(float x) { return log(1.0 + x); }
 float c_expm1(float x) { return exp(x) - 1.0; }
+// Colt's Bessel J1 (cern.jet.math.Bessel.j1, the rational approximation j2jsrt.js ports; waves2b)
+float c_j1(float x) {
+  float ax = abs(x);
+  if (ax < 8.0) {
+    float y = x * x;
+    float a1 = x * (72362614232.0 + y * (-7895059235.0 + y * (242396853.1 + y * (-2972611.439 + y * (15704.48260 + y * (-30.16036606))))));
+    float a2 = 144725228442.0 + y * (2300535178.0 + y * (18583304.74 + y * (99447.43394 + y * (376.9991397 + y * 1.0))));
+    return a1 / a2;
+  }
+  float z = 8.0 / ax, xx = ax - 2.356194491, y = z * z;
+  float a1 = 1.0 + y * (0.183105e-2 + y * (-0.3516396496e-4 + y * (0.2457520174e-5 + y * (-0.240337019e-6))));
+  float a2 = 0.04687499995 + y * (-0.2002690873e-3 + y * (0.8449199096e-5 + y * (-0.88228987e-6 + y * 0.105787412e-6)));
+  float r = sqrt(0.636619772 / ax) * (cos(xx) * a1 - z * sin(xx) * a2);
+  return x < 0.0 ? -r : r;
+}
 float c_cbrt(float x) { return x < 0.0 ? -pow(-x, 1.0 / 3.0) : pow(x, 1.0 / 3.0); }
 float c_hypot(float x, float y) { return sqrt(x * x + y * y); }
 float c_copysign(float m, float s) { return s < 0.0 ? -abs(m) : abs(m); }

@@ -1,2 +1,9 @@
 package org.jwildfire.create.tina.base;
-public class Layer { }
+
+import org.jwildfire.create.tina.palette.RGBPalette;
+
+public class Layer {
+  private final RGBPalette palette = new RGBPalette();
+
+  public RGBPalette getPalette() { return palette; }
+}

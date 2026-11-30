@@ -5,5 +5,11 @@ public class Tools {
   public static double limitValue(double value, double min, double max) { return value < min ? min : value > max ? max : value; }
   public static int limitValue(int value, int min, int max) { return value < min ? min : value > max ? max : value; }
   public static int roundColor(double pColor) { int res = (int) (pColor + 0.5); if (res < 0) res = 0; else if (res > 255) res = 255; return res; }
-  public static int randomInt(int bound) { return new java.util.Random().nextInt(bound); }
+  // validation harness only: tools/jwf_more compiles the Java with Math.random() replaced by this seeded generator
+  // (the JS checker swaps Math.random for the same sequence)
+  public static int harnessSeed = 1;
+  public static double harnessRandom() { int s = harnessSeed; s ^= s << 13; s ^= s >>> 17; s ^= s << 5; harnessSeed = s; return (s & 0xffffffffL) / 4294967296.0; }
+  // (and `new Random()` by new Random(harnessRandomSeed()): j2jsrt's Random() seeds itself from Math.random() this way)
+  public static long harnessRandomSeed() { return (long) Math.floor(harnessRandom() * 281474976710656.0); }
+  public static int randomInt(int bound) { return (int) (harnessRandom() * bound); } // validation harness: seeded (JWildfire: new Random().nextInt)
 }

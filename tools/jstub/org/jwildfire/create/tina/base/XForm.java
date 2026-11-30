@@ -1,5 +1,7 @@
 package org.jwildfire.create.tina.base;
 public class XForm {
+  private static final Layer OWNER = new Layer();
+  public Layer getOwner() { return OWNER; }
   public double c00=0.9,c01=0.1,c10=-0.15,c11=0.8,c20=0.3,c21=-0.25;
   public double p00=1,p01=0,p10=0,p11=1,p20=0,p21=0;
   public double getXYCoeff00(){return c00;} public double getXYCoeff01(){return c01;} public double getXYCoeff10(){return c10;}

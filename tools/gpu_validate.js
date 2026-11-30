@@ -4,7 +4,9 @@
 import { CLASSES as GEN } from '../engine/variations/generated.js';
 import { EXTRA_CLASSES } from '../engine/variations/extra.js';
 import { INTERNAL_CLASSES } from '../engine/variations/registry.js';
-const CLASSES = { ...GEN, ...EXTRA_CLASSES, ...INTERNAL_CLASSES };
+import { EXTRA_CLASSES as MORE_ALL, MORE_VALIDATED } from '../engine/variations/morevars.js';
+const MORE = Object.fromEntries(MORE_VALIDATED.map(c => [c, MORE_ALL[c]]));
+const CLASSES = { ...GEN, ...MORE, ...EXTRA_CLASSES, ...INTERNAL_CLASSES };
 import { instanceTable } from '../engine/gpu/gputables.js';
 import { XYZPoint } from '../engine/variations/varbase.js';
 import { GLSL_PRELUDE } from './cuda2glsl.mjs';

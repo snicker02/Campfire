@@ -91,6 +91,9 @@ for (const r of rows) {
   if (!ci) { r.why = 'translator: parse'; continue; }
   try { emitClass(ci, all); r.why = 'translator: base class not supported'; } catch (e) { r.why = 'translator: ' + (e instanceof Fail ? e.message : 'crash').replace(/ at .*/, '').slice(0, 60); }
 }
+// the j2js build's reasons (tools/jwf_more/build.mjs) replace the older translator's
+const moreFail = fs.existsSync(path.join(root, 'tests/more_fail.json')) ? new Map(JSON.parse(fs.readFileSync(path.join(root, 'tests/more_fail.json'), 'utf8'))) : new Map();
+for (const r of rows) if (!r.cpu && r.why.startsWith('translator') && moreFail.has(r.cls)) r.why = 'translator: ' + moreFail.get(r.cls).slice(0, 70);
 // names Campfire knows that the file scan missed (e.g. two names in one file)
 for (const n of campfire) if (!EXTRA.has(n) && !rows.some(r => r.name === n)) rows.push({ name: n, cpu: true, gpu: !!GPU_VARS[n], jwfGpu: false, why: '' });
 rows.sort((a, b) => a.name.localeCompare(b.name));

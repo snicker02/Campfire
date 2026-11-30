@@ -66,6 +66,10 @@ export function bitCount(x) { x = x | 0; let c = 0; while (x) { x &= x - 1; c++;
 export function lbitCount(x) { x = BigInt.asUintN(64, x); let c = 0; while (x) { x &= x - 1n; c++; } return c; }
 export function ntz(x) { if (x === 0) return 32; let n = 0; while (!(x & 1)) { x >>>= 1; n++; } return n; }
 export function highestOneBit(x) { return x === 0 ? 0 : (1 << (31 - Math.clz32(x))) | 0; }
+const _fb = new DataView(new ArrayBuffer(4));
+export function floatToRawIntBits(f) { _fb.setFloat32(0, f); return _fb.getInt32(0); }
+export function floatToIntBits(f) { return f !== f ? 0x7fc00000 : floatToRawIntBits(f); }
+export function intBitsToFloat(i) { _fb.setInt32(0, i); return _fb.getFloat32(0); }
 export function isInfinite(x) { return x === Infinity || x === -Infinity; }
 const F64 = new Float64Array(1), B64 = new BigInt64Array(F64.buffer);
 export function doubleToRawLongBits(d) { F64[0] = d; return B64[0]; }
@@ -638,3 +642,135 @@ export class LinkedHashMap extends HashMap {
 
 // ------------------------------------------------------------------ inner (non-static) classes: the enclosing instance
 export function withOuter(o, outer) { o.$outer = outer; return o; }
+
+// org.jwildfire.base.Tools.limitValue (int and double overloads)
+export function ilimit(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+export function dlimit(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+// org.jwildfire.create.tina.palette.RGBColor / RGBPalette, over a Campfire layer's palette ([r, g, b] 0..255 per entry)
+export class RGBColor {
+  constructor(r = 0, g = 0, b = 0) { this.r = r; this.g = g; this.b = b; }
+  getRed() { return this.r; } getGreen() { return this.g; } getBlue() { return this.b; }
+  setRed(v) { this.r = v; } setGreen(v) { this.g = v; } setBlue(v) { this.b = v; }
+}
+export function rgbPalette(layer) {
+  const pal = (layer && layer.getPalette && layer.getPalette()) || [];
+  return {
+    getSize: () => 256,
+    getColor: (i) => { const c = pal[i] || [0, 0, 0]; return new RGBColor(Math.round(c[0]) | 0, Math.round(c[1]) | 0, Math.round(c[2]) | 0); },
+  };
+}
+
+// org.jwildfire.base.Tools.FTOI: round half away from zero, then Java's (int) cast
+export function ftoi(v) { return v > 0 ? d2i(v + 0.5) : v < 0 ? d2i(0.0 - (Math.abs(v) + 0.5)) : 0; }
+
+// java.math.BigInteger, over BigInt (the methods the JWildfire variations use)
+export class BigInteger {
+  constructor(v) { this.v = BigInt(v); }
+  gcd(o) { let a = this.v < 0n ? -this.v : this.v, b = o.v < 0n ? -o.v : o.v; while (b) { const t = a % b; a = b; b = t; } return new BigInteger(a); }
+  add(o) { return new BigInteger(this.v + o.v); } subtract(o) { return new BigInteger(this.v - o.v); } multiply(o) { return new BigInteger(this.v * o.v); }
+  divide(o) { return new BigInteger(this.v / o.v); } remainder(o) { return new BigInteger(this.v % o.v); }
+  mod(o) { const r = this.v % o.v; return new BigInteger(r < 0n ? r + o.v : r); }
+  abs() { return new BigInteger(this.v < 0n ? -this.v : this.v); } negate() { return new BigInteger(-this.v); } pow(n) { return new BigInteger(this.v ** BigInt(n)); }
+  intValue() { return Number(BigInt.asIntN(32, this.v)); } longValue() { return BigInt.asIntN(64, this.v); } doubleValue() { return Number(this.v); }
+  compareTo(o) { return this.v < o.v ? -1 : this.v > o.v ? 1 : 0; } equals(o) { return o instanceof BigInteger && o.v === this.v; }
+  signum() { return this.v < 0n ? -1 : this.v > 0n ? 1 : 0; } toString() { return this.v.toString(); }
+}
+// java.awt.Color (components 0..255)
+export class AwtColor {
+  constructor(...a) {
+    if (a[0] === AwtColor.F) { a = a.slice(1).map(x => Math.trunc(x * 255 + 0.5)); }
+    if (a.length === 1) { const v = a[0]; this.r = (v >> 16) & 255; this.g = (v >> 8) & 255; this.b = v & 255; this.a = 255; }
+    else { this.r = a[0]; this.g = a[1]; this.b = a[2]; this.a = a.length > 3 ? a[3] : 255; }
+    if ([this.r, this.g, this.b, this.a].some(c => !(c >= 0 && c <= 255))) throw new IllegalArgumentException('Color parameter outside of expected range');
+  }
+  getRed() { return this.r; } getGreen() { return this.g; } getBlue() { return this.b; } getAlpha() { return this.a; }
+  getRGB() { return ((this.a & 255) << 24) | ((this.r & 255) << 16) | ((this.g & 255) << 8) | (this.b & 255); }
+  equals(o) { return o instanceof AwtColor && o.getRGB() === this.getRGB(); }
+}
+AwtColor.F = Symbol('float components');
+
+// FlameTransformationContext.getRandGen(): JWildfire's AbstractRandomGenerator (as tools/j2js.mjs names its
+// methods) over the context's random(), which draws from the same generator
+export function ctxRandGen(ctx) {
+  if (!ctx.__randGen) ctx.__randGen = {
+    random$: () => ctx.random(),
+    random$int: (n) => { const r = d2i(ctx.random() * n); return r < n ? r : (n - 1) | 0; },
+    random: (n) => n === undefined ? ctx.random() : ctx.__randGen.random$int(n),
+    randomize() { }, cleanup() { },
+  };
+  return ctx.__randGen;
+}
+
+// java.awt.Color.HSBtoRGB (float arithmetic, as in the JDK)
+export function HSBtoRGB(hue, saturation, brightness) {
+  const f32 = Math.fround;
+  hue = f32(hue); saturation = f32(saturation); brightness = f32(brightness);
+  const c = (x) => d2i(f32(f32(x * 255.0) + 0.5));
+  let r = 0, g = 0, b = 0;
+  if (saturation === 0) { r = g = b = c(brightness); }
+  else {
+    const h = f32(f32(hue - f32(Math.floor(hue))) * 6.0);
+    const f = f32(h - f32(Math.floor(h)));
+    const p = f32(brightness * f32(1.0 - saturation));
+    const q = f32(brightness * f32(1.0 - f32(saturation * f)));
+    const t = f32(brightness * f32(1.0 - f32(saturation * f32(1.0 - f))));
+    switch (d2i(h)) {
+      case 0: r = c(brightness); g = c(t); b = c(p); break;
+      case 1: r = c(q); g = c(brightness); b = c(p); break;
+      case 2: r = c(p); g = c(brightness); b = c(t); break;
+      case 3: r = c(p); g = c(q); b = c(brightness); break;
+      case 4: r = c(t); g = c(p); b = c(brightness); break;
+      case 5: r = c(brightness); g = c(p); b = c(q); break;
+    }
+  }
+  return 0xff000000 | (r << 16) | (g << 8) | b;
+}
+
+// java.awt.Color.RGBtoHSB (float arithmetic, as in the JDK)
+export function RGBtoHSB(r, g, b, hsbvals) {
+  const f32 = Math.fround;
+  if (hsbvals == null) hsbvals = new Float32Array(3);
+  let cmax = r > g ? r : g; if (b > cmax) cmax = b;
+  let cmin = r < g ? r : g; if (b < cmin) cmin = b;
+  const brightness = f32(cmax / 255.0);
+  const saturation = cmax !== 0 ? f32((cmax - cmin) / cmax) : 0;
+  let hue;
+  if (saturation === 0) hue = 0;
+  else {
+    const redc = f32((cmax - r) / (cmax - cmin)), greenc = f32((cmax - g) / (cmax - cmin)), bluec = f32((cmax - b) / (cmax - cmin));
+    if (r === cmax) hue = f32(bluec - greenc);
+    else if (g === cmax) hue = f32(f32(2.0 + redc) - bluec);
+    else hue = f32(f32(4.0 + greenc) - redc);
+    hue = f32(hue / 6.0);
+    if (hue < 0) hue = f32(hue + 1.0);
+  }
+  hsbvals[0] = hue; hsbvals[1] = saturation; hsbvals[2] = brightness;
+  return hsbvals;
+}
+
+// Math.copySign / Math.ulp (doubles)
+export function copySign(m, sgn) { const neg = sgn < 0 || (sgn === 0 && 1 / sgn < 0) || (sgn !== sgn && false); const a = Math.abs(m); return neg ? -a : a; }
+export function ulp(d) {
+  if (d !== d) return NaN; d = Math.abs(d); if (d === Infinity) return Infinity;
+  if (d === Number.MAX_VALUE) return 1.9958403095347198e292;
+  const b = doubleToRawLongBits(d); return longBitsToDouble(b + 1n) - d;
+}
+
+// cern.jet.math.Bessel.j1 (Colt 1.2.0; checked bit for bit against the jar)
+export function besselJ1(x) {
+  let ax, y, ans1, ans2;
+  if ((ax = Math.abs(x)) < 8.0) {
+    y = x * x;
+    ans1 = x * (72362614232.0 + y * (-7895059235.0 + y * (242396853.1 + y * (-2972611.439 + y * (15704.48260 + y * (-30.16036606))))));
+    ans2 = 144725228442.0 + y * (2300535178.0 + y * (18583304.74 + y * (99447.43394 + y * (376.9991397 + y * 1.0))));
+    return ans1 / ans2;
+  }
+  const z = 8.0 / ax, xx = ax - 2.356194491;
+  y = z * z;
+  ans1 = 1.0 + y * (0.183105e-2 + y * (-0.3516396496e-4 + y * (0.2457520174e-5 + y * (-0.240337019e-6))));
+  ans2 = 0.04687499995 + y * (-0.2002690873e-3 + y * (0.8449199096e-5 + y * (-0.88228987e-6 + y * 0.105787412e-6)));
+  let ans = Math.sqrt(0.636619772 / ax) * (Math.cos(xx) * ans1 - z * Math.sin(xx) * ans2);
+  if (x < 0.0) ans = -ans;
+  return ans;
+}

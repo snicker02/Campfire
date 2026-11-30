@@ -34,6 +34,8 @@ function tokenize(src) {
     if (op) { toks.push({ t: 'op', v: op }); i += op.length; continue; }
     toks.push({ t: 'op', v: c }); i++;
   }
+  // `struct Mat2 m;`: the FARender matrix structs are GLSL types here (mat2 / mat3)
+  for (let k = toks.length - 2; k >= 0; k--) if (toks[k].v === 'struct' && /^Mat[234]$/.test(toks[k + 1].v)) toks.splice(k, 1);
   return toks;
 }
 
@@ -43,7 +45,10 @@ const TYPE_NAMES = {
   float2: 'vec2', float3: 'vec3', float4: 'vec4', vec2: 'vec2', vec3: 'vec3', vec4: 'vec4',
   int2: 'ivec2', int3: 'ivec3', void: 'void',
   Complex: 'Complex', // the FARender kernel's complex-number struct (see tools/gpu_complex.cu)
+  // the FARender kernel's matrix structs, column-major like JWildfire's js.glsl mat2 / mat3 and GLSL's
+  Mat2: 'mat2', Mat3: 'mat3', Mat4: 'mat4',
 };
+const isMat = (t) => t === 'mat2' || t === 'mat3' || t === 'mat4';
 const COMPLEX_FIELDS = ['re', 'im', 'per_fix', 'save_re', 'save_im'];
 const isVec = (t) => t === 'vec2' || t === 'vec3' || t === 'vec4';
 const isNum = (t) => t === 'float' || t === 'int' || isVec(t);
@@ -57,7 +62,7 @@ const MATH = {
   sinhf: F('sinh'), sinh: F('sinh'), coshf: F('cosh'), cosh: F('cosh'), tanhf: F('tanh'), tanh: F('tanh'),
   asinhf: F('asinh'), asinh: F('asinh'), acoshf: F('acosh'), acosh: F('acosh'), atanhf: F('atanh'), atanh: F('atanh'),
   expf: F('exp'), exp: F('exp'), exp2f: F('exp2'), exp2: F('exp2'), logf: F('log'), log: F('log'), log2f: F('log2'), log2: F('log2'),
-  log10f: F('c_log10'), log10: F('c_log10'), log1pf: F('c_log1p'), expm1f: F('c_expm1'),
+  log10f: F('c_log10'), log10: F('c_log10'), log1pf: F('c_log1p'), expm1f: F('c_expm1'), j1f: F('c_j1', 'float', 1), j1: F('c_j1', 'float', 1),
   powf: F('c_pow'), pow: F('c_pow'), sqrtf: F('sqrt'), sqrt: F('sqrt'), rsqrtf: F('inversesqrt'), cbrtf: F('c_cbrt'),
   fabsf: F('abs'), fabs: F('abs'), abs: F('abs'), floorf: F('floor'), floor: F('floor'), ceilf: F('ceil'), ceil: F('ceil'),
   truncf: F('trunc'), trunc: F('trunc'), roundf: F('c_round'), round: F('c_round'), rintf: F('roundEven'), rint: F('roundEven'),
@@ -501,6 +506,41 @@ class Compiler {
       const n = +name.slice(-1);
       const as = this.args();
       return { code: `vec${n}(${as.map(a => isVec(a.type) ? a.code : this.coerce(a, 'float')).join(', ')})`, type: 'vec' + n };
+    }
+    // FARender matrices: Mat2_Init(&m, a, b, c, d) / Mat3_Init(&m, 9 values) set m (column by column, as
+    // js.glsl's mat2 / mat3); times(&m, v) is m * v, times(&m, k) scales m in place, times(&m, &n) is m * n
+    if (/^Mat[234]_Init$/.test(name)) {
+      const mt = 'mat' + name[3];
+      this.expect('('); this.expect('&');
+      const id = this.next().v;
+      if (this.lookup(id) !== mt) fail(name + ' target');
+      const vals = [];
+      while (this.is(',')) { this.next(); vals.push(this.coerce(this.assignExpr(), 'float')); }
+      this.expect(')');
+      const nv = { mat2: 4, mat3: 9, mat4: 16 }[mt];
+      if (vals.length !== nv) fail(name + ' arity');
+      return { code: `(${LN(id)} = ${mt}(${vals.join(', ')}))`, type: 'void' };
+    }
+    if (name === 'times' && !this.helpers.get(name) && this.peek(1) && this.peek(1).v === '&') {
+      this.expect('('); this.expect('&');
+      const id = this.next().v;
+      const mt = this.lookup(id);
+      if (!isMat(mt)) fail('times on ' + mt);
+      this.expect(',');
+      let r;
+      if (this.is('&')) {
+        this.next(); const id2 = this.next().v;
+        if (this.lookup(id2) !== mt) fail('times matrix types');
+        r = { code: `(${LN(id)} * ${LN(id2)})`, type: mt };
+      } else {
+        const a = this.assignExpr();
+        const n = +mt.slice(3);
+        if (a.type === 'vec' + n) r = { code: `(${LN(id)} * ${a.code})`, type: a.type };
+        else if (a.type === 'float' || a.type === 'int') r = { code: `(${LN(id)} *= ${this.coerce(a, 'float')})`, type: mt };
+        else fail('times argument ' + a.type);
+      }
+      this.expect(')');
+      return r;
     }
     const h0 = this.helpers.get(name);
     if (h0 && h0.alts) {

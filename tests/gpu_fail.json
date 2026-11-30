@@ -1,18 +1,26 @@
 {
  "translate": {
   "unknown function atan": 1,
-  "unknown template symbol": 2,
+  "unknown template symbol": 4,
   "assign to non-lvalue": 2,
-  "unknown identifier varpar": 1,
+  "unknown identifier varpar": 2,
   "bitwise on non-int": 3,
   "unknown param scatterarea": 1,
-  "helper (": 2,
+  "helper (": 4,
   "return in variation": 3,
   "expected ) got": 1,
   "unknown param freqx": 1,
   "unknown function RANDINT": 1,
-  "unknown identifier Jacobi_elliptic_result": 1,
-  "helper param type": 6
+  "unknown identifier Jacobi_elliptic_result": 3,
+  "helper param type": 7,
+  "coerce vec4 ->": 1,
+  "overloaded helper cut_shapes_sdTrapezoid": 1,
+  "overloaded helper cut_wood_random": 1,
+  "preprocessor": 4,
+  "direct colour": 45,
+  "coerce vec3 ->": 1,
+  "unknown function hsv2rgb": 1,
+  "unknown identifier Mathc": 24
  },
  "validate": [
   {
@@ -350,6 +358,204 @@
    "stat": true,
    "match": 0.85,
    "why": "stat p1c0 D=0.377 n=2048/2048 q10 -0.3532/-0.3532 q50 cpu=0.3461 gpu=0.005734 q90 0.5532/0.5532 spread=0.906"
+  },
+  {
+   "name": "bbox3D",
+   "key": "BoundingBox3DFunc",
+   "ok": false,
+   "zAdd": false,
+   "match": 0.390625,
+   "why": "hide pt1"
+  },
+  {
+   "name": "box3D",
+   "key": "Box3DFunc",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.45,
+   "why": "stat p0c0 D=0.143 n=2048/2048 q10 -0.2166/-0.3269 q50 cpu=0.1003 gpu=0.001048 q90 0.4271/0.3233 spread=0.644"
+  },
+  {
+   "name": "cappedcone3D",
+   "key": "CappedCone3DFunc",
+   "ok": false,
+   "zAdd": false,
+   "match": 0.09375,
+   "why": "hide pt0"
+  },
+  {
+   "name": "cappedtorus3D",
+   "key": "CappedTorus3DFunc",
+   "ok": false,
+   "zAdd": false,
+   "match": 0.1875,
+   "why": "hide pt0"
+  },
+  {
+   "name": "cut_bricks",
+   "key": "CutBricksFunc",
+   "ok": false,
+   "zAdd": false,
+   "match": 0.75,
+   "why": "hide pt2"
+  },
+  {
+   "name": "cut_fun",
+   "key": "CutFunFunc",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.5357142857142857,
+   "why": "stat hide 1111 vs 1004"
+  },
+  {
+   "name": "cut_spots",
+   "key": "CutSpotsFunc",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.8,
+   "why": "stat p0c0 D=0.079 n=494/468 q10 -0.6484/-0.6395 q50 cpu=0.02416 gpu=0.04375 q90 0.6112/0.6818 spread=1.26"
+  },
+  {
+   "name": "cut_web",
+   "key": "CutWebFunc",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.875,
+   "why": "stat p2c0 D=0.106 n=341/371 q10 -0.5826/-0.6135 q50 cpu=0.04601 gpu=-0.02146 q90 0.6267/0.5516 spread=1.21"
+  },
+  {
+   "name": "cylinder3D",
+   "key": "Cylinder3DFunc",
+   "ok": false,
+   "zAdd": false,
+   "match": 0.09375,
+   "why": "hide pt0"
+  },
+  {
+   "name": "ellipsoid3D",
+   "key": "Ellipsoid3DFunc",
+   "ok": false,
+   "zAdd": false,
+   "match": 0,
+   "why": "pt0 z=false gpu=-0.26214,0.23281,-0.12200,0.45530 cpu=-0.16214,0.43281,-0.072003,0.45530"
+  },
+  {
+   "name": "hexprism3D",
+   "key": "HexPrism3DFunc",
+   "ok": false,
+   "zAdd": false,
+   "match": 0.078125,
+   "why": "hide pt0"
+  },
+  {
+   "name": "octahedron3D",
+   "key": "Octahedron3DFunc",
+   "ok": false,
+   "zAdd": false,
+   "match": 0.703125,
+   "why": "hide pt2"
+  },
+  {
+   "name": "octogonprism3D",
+   "key": "OctogonPrism3DFunc",
+   "ok": false,
+   "zAdd": false,
+   "match": 0,
+   "why": "hide pt0"
+  },
+  {
+   "name": "ocappedcone3D",
+   "key": "OrientedCappedCone3DFunc",
+   "ok": false,
+   "zAdd": false,
+   "match": 0.46875,
+   "why": "hide pt0"
+  },
+  {
+   "name": "ocylinder3D",
+   "key": "OrientedCylinder3DFunc",
+   "ok": false,
+   "zAdd": false,
+   "match": 0,
+   "why": "hide pt0"
+  },
+  {
+   "name": "oroundcone3D",
+   "key": "OrientedRoundCone3DFunc",
+   "ok": false,
+   "zAdd": false,
+   "match": 0.6875,
+   "why": "hide pt3"
+  },
+  {
+   "name": "pixel_flow",
+   "key": "PixelFlowFunc",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.8,
+   "why": "stat p0c1 D=0.239 n=2048/2048 q10 0.2000/0.2000 q50 cpu=0.2016 gpu=0.2051 q90 0.2172/0.2534 spread=0.0172"
+  },
+  {
+   "name": "pyramid3D",
+   "key": "Pyramid3DFunc",
+   "ok": false,
+   "zAdd": false,
+   "match": 0.171875,
+   "why": "hide pt0"
+  },
+  {
+   "name": "rhombus3D",
+   "key": "Rhombus3DFunc",
+   "ok": false,
+   "zAdd": false,
+   "match": 0,
+   "why": "pt0 z=false gpu=-0.26214,0.23281,-0.12200,0.45530 cpu=-0.16214,0.43281,-0.072003,0.45530"
+  },
+  {
+   "name": "rbox3D",
+   "key": "RoundBox3DFunc",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.425,
+   "why": "stat p0c0 D=0.150 n=2048/2048 q10 -0.2190/-0.3269 q50 cpu=0.1086 gpu=0.001048 q90 0.4210/0.3233 spread=0.640"
+  },
+  {
+   "name": "solidangle3D",
+   "key": "SolidAngle3DFunc",
+   "ok": false,
+   "zAdd": false,
+   "match": 0.59375,
+   "why": "hide pt0"
+  },
+  {
+   "name": "torus3D",
+   "key": "Torus3DFunc",
+   "ok": false,
+   "zAdd": false,
+   "match": 0,
+   "why": "pt0 z=false gpu=-0.26214,0.23281,-0.12200,0.45530 cpu=-0.16214,0.43281,-0.072003,0.45530"
+  },
+  {
+   "name": "triprism3D",
+   "key": "TriPrism3DFunc",
+   "ok": false,
+   "zAdd": false,
+   "match": 0.25,
+   "why": "hide pt0"
+  },
+  {
+   "name": "c_symmetry",
+   "key": "ZSymmetryFunc",
+   "ok": false,
+   "zAdd": false,
+   "match": 0,
+   "why": "pt0 z=true gpu=0.62004,-1.1759,0.29923,0.45530 cpu=0.62004,-1.1759,0.24923,0.45530"
   },
   {
    "name": "circular2",
