@@ -377,13 +377,13 @@ async function randomFlameAction() {
   setFlame(f); showWarnings([], '');
 }
 $('bRandom').onclick = randomFlameAction; $('bRandomTop').onclick = randomFlameAction;
-// start from scratch: default camera, colouring and gradient, one linear transform; the image size is kept
+// start from scratch: default camera, colouring and gradient, one linear3D transform; the image size is kept
 function newFlameAction() {
   const f = newFlame();
   // the image size is kept, at the default framing (newFlame's scale is for its width)
   f.pixelsPerUnit *= app.flame.width / f.width;
   f.width = app.flame.width; f.height = app.flame.height;
-  const xf = newXForm({ weight: 0.5, color: 0, variations: [newVariation('linear', 1)] });
+  const xf = newXForm({ weight: 0.5, color: 0, variations: [newVariation('linear3D', 1)] });
   f.layers[0].xforms.push(xf);
   setFlame(f);
   showWarnings([], '');
@@ -496,7 +496,7 @@ document.querySelectorAll('#triMode button').forEach(b => b.addEventListener('cl
 
 $('bAddXf').onclick = () => {
   const L = app.layer();
-  const xf = newXForm({ weight: 0.5, color: Math.random(), variations: [newVariation('linear', 1)] });
+  const xf = newXForm({ weight: 0.5, color: Math.random(), variations: [newVariation('linear3D', 1)] });
   xf.coefs = [0.5, 0, 0, 0.5, +(Math.random() - 0.5).toFixed(3), +(Math.random() - 0.5).toFixed(3)];
   L.xforms.push(xf);
   app.sel = { kind: 'x', i: L.xforms.length - 1 };
@@ -523,7 +523,7 @@ $('bDelXf').onclick = () => {
 };
 $('bAddFinal').onclick = () => {
   const L = app.layer();
-  L.finalXForms.push(newXForm({ weight: 0, colorSymmetry: 1, variations: [newVariation('linear', 1)] }));
+  L.finalXForms.push(newXForm({ weight: 0, colorSymmetry: 1, variations: [newVariation('linear3D', 1)] }));
   app.sel = { kind: 'f', i: L.finalXForms.length - 1 };
   buildAll(); overlay.draw(); changed('render', true);
 };
@@ -650,7 +650,13 @@ $('bAddVar').onclick = () => addVariation($('varSearch').value);
     const isBig = big();
     list.classList.toggle('big', isBig);
     list.classList.remove('up'); list.style.maxHeight = '';
-    if (isBig) { list.style.right = Math.max(8, innerWidth - $('panel').getBoundingClientRect().left + 8) + 'px'; return; }
+    // the big list covers the image view only: between the two bars on a wide screen
+    if (isBig) {
+      list.style.right = Math.max(8, innerWidth - $('panel').getBoundingClientRect().left + 8) + 'px';
+      const L = $('panelL'); list.style.left = (L.hidden ? 12 : Math.round(L.getBoundingClientRect().right) + 8) + 'px';
+      return;
+    }
+    list.style.left = '';
     list.style.right = '';
     // the dropdown opens upward when there is more room above the search box, and stays on the screen
     const r = inp.getBoundingClientRect(), below = innerHeight - r.bottom - 10, above = r.top - 10;

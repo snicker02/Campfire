@@ -19,7 +19,7 @@
   <div class="tools">
     <button id="bUndo" title="Undo (Ctrl+Z)">↶</button>
     <button id="bRedo" title="Redo (Ctrl+Shift+Z)">↷</button>
-    <button id="bNewTop" title="Start from scratch: a blank flame with one linear transform (undo brings the old one back)">✦ New</button>
+    <button id="bNewTop" title="Start from scratch: a blank flame with one linear3D transform (undo brings the old one back)">✦ New</button>
     <button id="bRandomTop" title="Random flame (R)">🎲 Random</button>
     <button id="bOpenTop" title="Open .flame">Open</button>
     <button id="bSaveTop" title="Save .flame">Save</button>
@@ -30,6 +30,8 @@
   </div>
 </header>
 <main id="app">
+  <!-- desktop (1200 px and wider): the flame-wide sections move here, the transform ones stay on the right (ui/tabs.js) -->
+  <aside id="panelL" hidden></aside>
   <section id="view">
     <div id="viewbox">
       <div id="stage">

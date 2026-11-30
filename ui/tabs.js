@@ -1,6 +1,12 @@
-// tabs.js — phone layout: docked view with one panel section shown at a time.
+// tabs.js — the panel layouts:
+//   phones: docked view with one panel section shown at a time (tabs);
+//   desktops 1200 px and wider: two bars, the transform sections on the right, the flame-wide ones on the left;
+//   in between: one panel on the right with every section.
+// The sections are moved between the bars (not copied), so their controls keep working.
 const MQ = '(max-width: 760px), (max-height: 500px) and (orientation: landscape)';
 const KEY = 'campfire.tab';
+const TWO_BARS = 1200;
+const RIGHT = new Set(['xforms', 'vars', 'xaos']);
 
 export function initTabs(onLayoutChange) {
   const panel = document.getElementById('panel');
@@ -8,6 +14,18 @@ export function initTabs(onLayoutChange) {
   const mq = window.matchMedia(MQ);
   const land = window.matchMedia('(orientation: landscape)');
 
+  const left = document.getElementById('panelL');
+  // every section, in the page's order (the order they go back in)
+  const all = [...panel.querySelectorAll(':scope > .sec')];
+  function arrange(two) {
+    left.hidden = !two;
+    document.body.classList.toggle('twobars', two);
+    const want = two ? all.filter(s => !RIGHT.has(s.dataset.sec)) : [];
+    if (two) { for (const s of want) if (s.parentElement !== left) left.append(s); }
+    else { for (const s of all) if (s.parentElement !== panel) panel.append(s); }
+    // keep the page order within each bar
+    for (const bar of [panel, left]) for (const s of all) if (s.parentElement === bar) bar.append(s);
+  }
   const sections = () => [...panel.querySelectorAll(':scope > .sec')];
   const visible = (s) => !s.hidden && s.style.display !== 'none' && !s.classList.contains('hidden');
 
@@ -38,6 +56,7 @@ export function initTabs(onLayoutChange) {
   }
   function apply() {
     const on = mq.matches;
+    arrange(!on && window.innerWidth >= TWO_BARS);
     document.body.classList.toggle('tabbed', on);
     document.body.classList.toggle('land', on && land.matches && window.innerHeight <= 500);
     build();
@@ -47,7 +66,8 @@ export function initTabs(onLayoutChange) {
   land.addEventListener('change', apply);
   window.addEventListener('resize', () => {
     const want = mq.matches && land.matches && window.innerHeight <= 500;
-    if (document.body.classList.contains('land') !== want) apply();
+    const two = !mq.matches && window.innerWidth >= TWO_BARS;
+    if (document.body.classList.contains('land') !== want || document.body.classList.contains('twobars') !== two) apply();
   });
   // rebuild tabs if sections are shown/hidden
   new MutationObserver((muts) => {

@@ -55,6 +55,9 @@ main#app { flex: 1; display: flex; min-height: 0; }
 
 #tabbar { display: none; }
 aside#panel { width: var(--panelW); flex: none; overflow-y: auto; border-left: 1px solid var(--line); background: var(--bg2); padding: 4px 12px 40px; }
+/* desktop two bars: the flame-wide sections on the left, the transform ones on the right */
+aside#panelL { width: var(--panelW); flex: none; overflow-y: auto; border-right: 1px solid var(--line); background: var(--bg2); padding: 4px 12px 40px; order: -1; }
+body.twobars { --panelW: clamp(300px, 21vw, 400px); }
 .sec { border-bottom: 1px solid var(--line); padding: 8px 0 12px; }
 .sec h2 { font-size: 13px; margin: 6px 0 8px; color: var(--acc2); text-transform: uppercase; letter-spacing: 1px; }
 .sec h3 { font-size: 12px; margin: 12px 0 6px; color: #cbbfd6; font-weight: 600; display: flex; align-items: center; gap: 8px; }
