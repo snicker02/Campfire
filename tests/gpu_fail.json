@@ -15,11 +15,12 @@
   "helper param type": 7,
   "preprocessor": 5,
   "coerce vec4 ->": 1,
-  "overloaded helper cut_shapes_sdTrapezoid": 1,
-  "overloaded helper cut_wood_random": 1,
+  "overloaded helper cut_shapes_sdTrapezoid": 2,
+  "overloaded helper cut_wood_random": 2,
   "coerce vec3 ->": 1,
   "unknown function hsv2rgb": 1,
-  "unknown identifier Mathc": 24
+  "unknown identifier Mathc": 24,
+  "float %": 1
  },
  "validate": [
   {
@@ -350,15 +351,6 @@
    "why": "pt0 z=true gpu=0.98544,-0.54683,0.29923,0.45530,-1.0000,-1.0000,-1.0000 cpu=0.98544,-0.54683,0.050000,0.45530,-1.0000,-1.0000,-1.0000"
   },
   {
-   "name": "xtrb",
-   "key": "XTrbFunc",
-   "ok": false,
-   "zAdd": false,
-   "stat": true,
-   "match": 0.85,
-   "why": "stat p1c0 D=0.377 n=2048/2048 q10 -0.3532/-0.3532 q50 cpu=0.3461 gpu=0.005734 q90 0.5532/0.5532 spread=0.906"
-  },
-  {
    "name": "bbox3D",
    "key": "BoundingBox3DFunc",
    "ok": false,
@@ -401,6 +393,15 @@
   },
   {
    "name": "cut_fun",
+   "key": "CutFunFunc|dfhash",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.5714285714285714,
+   "why": "stat hide 1131 vs 1003"
+  },
+  {
+   "name": "cut_fun",
    "key": "CutFunFunc",
    "ok": false,
    "zAdd": false,
@@ -436,6 +437,15 @@
   },
   {
    "name": "dc_butterflies",
+   "key": "DC_ButerfliesFunc|gatan",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.609375,
+   "why": "stat p0c0 D=0.310 n=2048/2048 q10 -0.3262/-0.5539 q50 cpu=-0.004507 gpu=0.1021 q90 0.3112/0.7465 spread=0.637"
+  },
+  {
+   "name": "dc_butterflies",
    "key": "DC_ButerfliesFunc",
    "ok": false,
    "zAdd": false,
@@ -460,6 +470,15 @@
    "stat": true,
    "match": 0.75,
    "why": "stat p0c4 D=0.300 n=2048/2048 q10 0.000/0.000 q50 cpu=0.000 gpu=232.0 q90 232.0/232.0 spread=232"
+  },
+  {
+   "name": "dc_hoshi",
+   "key": "DC_HoshiFunc|gatan",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.625,
+   "why": "stat p0c4 D=0.716 n=2048/2048 q10 0.000/0.000 q50 cpu=0.000 gpu=110.0 q90 44.00/229.0 spread=44.0"
   },
   {
    "name": "dc_hoshi",
@@ -670,57 +689,6 @@
    "zAdd": false,
    "match": 0,
    "why": "pt0 z=true gpu=0.62004,-1.1759,0.29923,0.45530,-1.0000,-1.0000,-1.0000 cpu=0.62004,-1.1759,0.24923,0.45530,-1.0000,-1.0000,-1.0000"
-  },
-  {
-   "name": "circular2",
-   "key": "auto:Circular2Func|auto",
-   "ok": false,
-   "zAdd": false,
-   "stat": true,
-   "match": 0.875,
-   "why": "stat p1c0 D=0.080 n=2048/2048 q10 -0.9005/-0.6883 q50 cpu=0.6127 gpu=0.8192 q90 1.447/1.445 spread=2.35"
-  },
-  {
-   "name": "circular",
-   "key": "auto:CircularFunc|auto",
-   "ok": false,
-   "zAdd": false,
-   "stat": true,
-   "match": 0.825,
-   "why": "stat p0c1 D=0.080 n=2048/2048 q10 -0.5440/-0.6521 q50 cpu=0.5325 gpu=0.3603 q90 1.134/1.136 spread=1.68"
-  },
-  {
-   "name": "r_circleblur",
-   "key": "auto:R_CircleblurFunc|auto",
-   "ok": false,
-   "zAdd": false,
-   "stat": true,
-   "match": 0.85,
-   "why": "stat p1c0 D=0.462 n=2048/2048 q10 -0.4045/-0.3862 q50 cpu=-0.3867 gpu=-0.3860 q90 -0.3687/-0.3856 spread=0.0358"
-  },
-  {
-   "name": "voronoi_fold",
-   "key": "auto:VoronoiFoldFunc|auto",
-   "ok": false,
-   "zAdd": false,
-   "match": 0.078125,
-   "why": "pt0 z=false gpu=0.78138,-0.13491,0.050000,0.45530,-1.0000,-1.0000,-1.0000 cpu=1.2289,-0.11964,0.050000,0.45530,-1.0000,-1.0000,-1.0000"
-  },
-  {
-   "name": "waves42",
-   "key": "auto:Waves42Func|auto",
-   "ok": false,
-   "zAdd": false,
-   "match": 0.734375,
-   "why": "pt7 z=false gpu=0.84100,-1.0270,0.050000,0.93014,-1.0000,-1.0000,-1.0000 cpu=0.84674,-1.0269,0.050000,0.93014,-1.0000,-1.0000,-1.0000"
-  },
-  {
-   "name": "waves4",
-   "key": "auto:Waves4Func|auto",
-   "ok": false,
-   "zAdd": false,
-   "match": 0.71875,
-   "why": "pt3 z=false gpu=-0.54230,-1.2553,0.050000,0.30170,-1.0000,-1.0000,-1.0000 cpu=-0.53959,-1.2553,0.050000,0.30170,-1.0000,-1.0000,-1.0000"
   }
  ]
 }

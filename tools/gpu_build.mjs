@@ -63,6 +63,34 @@ float ang = (atan2f(__y, __x) + 2.f*M_PI_F*(float)rn) / n;
 __px += r2*cosf(ang); __py += r2*sinf(ang); __pz += r*z;`,
 };
 for (const x of L) if (OVERRIDES[x.name]) { x.code = x.codeZ = OVERRIDES[x.name]; x.fn = ''; }
+// the classes whose Java calls js.glsl.G.atan2 (an approximation, see c_gatan2 in engine/gpu/prelude.js) while their
+// JWildfire GPU code calls atan2f: a copy with c_gatan2 is tried first, the original after it (whichever matches the
+// CPU is kept). From: grep -l "G\.atan2" JWildfire/.../variation/*.java
+const G_ATAN2 = new Set(["bulge", "crop_stars", "cut_fingerprint", "cut_magfield", "cut_mandala", "cut_pattern", "cut_shapes", "cut_spiralcb", "cut_sqsplits", "cut_triskel", "cut_truchetweaving", "cut_vasarely", "cut_web", "dc_butterflies", "dc_ducks", "dc_fingerprint", "dc_gabornoise", "dc_hoshi", "dc_hyperbolictile", "dc_kaleidoscopic", "dc_moebiuslog", "dc_sunflower", "dc_tree", "glsl_hoshi", "glsl_hyperbolictile", "glsl_kaleidoscopic", "kaleidoimg", "post_crop_stars"]);
+for (let i = L.length - 1; i >= 0; i--) {
+  const x = L[i];
+  if (x.manual || !G_ATAN2.has(x.name) || !/\batan2f?\s*\(/.test(x.code + (x.fn || ''))) continue;
+  const r = (t) => t && t.replace(/\batan2f?\s*\(/g, 'c_gatan2(');
+  L.splice(i, 0, { ...x, key: x.key + '|gatan', code: r(x.code), codeZ: r(x.codeZ), fn: r(x.fn) });
+}
+// the shader-style hash fract(sin(dot(vec2(x, y), vec2(a, b))) * m): in float a different random number at almost
+// every point, in double-float (engine/gpu/prelude.js) the Java's. A copy with it rewritten is tried first.
+const DOT_HASH = /fract\(\s*sinf?\(\s*dot\(\s*make_float2\(\s*([^,()]+?)\s*,\s*([^,()]+?)\s*\)\s*,\s*make_float2\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\)\s*\)\s*\)\s*\*\s*\(?\s*([\d.]+)\s*\)?\s*\)/g;
+const DF_HASH = 'c_dffract(c_dfmul(c_dfsin(c_dfadd(c_dfmul(c_df($1), c_dfk($3)), c_dfmul(c_df($2), c_dfk($4)))), c_dfk($5)))';
+for (let i = L.length - 1; i >= 0; i--) {
+  const x = L[i];
+  if (x.manual || !(x.code + (x.fn || '')).match(DOT_HASH)) continue;
+  const r = (t) => t && t.replace(DOT_HASH, DF_HASH);
+  L.splice(i, 0, { ...x, key: x.key + '|dfhash', code: r(x.code), codeZ: r(x.codeZ), fn: r(x.fn) });
+}
+// one-line fixes to JWildfire's GPU code where it differs from its own Java: [from, to] in code, codeZ and fn
+const PATCHES = {
+  xtrb: [['S2ac = S2 / (c) / 6.0;', 'S2ac = S2 / (a + c) / 6.0;']],   // XTrbFunc.java: S2 / (a + c) / 6.0
+};
+for (const x of L) for (const [a, b] of PATCHES[x.name] || []) {
+  if (!x.code.includes(a) && !(x.fn || '').includes(a)) console.log('patch not found:', x.name, a);
+  for (const k of ['code', 'codeZ', 'fn']) if (x[k]) x[k] = x[k].split(a).join(b);
+}
 // the dc_ variations that run DC_BaseFunc.transform (no transform of their own): JWildfire's GPU code for them
 // keeps z at 0.5 instead of the colour's grey value (so scale_z / offset_z come out wrong), and some draw the
 // point from [-1, 1) instead of the Java's [-0.5, 0.5)
@@ -84,6 +112,9 @@ for (const x of L) {
   // a variation with a dynamic parameter list (JWildfire's dynamicParameterExpansion) gets all of them
   const C0 = CLASSES[x.cls];
   const params = C0 && C0.ALL_PARAMS ? [...C0.ALL_PARAMS] : info.params.map(p => p.name);
+  // __<var>_<param>__lo: the part of a parameter a float drops (value - float(value)), for double-float maths
+  // (glslgen.js paramValues and the validator fill it in)
+  for (const p of [...params]) if ((x.code + (x.codeZ || '') + (x.fn || '')).includes(`__${x.name}_${p}__lo`)) params.push(p + '__lo');
   try {
     const h = compileHelpers(x.fn, x.name);
     const opt = { varName: x.name, params, amountExpr: '@AMT@', paramExpr: p => `@P:${p}@`, helpers: h.helpers };

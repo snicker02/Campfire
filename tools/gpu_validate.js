@@ -78,7 +78,7 @@ export async function validate(cands) {
       if (C.ALL_PARAMS && inst0.allParameterValues) { const av = inst0.allParameterValues(); C.ALL_PARAMS.forEach((n, i) => { vals[n] = Number(av[i]); }); }
       else (inst0.getParameterNames() || []).forEach((n, i) => { vals[n] = Number(inst0.getParameterValues()[i]); });
       const pn = c.params || inst0.getParameterNames() || [];
-      const pv = pn.map(n => vals[n] === undefined ? 0 : vals[n]);
+      const pv = pn.map(n => n.endsWith('__lo') ? (vals[n.slice(0, -4)] || 0) - Math.fround(vals[n.slice(0, -4)] || 0) : vals[n] === undefined ? 0 : vals[n]);
       // a variation with a table: the numbers its CPU instance computes, in a texture
       let tabTex = null;
       if (c.table) {
@@ -148,7 +148,7 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
       const score = (preserveZ, body) => {
         const [g0, g1, g2] = runGPU(body);
         let f = new C();
-        pn.forEach((n, i) => f.setParameter(n, pv[i]));
+        pn.forEach((n, i) => { if (!n.endsWith('__lo')) f.setParameter(n, pv[i]); });
         let seq = null, k = 0;
         const ctx = { random: (n) => { const v = seq[k++]; return n === undefined ? v : Math.trunc(v * n); }, isPreserveZCoordinate: () => preserveZ, isPreview: () => false, getFrame: () => 1, getThreadId: () => 0 };
         seq = rnd.subarray(0, NR); k = 0;
@@ -158,7 +158,7 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
           const A = new XYZPoint(), V = new XYZPoint();
           A.x = inp[i * 4]; A.y = inp[i * 4 + 1]; A.z = inp[i * 4 + 2]; A.color = inp[i * 4 + 3];
           if (c.prio > 0) { V.x = A.x; V.y = A.y; V.z = A.z; } else { V.x = 0.1; V.y = 0.2; V.z = 0.05; } V.color = A.color;
-          if (c.state) { f = new C(); pn.forEach((n, i) => f.setParameter(n, pv[i])); seq = rnd.subarray(0, NR); k = 0; f.init(ctx, null, xf, amount); }
+          if (c.state) { f = new C(); pn.forEach((n, i) => { if (!n.endsWith('__lo')) f.setParameter(n, pv[i]); }); seq = rnd.subarray(0, NR); k = 0; f.init(ctx, null, xf, amount); }
           seq = rnd.subarray(i * NR, i * NR + NR); k = 0;
           // the inverse part of a pre/post-inverse variation: invtransform, which may write either point (ringtile
           // adds to the variation sum), so both are compared
@@ -193,7 +193,7 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
       const stat = (preserveZ, body) => {
         const [g0, g1, g2] = runGPU(body, true);
         let f = new C();
-        pn.forEach((n, i) => f.setParameter(n, pv[i]));
+        pn.forEach((n, i) => { if (!n.endsWith('__lo')) f.setParameter(n, pv[i]); });
         const ctx = { random: (n) => { let v = R2(); if (n !== undefined && n > 16777216) v += R2() / 16777216; return n === undefined ? v : Math.trunc(v * n); }, isPreserveZCoordinate: () => preserveZ, isPreview: () => false, getFrame: () => 1, getThreadId: () => 0 };
         f.init(ctx, null, xf, amount);
         // the colour columns only for variations whose GPU code sets a direct colour (always-equal columns would
@@ -208,7 +208,7 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
             const A = new XYZPoint(), V = new XYZPoint();
             A.x = inp[j * 4]; A.y = inp[j * 4 + 1]; A.z = inp[j * 4 + 2]; A.color = inp[j * 4 + 3];
             if (c.prio > 0) { V.x = A.x; V.y = A.y; V.z = A.z; } else { V.x = 0.1; V.y = 0.2; V.z = 0.05; } V.color = A.color;
-            if (c.state) { f = new C(); pn.forEach((n, i) => f.setParameter(n, pv[i])); f.init(ctx, null, xf, amount); }
+            if (c.state) { f = new C(); pn.forEach((n, i) => { if (!n.endsWith('__lo')) f.setParameter(n, pv[i]); }); f.init(ctx, null, xf, amount); }
             if (c.inv) f.invtransform(ctx, xf, A, V, amount); else f.transform(ctx, xf, A, V, amount);
             if (V.rgbColor) cpuRgb++;
             const cv = c.inv ? [A.x, A.y, A.z, V.x, V.y, V.z] : c.prio < 0 ? [A.x, A.y, A.z] : [V.x, V.y, V.z, V.color, ...cRgb(V)];

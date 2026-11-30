@@ -71,6 +71,9 @@ const MATH = {
   sign: F('sign'), length: F('length', 'float'), dot: F('dot', 'float'), cross: F('cross'), normalize: F('normalize'), distance: F('distance', 'float'),
   sqrf: F('c_sqr'), sqrtf_safe: F('c_sqrt_safe'), fracf: F('c_frac'), lerpf: F('mix'),
   hypotf: F('c_hypot', 'float', 2), copysignf: F('c_copysign'), erff: F('c_erf'), erf: F('c_erf'),
+  c_gatan2: F('c_gatan2', 'float', 2),
+  c_df: F('c_df', 'vec2', 1), c_dfadd: F('c_dfadd', 'vec2', 2), c_dfsub: F('c_dfsub', 'vec2', 2), c_dfmul: F('c_dfmul', 'vec2', 2), c_dfsin: F('c_dfsin', 'vec2', 1),
+  c_dfval: F('c_dfval', 'float', 1), c_dffract: F('c_dffract', 'float', 1), c_dftfrac: F('c_dftfrac', 'float', 1),
   dbl2int: F('c_dbl2int', 'ivec3', 1), greyscale: F('c_greyscale', 'float', 3), distance_color: F('c_distance_color', 'int', 6),
   lroundf: F('c_lround', 'int', 1), lrintf: F('c_lrint', 'int', 1),
   // aliases emitted by java2gpu for Java Math / Tools calls
@@ -590,6 +593,18 @@ class Compiler {
   mathCall(name) {
     {
       if (this.is('(') && this.peek(1) && this.peek(1).v === '&') fail('pointer arg to ' + name);
+    }
+    // c_dfk(literal): a double constant as two floats (double-float, see the prelude), split here at full precision
+    if (name === 'c_dfk') {
+      this.expect('(');
+      let neg = false;
+      if (this.is('-')) { this.next(); neg = true; }
+      const t = this.next();
+      if (!t || !/^[0-9.]/.test(t.v)) fail('c_dfk needs a number literal');
+      this.expect(')');
+      const v = (neg ? -1 : 1) * parseFloat(t.v.replace(/[fF]$/, '')), hi = Math.fround(v), lo = Math.fround(v - hi);
+      const g = (x) => { const q = String(x); return /[.eE]/.test(q) || /inf|nan/i.test(q) ? q : q + '.0'; };
+      return { code: `vec2(${g(hi)}, ${g(lo)})`, type: 'vec2' };
     }
     if (name === 'read_imageStepMode') {
       const as = this.args();

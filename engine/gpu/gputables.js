@@ -10,6 +10,8 @@ const CTX = { random: () => 0.5, isPreserveZCoordinate: () => false, isPreview: 
 const ID = [1, 0, 0, 1, 0, 0];
 const XF = new Proxy({}, { get: (o, k) => /^isHas/.test(k) ? () => false : /Coeff(\d\d)$/.test(k) ? () => ID[['00', '01', '10', '11', '20', '21'].indexOf(k.slice(-2))] : () => 0 });
 
+// the cut_* offset (x0, y0) = seed * Random(seed).nextDouble() (their init()), as double-float hi / lo pairs
+const cutOffset = (f) => { const hl = (v) => [Math.fround(v), Math.fround(v - Math.fround(v))]; return Float32Array.from([...hl(f.x0 || 0), ...hl(f.y0 || 0)]); };
 export const GPU_TABLES = {
   // crackle: its cell-centre cache (21 x 21 cells around the origin, x y; what init() computes), then JWildfire's
   // simplex-noise tables (NoiseTools p, 2050 ints, and grad3, 1024 x 3) for the cells outside the cache
@@ -22,6 +24,10 @@ export const GPU_TABLES = {
     return t;
   },
   dc_crackle_wf(f) { return GPU_TABLES.crackle(f); },
+  // the cut_* variations whose GPU code leaves out the Java's seed offset
+  cut_bricks(f) { return cutOffset(f); },
+  cut_fun(f) { return cutOffset(f); },
+  cut_spots(f) { return cutOffset(f); },
   dc_cracklep_wf(f) { return GPU_TABLES.crackle(f); },
   // header (64): rot, m, mi, u, ui (9 each), nOps, nRep, idRep, ref x y z, na nb nc la lb lc, mode;
   // then per operation W (9), w (3), its representative; then per representative A (9), b (3)
