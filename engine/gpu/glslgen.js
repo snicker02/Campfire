@@ -42,10 +42,11 @@ export function gpuUnsupportedReason(flame) {
         const n = resolveName(v.name);
         const g = GPU_VARS[n];
         if (!g) { bad.add(v.name); continue; }
-        if (g.prio === 2 || g.prio === -2) { bad.add(v.name + ' (pre/post inverse)'); continue; }
+        // a pre/post-inverse variation needs its inverse part too (tools/gpu_manual: "// inverse")
+        if (g.prio === -2 || (g.prio === 2 && !g.inv)) { bad.add(v.name + ' (pre/post inverse)'); continue; }
         // a priority override that moves a variation out of its natural group ("enforced") stays on the CPU
         const up = (v.priority === null || v.priority === undefined) ? g.prio : v.priority;
-        if (Math.sign(up) !== Math.sign(g.prio)) bad.add(v.name + ' (priority override)');
+        if (g.prio === 2 ? up !== 2 : Math.sign(up) !== Math.sign(g.prio)) bad.add(v.name + ' (priority override)');
       }
     }
   }
@@ -284,10 +285,12 @@ function xformFunc(name, x, preserveZ) {
   S_doHide = T_hide; S_pal = aCol;
   S_px = 0.0; S_py = 0.0; S_pz = 0.0;
   precalc();`);
-  const groups = [x.vars.filter(v => v.g.prio < 0), x.vars.filter(v => v.g.prio === 0), x.vars.filter(v => v.g.prio > 0)];
+  // pre, normal, post (as XForm.initTransform); a pre/post-inverse variation (priority 2) is in two groups: its
+  // inverse part among the pre variations, its forward part among the post ones, in the transform's order
+  const groups = [x.vars.filter(v => v.g.prio < 0 || v.g.prio === 2), x.vars.filter(v => v.g.prio === 0), x.vars.filter(v => v.g.prio > 0)];
   groups.forEach((grp, gi) => {
     for (const v of grp) {
-      let code = preserveZ ? (v.g.codeZ || v.g.code) : v.g.code;
+      let code = gi === 0 && v.g.prio === 2 ? v.g.inv : preserveZ ? (v.g.codeZ || v.g.code) : v.g.code;
       if (preserveZ && v.g.zAdd) code += '\nS_pz += @AMT@ * S_z;';
       // xform->a..f = x' = a*x + b*y + c, y' = d*x + e*y + f  (coefs[0..5] = 00 01 10 11 20 21)
       const XFI = { a: 0, b: 2, c: 4, d: 1, e: 3, f: 5 };

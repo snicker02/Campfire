@@ -228,6 +228,36 @@ for (const st of GENERATORS) {
     ok(hits > 0 && it.warnings.size === 0, 'colour type ' + ct + ' renders');
     ok(iterateShader(fl, packLayer(fl, fl.layers[0])).includes('void XF0()'), 'colour type ' + ct + ' builds a GPU shader');
   }
+  // pre/post-inverse variations on the GPU: the inverse part among the pre variations, the forward part among the
+  // post ones (tools/gpu_manual "// inverse", both checked against the CPU by tools/gpu_build.mjs)
+  {
+    const { GPU_VARS } = await import('../engine/gpu/gpuvars.js');
+    const { newVariation } = await import('../engine/flame.js');
+    // where a whole snippet starts in the shader: its @..@ placeholders are replaced and its lines indented, so its
+    // other pieces are matched in order (the two parts of one variation can share their first lines)
+    const at = (src, code) => {
+      const parts = code.split('\n').map(l => l.trim()).filter(Boolean).flatMap(l => l.split(/@[^@]*@/)).filter(t => t.length > 3);
+      for (let start = src.indexOf(parts[0]); start >= 0; start = src.indexOf(parts[0], start + 1)) {
+        let i = start, good = true;
+        for (const t of parts.slice(1)) { const j = src.indexOf(t, i + 1); if (j < 0 || j - i > 300) { good = false; break; } i = j; }
+        if (good) return start;
+      }
+      return -1;
+    };
+    for (const name of ['prepost_affine', 'prepost_blob', 'prepost_circlize', 'prepost_mobius', 'ringtile']) {
+      const G = GPU_VARS[name];
+      ok(G && G.prio === 2 && G.inv && G.code, name + ': on the GPU with both parts');
+      const fl = g({});
+      fl.layers[0].xforms = [newXForm({ coefs: [0.7, 0.3, -0.3, 0.7, 0.25, 0], variations: [newVariation('julia', 0.8), newVariation(name, 0.9)] }), newXForm({ variations: [newVariation('spherical', 1)] })];
+      ok(gpuUnsupportedReason(fl) === null, name + ': the flame renders on the GPU');
+      const src = iterateShader(fl, packLayer(fl, fl.layers[0]));
+      const xf0 = src.slice(src.indexOf('void XF0()'), src.indexOf('void XF1()'));
+      const pInv = at(xf0, G.inv), pJul = at(xf0, GPU_VARS.julia.code), pFwd = at(xf0, G.code);
+      ok(pInv >= 0 && pJul > pInv && pFwd > pJul, `${name}: inverse before the normal variations, forward after (${pInv} < ${pJul} < ${pFwd})`);
+      fl.layers[0].xforms[0].variations[1].priority = 1;
+      ok(String(gpuUnsupportedReason(fl)).includes('priority override'), name + ': a priority override stays on the CPU');
+    }
+  }
   for (const [name, o] of [['all effects', {}], ['trail MOTION', { trailMode: 'MOTION' }], ['space group', { postSymmetryType: 'SPACE_GROUP', conformalType: 'NONE', postSymmetryCut: false }], ['quasiperiodic', { postSymmetryType: 'QUASI_5' }], ['polyhedral', { postSymmetryType: 'POLY_IH', postSymmetryCut: false }]]) {
     const fl = { ...parseFlames(jx).flames[0], ...o };
     const it = new FlameIterator(fl, 64, 48, 5);

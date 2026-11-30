@@ -6,11 +6,11 @@ Every JWildfire variation and what Campfire does with it, for Campfire **v0.6.10
 |---|--:|
 | JWildfire variations | 1027 |
 | In Campfire (CPU) | **976** |
-| &nbsp;&nbsp;also on the GPU | **768** |
+| &nbsp;&nbsp;also on the GPU | **773** |
 | &nbsp;&nbsp;&nbsp;&nbsp;from JWildfire's own GPU code | 623 |
 | &nbsp;&nbsp;&nbsp;&nbsp;generated from the Java code (`tools/java2gpu.mjs`) | 52 |
-| &nbsp;&nbsp;&nbsp;&nbsp;written by hand for Campfire (`tools/gpu_manual/`) | 93 |
-| &nbsp;&nbsp;CPU only | 208 |
+| &nbsp;&nbsp;&nbsp;&nbsp;written by hand for Campfire (`tools/gpu_manual/`) | 98 |
+| &nbsp;&nbsp;CPU only | 203 |
 | Not in Campfire yet | 51 |
 
 Every variation in Campfire gave the same output as JWildfire's compiled Java on the same inputs: most are translated from the Java automatically; the six formula plots (parplot2d_wf, yplot2d_wf, yplot3d_wf, polarplot2d_wf, polarplot3d_wf, isosfplot3d_wf) are ported by hand. Every GPU version was checked against the CPU version. A flame that uses a CPU-only variation renders on the CPU (the status bar says **CPU (fallback)**).
@@ -19,7 +19,7 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 
 ## On the GPU
 
-768 variations. *GPU code* says where the GPU version comes from.
+773 variations. *GPU code* says where the GPU version comes from.
 
 | Variation | GPU code |
 |---|---|
@@ -552,6 +552,10 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 | pre_spin_z | generated |
 | pre_zscale | JWildfire |
 | pre_ztranslate | JWildfire |
+| prepost_affine | hand-written |
+| prepost_blob | hand-written |
+| prepost_circlize | hand-written |
+| prepost_mobius | hand-written |
 | pressure_wave | hand-written |
 | primitives_wf | JWildfire |
 | projective | JWildfire |
@@ -582,6 +586,7 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 | rings | JWildfire |
 | rings2 | generated |
 | rings3 | generated |
+| ringtile | hand-written |
 | ripple | hand-written |
 | rippled | generated |
 | robinson | JWildfire |
@@ -794,7 +799,7 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 
 ## CPU only
 
-208 variations run in Campfire on the CPU only.
+203 variations run in Campfire on the CPU only.
 
 | Variation | Why not on the GPU |
 |---|---|
@@ -973,16 +978,11 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 | pre_c_symmetry | no GPU code in JWildfire, not converted yet |
 | pre_prepost_affine | JWildfire's GPU code doesn't match its Java code |
 | pre_stabilize | no GPU code in JWildfire, not converted yet |
-| prepost_affine | JWildfire's GPU code doesn't translate yet |
-| prepost_blob | no GPU code in JWildfire, not converted yet |
-| prepost_circlize | no GPU code in JWildfire, not converted yet |
-| prepost_mobius | no GPU code in JWildfire, not converted yet |
 | quad | no GPU code in JWildfire, not converted yet |
 | r_circleblur | JWildfire's GPU code doesn't match its Java code |
 | recurrenceplot | JWildfire's GPU code doesn't match its Java code |
 | rhodonea | no GPU code in JWildfire, not converted yet |
 | ringer | no GPU code in JWildfire, not converted yet |
-| ringtile | no GPU code in JWildfire, not converted yet |
 | romanesco | no GPU code in JWildfire, not converted yet |
 | rsquares_js | no GPU code in JWildfire, not converted yet |
 | scrambly | no GPU code in JWildfire, not converted yet |
