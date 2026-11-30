@@ -78,6 +78,15 @@ for (const L of lines) {
       // far-out points (|p| > 1e8): a colour computed from the position modulo 1 keeps only position-ulp accuracy
       const huge = Math.max(Math.abs(exp[4]), Math.abs(exp[5]), Math.abs(exp[6])) > 1e8;
       for (let q = 0; q < got.length; q++) if (!close(got[q], exp[4 + q]) && !(huge && q === 3 && Math.abs(got[q] - exp[4 + q]) < 1e-4)) { why = `t${t} f${q} js=${got[q]} java=${exp[4 + q]}`; break; }
+      // invtransform of the pre/post-inverse variations, when recorded: same input, same random numbers
+      if (!why && L.inv) {
+        const A2 = new XYZPoint(); A2.x = exp[0]; A2.y = exp[1]; A2.z = exp[2]; A2.color = exp[3];
+        const V2 = new XYZPoint(); V2.x = 0.1; V2.y = 0.2; V2.z = 0.05; V2.color = exp[3];
+        ctx.seed = (1000 + t * 7919) | 0; hSeed = (5000 + t * 104729) | 0;
+        f.invtransform(ctx, xf, A2, V2, 0.8);
+        const gi = [V2.x, V2.y, V2.z, V2.color, A2.x, A2.y, A2.z, V2.doHide ? 1 : 0], ei = L.inv[t].map(num);
+        for (let q = 0; q < gi.length; q++) if (!close(gi[q], ei[q])) { why = `t${t} inv f${q} js=${gi[q]} java=${ei[q]}`; break; }
+      }
       const nA = new XYZPoint(); nA.x = V.x; nA.y = V.y; nA.z = V.z; nA.color = Math.max(0, Math.min(1, V.color)); A = nA;
     }
   } catch (e) { why = 'js error ' + (e.stack || e).toString().split('\n').slice(0, 3).join(' / ').slice(0, 300); }

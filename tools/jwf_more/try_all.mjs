@@ -29,7 +29,7 @@ const files = fs.readdirSync(vdir, { withFileTypes: true }).flatMap(e => e.isDir
 const byClass = new Map();
 for (const f of files) byClass.set(path.basename(f, '.java'), path.join(vdir, f));
 const PROVIDED = new Set(['VariationFunc', 'FlameTransformationContext', 'SupportsGPU', 'SupportsBackground', 'NotDesiredForGPURendering', 'PrePostGPUImplementation',
-  'RessourceType', 'VariationFuncType', 'Variation', 'VariationFuncList', 'VariationPriorityComparator', 'RessourceManager', 'PrePostVariation',
+  'RessourceType', 'VariationFuncType', 'Variation', 'VariationFuncList', 'VariationPriorityComparator', 'RessourceManager', 'PrePostVariation', 'PrePostGPUImplementation',
   'MathLib', 'Tools', 'FastMath', 'BaseMathLib', 'FastMathLibImpl', 'JavaMathLibImpl', 'BaseMathLibType']);
 for (const f of fs.readdirSync(vdir)) { const c = f.slice(0, -5); if (f.endsWith('.java') && !byClass.has(c)) byClass.set(c, path.join(vdir, f)); }
 for (const c of PROVIDED) byClass.delete(c);

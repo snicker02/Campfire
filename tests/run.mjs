@@ -262,5 +262,33 @@ for (const st of GENERATORS) {
   ok(r && r.width === 1920 && r.height === 1080, 'random flame: 1920x1080');
 }
 
+// 15) pre/post-inverse variations (priority 2: prepost_*, ringtile): as XForm.initTransform, the inverse before the
+//     normal variations and the forward map after them, the same instance
+{
+  const { _compileXForm, _transformPoint } = await import('../engine/iterator.js');
+  const { newXForm, newVariation } = await import('../engine/flame.js');
+  for (const name of ['prepost_mobius', 'prepost_affine', 'prepost_circlize', 'ringtile']) {
+    ok(variationNames().includes(name), name + ' is available');
+    const m = newXForm({ weight: 1, color: 0.3, variations: [newVariation(name, 0.9), newVariation('spherical', 0.7)] });
+    m.coefs = [0.8, 0.1, -0.2, 0.9, 0.15, -0.1];
+    const pal = new Float64Array(256 * 3);
+    let seed = 99;
+    const ctx = { random(n) { seed = (seed * 16807) % 2147483647; const r = seed / 2147483647; return n === undefined ? r : Math.trunc(r * n); }, isPreserveZCoordinate: () => false, isPreview: () => false, getFrame: () => 1, getThreadId: () => 0 };
+    const warn = new Set();
+    const rt = _compileXForm(m, false, ctx, { getXForms: () => [], getFinalXForms: () => [], getPalette: () => [], getWeight: () => 1 }, warn);
+    ok(rt.pre.length === 1 && rt.pre[0].inv && rt.postv.length === 1 && !rt.postv[0].inv && rt.postv[0].f === rt.pre[0].f && rt.norm.length === 1, name + ': inverse before, forward after, one instance');
+    const src = new XYZPoint(); src.x = 0.37; src.y = -0.21; src.color = 0.5;
+    const dst = new XYZPoint();
+    seed = 99; _transformPoint(rt, ctx, src, dst, pal);
+    // by hand
+    const f = createVariation(name); f.init(ctx, {}, rt.proxy, 0.9);
+    const g = createVariation('spherical'); g.init(ctx, {}, rt.proxy, 0.7);
+    const A = new XYZPoint(), V = new XYZPoint();
+    A.x = 0.8 * 0.37 + -0.2 * -0.21 + 0.15; A.y = 0.1 * 0.37 + 0.9 * -0.21 - 0.1; A.color = 0.5;
+    seed = 99; f.invtransform(ctx, rt.proxy, A, V, 0.9); A.invalidate(); g.transform(ctx, rt.proxy, A, V, 0.7); f.transform(ctx, rt.proxy, A, V, 0.9);
+    ok(Math.abs(dst.x - V.x) < 1e-12 && Math.abs(dst.y - V.y) < 1e-12 && Number.isFinite(dst.x), `${name}: one step as JWildfire composes it (${dst.x.toFixed(6)}, ${dst.y.toFixed(6)})`);
+  }
+}
+
 console.log(`${checks - fails}/${checks} checks passed`);
 process.exit(fails ? 1 : 0);

@@ -42,6 +42,7 @@ export function gpuUnsupportedReason(flame) {
         const n = resolveName(v.name);
         const g = GPU_VARS[n];
         if (!g) { bad.add(v.name); continue; }
+        if (g.prio === 2 || g.prio === -2) { bad.add(v.name + ' (pre/post inverse)'); continue; }
         // a priority override that moves a variation out of its natural group ("enforced") stays on the CPU
         const up = (v.priority === null || v.priority === undefined) ? g.prio : v.priority;
         if (Math.sign(up) !== Math.sign(g.prio)) bad.add(v.name + ' (priority override)');

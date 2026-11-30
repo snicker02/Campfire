@@ -26,7 +26,8 @@ node tools/jwf_more/build.mjs <JWildfire>/src [workdir]
    (`CaseRun.java`, one JVM per class, with the JIT's sin / cos / exp / log intrinsics off: they can differ from
    fdlibm in the last bit, which hash-style variations, `fract(sin(x) * 43758.5)`, magnify). Every case sets every
    parameter, as loading a flame does.
-4. Compares the JavaScript (`casecheck.mjs`: positions, colour index, hidden flag and direct RGB colour). A class
+4. Compares the JavaScript (`casecheck.mjs`: positions, colour index, hidden flag and direct RGB colour; for the
+   pre/post-inverse variations, priority 2 or -2, also `invtransform` on the same inputs and random numbers). A class
    stays only if all of its cases match (1e-9 absolute + 1e-7 relative).
 5. Writes `engine/variations/morevars.js` (`MORE_VALIDATED` lists the kept classes; the registry takes only those)
    and `tests/more_java_cases.jsonl.gz` (two cases per class, checked by `node tests/run.mjs`).
@@ -48,6 +49,5 @@ node tools/jwf_more/build.mjs <JWildfire>/src [workdir]
 
 ## Not translated
 
-Variations that need images, 3D meshes, sub-flames, the Java compiler (user code), fonts or files, JWildfire's
-renderer, or that keep a pre/post inverse pair (prepost_*: Campfire has no inverse transforms yet). VARIATIONS.md
-lists each with its reason.
+Variations that need images, 3D meshes, sub-flames, the Java compiler (user code), fonts or files, or JWildfire's
+renderer. VARIATIONS.md lists each with its reason.

@@ -74,6 +74,9 @@ for (const x of L) {
     const opt = { varName: x.name, params, amountExpr: '@AMT@', paramExpr: p => `@P:${p}@`, helpers: h.helpers };
     const a = translateVariation(x.code, opt), b = translateVariation(x.codeZ || x.code, opt);
     const prio = new CLASSES[x.cls]().getPriority();
+    // pre/post-inverse variations run twice (inverse before the normal variations, forward after): one snippet
+    // in one phase would drop half of it
+    if (prio === 2 || prio === -2) throw new Unsupported('pre/post inverse');
     if ((a.uses.state || 0) > (x.state || []).length) throw new Unsupported('state without initial values');
     cands.push({ key: x.key, auto: !!x.auto, manual: !!x.manual, state: x.state, sets: x.sets, table: x.table, name: x.name, cls: x.cls, prio, params, code: a.body, codeZ: b.body, fn: h.glsl, uses: a.uses });
   } catch (e) {

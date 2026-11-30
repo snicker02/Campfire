@@ -24,7 +24,6 @@ for (const C of Object.values(CLASSES)) {
     const inst = new C();
     const name = inst.getName();
     const prio = inst.getPriority();
-    if (prio === 2 || prio === -2) continue; // pre/post-inverse variations need invtransform support
     if (!byName.has(name)) byName.set(name, C);
   } catch (e) { /* skip */ }
 }
