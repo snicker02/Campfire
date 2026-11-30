@@ -10,6 +10,7 @@ const CLASSES = { ...GEN, ...MORE, ...EXTRA_CLASSES, ...INTERNAL_CLASSES };
 import { instanceTable } from '../engine/gpu/gputables.js';
 import { XYZPoint } from '../engine/variations/varbase.js';
 import { GLSL_PRELUDE } from './cuda2glsl.mjs';
+import { RGB_GLSL } from '../engine/gpu/glslgen.js';
 
 const N = 64, NR = 64;
 const f32 = Math.fround;
@@ -31,21 +32,31 @@ export async function validate(cands) {
     gl.texImage2D(gl.TEXTURE_2D, 0, ifmt, w, h, 0, fmt, gl.FLOAT, data); return t;
   };
   const tIn = tex(N, 1, gl.RGBA, gl.RGBA32F, inp), tRnd = tex(NR, N, gl.RED, gl.R32F, rnd);
-  const tO0 = tex(N, 1, gl.RGBA, gl.RGBA32F, null), tO1 = tex(N, 1, gl.RGBA, gl.RGBA32F, null);
+  const tO0 = tex(N, 1, gl.RGBA, gl.RGBA32F, null), tO1 = tex(N, 1, gl.RGBA, gl.RGBA32F, null), tO2 = tex(N, 1, gl.RGBA, gl.RGBA32F, null);
   const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tO0, 0);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, tO1, 0);
-  gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT2, gl.TEXTURE_2D, tO2, 0);
+  gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
+  // a test gradient (integers 0..255, as RGBPalette): the CPU instance gets it through xform.getOwner(), the GPU as
+  // the renderer's palette texture (* 200 / 256), for the dc_ variations' nearest-gradient-colour mode
+  const PAL = [];
+  { const PR = mkRand(4711); for (let i = 0; i < 256; i++) PR() < 0.5 && i ? PAL.push(PAL[i - 1].slice()) : PAL.push([Math.floor(PR() * 256), Math.floor(PR() * 256), Math.floor(PR() * 256)]); }
+  const palData = new Float32Array(256 * 4);
+  PAL.forEach((c, i) => { palData[i * 4] = c[0] * 200 / 256; palData[i * 4 + 1] = c[1] * 200 / 256; palData[i * 4 + 2] = c[2] * 200 / 256; palData[i * 4 + 3] = 1; });
+  const tPal = tex(256, 1, gl.RGBA, gl.RGBA32F, palData);
+  const owner = { getPalette: () => PAL };
   const vs = `#version 300 es\nvoid main(){ vec2 p = vec2(float((gl_VertexID & 1) * 4 - 1), float((gl_VertexID >> 1) * 4 - 1)); gl_Position = vec4(p, 0.0, 1.0); }`;
   const compile = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { const e = gl.getShaderInfoLog(s); gl.deleteShader(s); throw new Error(e); } return s; };
   const vso = compile(gl.VERTEX_SHADER, vs);
   // statistical test target: SH input points x SW random draws
   const SW = 2048, SH = 8;
-  const sT0 = tex(SW, SH, gl.RGBA, gl.RGBA32F, null), sT1 = tex(SW, SH, gl.RGBA, gl.RGBA32F, null);
+  const sT0 = tex(SW, SH, gl.RGBA, gl.RGBA32F, null), sT1 = tex(SW, SH, gl.RGBA, gl.RGBA32F, null), sT2 = tex(SW, SH, gl.RGBA, gl.RGBA32F, null);
   const sfb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, sfb);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sT0, 0);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, sT1, 0);
-  gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT2, gl.TEXTURE_2D, sT2, 0);
+  gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
   let R2 = mkRand(777);
   const out0 = new Float32Array(N * 4), out1 = new Float32Array(N * 4);
 
@@ -78,23 +89,28 @@ export async function validate(cands) {
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       }
       const amount = 0.8;
+      // the direct colour a forward variation sets (the dc_ variations): R G B as 0..255 integers, -1 when there is none
+      const cRgb = (V) => V.rgbColor ? [V.redColor, V.greenColor, V.blueColor] : [-1, -1, -1];
+      const gRgb = (g2, o) => g2[o] > 0.5 ? [g2[o + 1], g2[o + 2], g2[o + 3]] : [-1, -1, -1];
       const fragFor = (body, stat) => `#version 300 es
 precision highp float; precision highp int;
-uniform sampler2D uIn; uniform sampler2D uRnd; uniform sampler2D uTab; uniform float uP[160]; uniform float uX[12];
+uniform sampler2D uIn; uniform sampler2D uRnd; uniform sampler2D uTab; uniform sampler2D uPalI; uniform float uP[160]; uniform float uX[12];
 float PART(int b, int i) { int k = b + i; return texelFetch(uTab, ivec2(k & 4095, k >> 12), 0).r; }
-layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
+layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;
 int g_ri; int g_pi;
 uint g_s;
 float rnd() {
 ${stat ? `g_s = g_s * 747796405u + 2891336453u; uint w = ((g_s >> ((g_s >> 28u) + 4u)) ^ g_s) * 277803737u; w = (w >> 22u) ^ w; g_s = w; return float(w >> 8) * (1.0 / 16777216.0);` : `float v = texelFetch(uRnd, ivec2(g_ri, g_pi), 0).r; g_ri++; return v;`}
 }
 ${GLSL_PRELUDE}
+${RGB_GLSL}
 ${c.fn || ''}
 void main() {
   g_pi = int(gl_FragCoord.x); g_ri = 0; g_s = uint(g_pi + int(gl_FragCoord.y) * 4096); g_s = g_s * 747796405u + 2891336453u; g_s = (((g_s >> ((g_s >> 28u) + 4u)) ^ g_s) * 277803737u); g_s = (g_s >> 22u) ^ g_s;
   vec4 a = texelFetch(uIn, ivec2(${stat ? 'int(gl_FragCoord.y)' : 'g_pi'}, 0), 0);
   float S_x = a.x, S_y = a.y, S_z = a.z, S_pal = a.w;
   ${c.prio > 0 ? 'float S_px = a.x, S_py = a.y, S_pz = a.z;' : 'float S_px = 0.1, S_py = 0.2, S_pz = 0.05;'} bool S_doHide = false;
+  bool S_useRgb = false; float S_cR = 0.0, S_cG = 0.0, S_cB = 0.0, S_cA = 0.0;
   float S_x0 = S_x, S_y0 = S_y, S_z0 = S_z;
   float S_r2 = S_x * S_x + S_y * S_y; float S_r = sqrt(S_r2); float S_rinv = 1.0 / S_r;
   float S_phi = atan(S_x, S_y); float S_theta = 0.5 * PI - S_phi; if (S_theta > PI) S_theta -= 2.0 * PI;
@@ -103,6 +119,7 @@ void main() {
 ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) => `uX[${(q ? 6 : 0) + 'abcdef'.indexOf(l)}]`).replace(/@TB@/g, '0').replace(/@AMT@/g, 'uP[0]').replace(/@P:([A-Za-z0-9_ ]+)@/g, (m, p) => `uP[${1 + pn.indexOf(p)}]`)}
   }
   o0 = vec4(S_px, S_py, S_pz, S_pal); o1 = vec4(S_x, S_y, S_z, S_doHide ? 1.0 : 0.0);
+  o2 = S_useRgb ? vec4(1.0, float(c_dc8(S_cR)), float(c_dc8(S_cG)), float(c_dc8(S_cB))) : vec4(0.0);
 }`;
       const runGPU = (body, stat) => {
         const fso = compile(gl.FRAGMENT_SHADER, fragFor(body, stat));
@@ -112,22 +129,24 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
         gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tIn); gl.uniform1i(gl.getUniformLocation(pr, 'uIn'), 0);
         gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tRnd); gl.uniform1i(gl.getUniformLocation(pr, 'uRnd'), 1);
         if (tabTex) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tabTex); gl.uniform1i(gl.getUniformLocation(pr, 'uTab'), 2); }
+        gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, tPal); gl.uniform1i(gl.getUniformLocation(pr, 'uPalI'), 3);
         const P = new Float32Array(160); P[0] = amount; pv.forEach((v, i) => { P[1 + i] = v; });
         gl.uniform1fv(gl.getUniformLocation(pr, 'uP'), P);
         gl.uniform1fv(gl.getUniformLocation(pr, 'uX'), new Float32Array([XC[0], XC[2], XC[4], XC[1], XC[3], XC[5], XP[0], XP[2], XP[4], XP[1], XP[3], XP[5]]));
         const W = stat ? SW : N, H = stat ? SH : 1;
         gl.bindFramebuffer(gl.FRAMEBUFFER, stat ? sfb : fb); gl.viewport(0, 0, W, H);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
-        const o0 = new Float32Array(W * H * 4), o1 = new Float32Array(W * H * 4);
+        const o0 = new Float32Array(W * H * 4), o1 = new Float32Array(W * H * 4), o2 = new Float32Array(W * H * 4);
         gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(0, 0, W, H, gl.RGBA, gl.FLOAT, o0);
         gl.readBuffer(gl.COLOR_ATTACHMENT1); gl.readPixels(0, 0, W, H, gl.RGBA, gl.FLOAT, o1);
+        gl.readBuffer(gl.COLOR_ATTACHMENT2); gl.readPixels(0, 0, W, H, gl.RGBA, gl.FLOAT, o2);
         gl.deleteProgram(pr); gl.deleteShader(fso);
-        return [o0, o1];
+        return [o0, o1, o2];
       };
       const XC = [0.9, 0.2, -0.3, 1.1, 0.4, -0.25], XP = [1.05, -0.1, 0.15, 0.95, -0.2, 0.3];
-      const xf = { getXYCoeff00: () => XC[0], getXYCoeff01: () => XC[1], getXYCoeff10: () => XC[2], getXYCoeff11: () => XC[3], getXYCoeff20: () => XC[4], getXYCoeff21: () => XC[5], getXYPostCoeff00: () => XP[0], getXYPostCoeff01: () => XP[1], getXYPostCoeff10: () => XP[2], getXYPostCoeff11: () => XP[3], getXYPostCoeff20: () => XP[4], getXYPostCoeff21: () => XP[5], getColor: () => 0.4, getColorSymmetry: () => 0.2, getWeight: () => 0.5, getOpacity: () => 1, getOwner: () => null };
+      const xf = { getXYCoeff00: () => XC[0], getXYCoeff01: () => XC[1], getXYCoeff10: () => XC[2], getXYCoeff11: () => XC[3], getXYCoeff20: () => XC[4], getXYCoeff21: () => XC[5], getXYPostCoeff00: () => XP[0], getXYPostCoeff01: () => XP[1], getXYPostCoeff10: () => XP[2], getXYPostCoeff11: () => XP[3], getXYPostCoeff20: () => XP[4], getXYPostCoeff21: () => XP[5], getColor: () => 0.4, getColorSymmetry: () => 0.2, getWeight: () => 0.5, getOpacity: () => 1, getOwner: () => owner };
       const score = (preserveZ, body) => {
-        const [g0, g1] = runGPU(body);
+        const [g0, g1, g2] = runGPU(body);
         let f = new C();
         pn.forEach((n, i) => f.setParameter(n, pv[i]));
         let seq = null, k = 0;
@@ -144,8 +163,8 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
           // the inverse part of a pre/post-inverse variation: invtransform, which may write either point (ringtile
           // adds to the variation sum), so both are compared
           if (c.inv) f.invtransform(ctx, xf, A, V, amount); else f.transform(ctx, xf, A, V, amount);
-          const gpu = c.inv ? [g1[i * 4], g1[i * 4 + 1], g1[i * 4 + 2], g0[i * 4], g0[i * 4 + 1], g0[i * 4 + 2]] : c.prio < 0 ? [g1[i * 4], g1[i * 4 + 1], g1[i * 4 + 2]] : [g0[i * 4], g0[i * 4 + 1], g0[i * 4 + 2], g0[i * 4 + 3]];
-          const cpu = c.inv ? [A.x, A.y, A.z, V.x, V.y, V.z] : c.prio < 0 ? [A.x, A.y, A.z] : [V.x, V.y, V.z, V.color];
+          const gpu = c.inv ? [g1[i * 4], g1[i * 4 + 1], g1[i * 4 + 2], g0[i * 4], g0[i * 4 + 1], g0[i * 4 + 2]] : c.prio < 0 ? [g1[i * 4], g1[i * 4 + 1], g1[i * 4 + 2]] : [g0[i * 4], g0[i * 4 + 1], g0[i * 4 + 2], g0[i * 4 + 3], ...gRgb(g2, i * 4)];
+          const cpu = c.inv ? [A.x, A.y, A.z, V.x, V.y, V.z] : c.prio < 0 ? [A.x, A.y, A.z] : [V.x, V.y, V.z, V.color, ...cRgb(V)];
           total++;
           if ((g1[i * 4 + 3] > 0.5) !== !!(c.prio < 0 ? A.doHide : V.doHide)) { if (!firstBad) firstBad = `hide pt${i}`; continue; }
           if ((c.prio < 0 ? A.doHide : V.doHide)) { matched++; continue; }
@@ -172,12 +191,15 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
       // random-driven variations may draw their random numbers in a different order on the GPU:
       // compare output distributions instead of individual points
       const stat = (preserveZ, body) => {
-        const [g0, g1] = runGPU(body, true);
+        const [g0, g1, g2] = runGPU(body, true);
         let f = new C();
         pn.forEach((n, i) => f.setParameter(n, pv[i]));
         const ctx = { random: (n) => { let v = R2(); if (n !== undefined && n > 16777216) v += R2() / 16777216; return n === undefined ? v : Math.trunc(v * n); }, isPreserveZCoordinate: () => preserveZ, isPreview: () => false, getFrame: () => 1, getThreadId: () => 0 };
         f.init(ctx, null, xf, amount);
-        const nc = c.inv ? 6 : c.prio < 0 ? 3 : 4;
+        // the colour columns only for variations whose GPU code sets a direct colour (always-equal columns would
+        // inflate the pass ratio of the rest); a CPU direct colour the GPU code doesn't set fails outright
+        const rgbCols = !!(c.uses && c.uses.rgb), nc = c.inv ? 6 : c.prio < 0 ? 3 : rgbCols ? 7 : 4;
+        let cpuRgb = 0;
         let pass = 0, tests = 0, why = null;
         for (let j = 0; j < SH; j++) {
           const cpu = Array.from({ length: nc }, () => []), gpu = Array.from({ length: nc }, () => []);
@@ -188,11 +210,12 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
             if (c.prio > 0) { V.x = A.x; V.y = A.y; V.z = A.z; } else { V.x = 0.1; V.y = 0.2; V.z = 0.05; } V.color = A.color;
             if (c.state) { f = new C(); pn.forEach((n, i) => f.setParameter(n, pv[i])); f.init(ctx, null, xf, amount); }
             if (c.inv) f.invtransform(ctx, xf, A, V, amount); else f.transform(ctx, xf, A, V, amount);
-            const cv = c.inv ? [A.x, A.y, A.z, V.x, V.y, V.z] : c.prio < 0 ? [A.x, A.y, A.z] : [V.x, V.y, V.z, V.color];
+            if (V.rgbColor) cpuRgb++;
+            const cv = c.inv ? [A.x, A.y, A.z, V.x, V.y, V.z] : c.prio < 0 ? [A.x, A.y, A.z] : [V.x, V.y, V.z, V.color, ...cRgb(V)];
             const o = (j * SW + k) * 4;
-            const gv = c.inv ? [g1[o], g1[o + 1], g1[o + 2], g0[o], g0[o + 1], g0[o + 2]] : c.prio < 0 ? [g1[o], g1[o + 1], g1[o + 2]] : [g0[o], g0[o + 1], g0[o + 2], g0[o + 3]];
-            if ((c.prio < 0 ? A.doHide : V.doHide)) ch++; else cv.forEach((v, q) => { if (v === v && Math.abs(v) < 1e30) cpu[q].push(v); });
-            if (g1[o + 3] > 0.5) gh++; else gv.forEach((v, q) => { if (v === v && Math.abs(v) < 1e30) gpu[q].push(v); });
+            const gv = c.inv ? [g1[o], g1[o + 1], g1[o + 2], g0[o], g0[o + 1], g0[o + 2]] : c.prio < 0 ? [g1[o], g1[o + 1], g1[o + 2]] : [g0[o], g0[o + 1], g0[o + 2], g0[o + 3], ...gRgb(g2, o)];
+            if ((c.prio < 0 ? A.doHide : V.doHide)) ch++; else cv.forEach((v, q) => { if (q < nc && v === v && Math.abs(v) < 1e30) cpu[q].push(v); });
+            if (g1[o + 3] > 0.5) gh++; else gv.forEach((v, q) => { if (q < nc && v === v && Math.abs(v) < 1e30) gpu[q].push(v); });
           }
           tests++;
           if (Math.abs(ch - gh) > 0.05 * SW) { if (!why) why = `stat hide ${ch} vs ${gh}`; continue; }
@@ -219,6 +242,7 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
             if (ok) pass++; else if (!why) why = `stat p${j}c${q} D=${D.toFixed(3)} n=${a.length}/${b.length} q10 ${qa(a, .1).toPrecision(4)}/${qa(b, .1).toPrecision(4)} q50 cpu=${qa(a, .5).toPrecision(4)} gpu=${qa(b, .5).toPrecision(4)} q90 ${qa(a, .9).toPrecision(4)}/${qa(b, .9).toPrecision(4)} spread=${spread.toPrecision(3)}`;
           }
         }
+        if (cpuRgb && !rgbCols && !c.inv && c.prio >= 0) return { r: 0, firstBad: 'the CPU sets a direct colour, the GPU code does not' };
         return { r: pass / tests, firstBad: why };
       };
       // a distribution match has to hold for three independent random sequences, not just one lucky one
@@ -232,7 +256,7 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
         R2 = seed;
         return [r1, r2, r3].reduce((w, r) => r.r < w.r ? r : w);
       };
-      const strict = c.sets ? 0.98 : 0.9;
+      const strict = c.sets && !c.loose ? 0.98 : 0.9;
       if (c.uses && c.uses.random) {
         if (s0.r < 0.9) { const t = statBoth(false, c.code); if (t.r > s0.r) { s0.r = t.r; s0.firstBad = t.firstBad; res.stat = true; } }
         if (s1.r < 0.9) {

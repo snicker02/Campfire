@@ -71,6 +71,7 @@ const MATH = {
   sign: F('sign'), length: F('length', 'float'), dot: F('dot', 'float'), cross: F('cross'), normalize: F('normalize'), distance: F('distance', 'float'),
   sqrf: F('c_sqr'), sqrtf_safe: F('c_sqrt_safe'), fracf: F('c_frac'), lerpf: F('mix'),
   hypotf: F('c_hypot', 'float', 2), copysignf: F('c_copysign'), erff: F('c_erf'), erf: F('c_erf'),
+  dbl2int: F('c_dbl2int', 'ivec3', 1), greyscale: F('c_greyscale', 'float', 3), distance_color: F('c_distance_color', 'int', 6),
   lroundf: F('c_lround', 'int', 1), lrintf: F('c_lrint', 'int', 1),
   // aliases emitted by java2gpu for Java Math / Tools calls
   j_round: F('j_round', 'int', 1), j_ftoi: F('c_lround', 'int', 1), j_sign: F('sign'), j_signum: F('sign'),
@@ -392,6 +393,7 @@ class Compiler {
           e = { code: `${e.code}.${m}`, type: 'float', lvalue: e.lvalue };
           continue;
         }
+        if (/^ivec[234]$/.test(e.type) && /^[xyzw]$/.test(m)) { e = { code: `${e.code}.${m}`, type: 'int', lvalue: e.lvalue }; continue; }
         if (!isVec(e.type) || !/^[xyzwrgba]{1,4}$/.test(m)) fail('member ' + m);
         e = { code: `${e.code}.${m}`, type: m.length === 1 ? 'float' : 'vec' + m.length, lvalue: e.lvalue };
         continue;
@@ -463,6 +465,15 @@ class Compiler {
     }
     // __st0..__st2: per-walker state a variation keeps from one iteration to the next (see GPU_VARS[].state)
     if (/^__st[0-2]$/.test(v)) { this.uses.state = Math.max(this.uses.state || 0, +v[4] + 1); return { code: `@ST${v[4]}@`, type: 'float', lvalue: true }; }
+    // direct colour (the dc_ variations): __useRgb and __colorR / G / B, 0..1 (the shader turns them into JWildfire's
+    // 0..255 integers); __colorA has no effect (there is no alpha per point), as on the CPU
+    // the gradient, for the dc_ variations' "nearest gradient colour" mode: numColors entries, read with
+    // read_imageStepMode(palette, numColors, i / numColors) (c_palrgb: the shader's palette as JWildfire's 0..255
+    // integers / 256)
+    if (v === 'numColors') return { code: '256', type: 'int', lvalue: false };
+    if (v === 'palette') { this.uses.palette = true; return { code: '0', type: 'int', lvalue: false }; }
+    if (v === '__useRgb') { this.uses.rgb = true; return { code: 'S_useRgb', type: 'bool', lvalue: true }; }
+    if (/^__color[RGBA]$/.test(v)) { this.uses.rgb = true; return { code: 'S_c' + v[7], type: 'float', lvalue: true }; }
     if (v === '__doHide') { this.uses.hide = true; return { code: 'S_doHide', type: 'bool', lvalue: true }; }
     if (v === '__' + o.varName || v === '__amount') return { code: o.amountExpr, type: 'float', lvalue: false }; // __amount: for variations named x, y, z
     if (v.startsWith('__' + o.varName + '_')) {
@@ -579,6 +590,12 @@ class Compiler {
   mathCall(name) {
     {
       if (this.is('(') && this.peek(1) && this.peek(1).v === '&') fail('pointer arg to ' + name);
+    }
+    if (name === 'read_imageStepMode') {
+      const as = this.args();
+      if (as.length !== 3) fail('arity ' + name);
+      this.uses.palette = true;
+      return { code: `c_palrgb(${this.coerce(as[2], 'float')})`, type: 'vec4' };
     }
     // TABLE(i): element i of the variation's table (numbers its CPU instance computes, see engine/gpu/gputables.js)
     if (name === 'TABLE' || name === 'TABLEI') {
@@ -700,7 +717,6 @@ export function compileHelpers(fnSrc, varName, lib = false) {
 // translate one variation snippet. returns { body, uses }
 export function translateVariation(code, { varName, params, amountExpr, paramExpr, helpers }) {
   if (/%[ds]/.test(code)) fail('format placeholder');
-  if (/__color[RGBA]/.test(code)) fail('direct colour');
   const c = new Compiler({ varName, params, amountExpr, paramExpr, helpers: helpers || new Map(LIB_HELPERS) });
   c.toks = tokenize(code.replace(/\bADD_EPSILON\b/g, '+ epsilon')); c.p = 0;
   c.push();
