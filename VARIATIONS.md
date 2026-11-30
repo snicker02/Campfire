@@ -6,11 +6,11 @@ Every JWildfire variation and what Campfire does with it, for Campfire **v0.7.3*
 |---|--:|
 | JWildfire variations | 1027 |
 | In Campfire (CPU) | **977** |
-| &nbsp;&nbsp;also on the GPU | **840** |
+| &nbsp;&nbsp;also on the GPU | **841** |
 | &nbsp;&nbsp;&nbsp;&nbsp;from JWildfire's own GPU code | 661 |
-| &nbsp;&nbsp;&nbsp;&nbsp;generated from the Java code (`tools/java2gpu.mjs`) | 55 |
+| &nbsp;&nbsp;&nbsp;&nbsp;generated from the Java code (`tools/java2gpu.mjs`) | 56 |
 | &nbsp;&nbsp;&nbsp;&nbsp;written by hand for Campfire (`tools/gpu_manual/`) | 124 |
-| &nbsp;&nbsp;CPU only | 137 |
+| &nbsp;&nbsp;CPU only | 136 |
 | Not in Campfire yet | 50 |
 
 Every variation in Campfire gave the same output as JWildfire's compiled Java on the same inputs: most are translated from the Java automatically; the six formula plots (parplot2d_wf, yplot2d_wf, yplot3d_wf, polarplot2d_wf, polarplot3d_wf, isosfplot3d_wf) are ported by hand. Every GPU version was checked against the CPU version. A flame that uses a CPU-only variation renders on the CPU (the status bar says **CPU (fallback)**).
@@ -19,7 +19,7 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 
 ## On the GPU
 
-840 variations. *GPU code* says where the GPU version comes from.
+841 variations. *GPU code* says where the GPU version comes from.
 
 | Variation | GPU code |
 |---|---|
@@ -495,6 +495,7 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 | mobiusN | JWildfire |
 | modulus | JWildfire |
 | moebius_strip | JWildfire |
+| multi_ifs | generated |
 | murl | JWildfire |
 | murl2 | JWildfire |
 | mushroom | JWildfire |
@@ -866,7 +867,7 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 
 ## CPU only
 
-137 variations run in Campfire on the CPU only.
+136 variations run in Campfire on the CPU only.
 
 | Variation | Why not on the GPU |
 |---|---|
@@ -962,7 +963,6 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 | maurer_rose | no GPU code in JWildfire, not converted yet |
 | minkowskope | JWildfire's GPU code doesn't translate yet |
 | mobius3D_with_inverse | no GPU code in JWildfire, not converted yet |
-| multi_ifs | no GPU code in JWildfire, not converted yet |
 | natural_foam | no GPU code in JWildfire, not converted yet |
 | nBlur | no GPU code in JWildfire, not converted yet |
 | neuron3D | no GPU code in JWildfire, not converted yet |

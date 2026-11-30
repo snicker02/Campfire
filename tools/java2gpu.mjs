@@ -86,13 +86,22 @@ function convert(toks, ctx) {
       skip('Tools.' + nn.v);
     }
     if (t.t === 'id') {
-      if (ctx.params.has(v)) { if (nx && (nx.v === '=' || nx.v === '+=' || nx.v === '-=' || nx.v === '++' || nx.v === '--')) skip('assigns a parameter'); out.push(`__${ctx.name}_${ctx.params.get(v)}`); continue; }
+      if (ctx.locals && ctx.locals.has(v)) { out.push(v); continue; }
+      if (ctx.params.has(v)) { if (nx && (nx.v === '=' || nx.v === '+=' || nx.v === '-=' || nx.v === '++' || nx.v === '--')) skip('assigns a parameter'); out.push(ctx.inHelper ? `p_${ctx.params.get(v)}` : `__${ctx.name}_${ctx.params.get(v)}`); continue; }
       if (ctx.fields.has(v)) {
         if (ctx.inTransform && nx && /^(=|\+=|-=|\*=|\/=|\+\+|--)$/.test(nx.v)) skip('keeps state in ' + v);
         if (ctx.inTransform && i > 0 && /^(\+\+|--)$/.test(toks[i - 1].v)) skip('keeps state in ' + v);
         out.push('f_' + v); continue;
       }
       if (CONST[v]) { out.push(CONST[v]); continue; }
+      // a helper method of the class: h_<name>(its arguments, then the parameters and fields it reads)
+      if (ctx.helpers && ctx.helpers.has(v) && nx && nx.v === '(' && !(i > 0 && toks[i - 1].v === '.')) {
+        const e = closeParen(toks, i + 1);
+        const args = convert(toks.slice(i + 2, e), ctx).trim();
+        const extra = ctx.helpers.get(v).uses.map(u => u.param ? (ctx.inHelper ? `p_${u.param}` : `__${ctx.name}_${u.param}`) : `f_${u.field}`);
+        out.push(`h_${v}(${[args, ...extra].filter(Boolean).join(', ')})`);
+        i = e; continue;
+      }
       if (FN[v] && nx && nx.v === '(') { out.push(FN[v]); continue; }
       if (nx && nx.v === '(' && !['if', 'for', 'while', 'return', 'switch', 'sizeof'].includes(v) && !/^(float|int|bool|double)$/.test(v)) skip('call ' + v);
       if (/^[A-Z]/.test(v) && nx && nx.v === '.') skip('static ' + v);
@@ -123,8 +132,17 @@ for (const f of files) {
     if (ci.methods.has('initOnce')) skip('initOnce');
     const tr = ci.methods.get('transform');
     if (!tr) skip('no transform');
-    const extra = [...ci.methods.keys()].filter(m => !['transform', 'init', 'getName', 'getParameterNames', 'getParameterValues', 'setParameter', 'getPriority', 'getVariationTypes', 'getParameterAlternativeNames', 'dynamicParameterExpansion', 'getRessourceNames', 'getRessourceValues', 'setRessource', 'getRessourceType', 'getParameter', 'mutate', 'randomize'].includes(m));
-    if (extra.length) skip('helper methods ' + extra.slice(0, 2).join(','));
+    const extra = [...ci.methods.keys()].filter(m => !['transform', 'init', 'getName', 'getParameterNames', 'getParameterValues', 'setParameter', 'getPriority', 'getVariationTypes', 'getParameterAlternativeNames', 'dynamicParameterExpansion', 'getRessourceNames', 'getRessourceValues', 'setRessource', 'getRessourceType', 'getParameter', 'mutate', 'randomize', 'toString', 'getGPUCode', 'getGPUFunctions'].includes(m));
+    // helper methods (plain number / bool arguments and result): GPU functions h_<name>; the parameters and fields
+    // they read (directly or through other helpers) are passed as extra arguments
+    const PRIM = { dbl: 'float', float: 'float', int: 'int', long: 'int', bool: 'bool', 'obj:void': 'void' };
+    const helpers = new Map();
+    for (const m of extra) {
+      const md = ci.methods.get(m);
+      if (md.static && false) skip('static helper');
+      if (!PRIM[md.ret] || md.params.some(q => !PRIM[q.kind] || q.kind === 'obj:void')) skip('helper type ' + m);
+      helpers.set(m, { md, uses: [], calls: new Set() });
+    }
     const info = variationInfo(name);
     const pnames = info.params.map(p => p.name);
     // parameter fields, in getParameterValues() order
@@ -147,9 +165,42 @@ for (const f of files) {
       if (!/^(dbl|int|bool|long)$/.test(fd.kind)) { if (fd.static && fd.final) continue; skip('field type ' + fn); }
       fields.set(fn, fd);
     }
+    for (const [m, h] of helpers) {
+      const own = new Set(h.md.params.map(q => q.name));
+      const b = h.md.body;
+      // locals declared in the body shadow fields (a type keyword, then the name)
+      for (let k = 0; k + 1 < b.length; k++) if (/^(double|float|int|long|boolean)$/.test(b[k].v) && b[k + 1].t === 'id') own.add(b[k + 1].v);
+      h.own = own;
+      const seen = new Set();
+      for (let k = 0; k < b.length; k++) {
+        const t = b[k];
+        if (t.t !== 'id' || own.has(t.v) || (k > 0 && b[k - 1].v === '.' && !(k > 1 && b[k - 2].v === 'this'))) continue;
+        if (helpers.has(t.v) && b[k + 1] && b[k + 1].v === '(') { h.calls.add(t.v); continue; }
+        if (params.has(t.v) && !seen.has('p' + t.v)) { seen.add('p' + t.v); h.uses.push({ param: params.get(t.v) }); }
+        else if (fields.has(t.v) && !seen.has('f' + t.v)) { seen.add('f' + t.v); h.uses.push({ field: t.v }); }
+      }
+    }
+    // the callees' needs, transitively; an order with callees first (GLSL has no forward use, no recursion)
+    const order = [];
+    const visit = (m, stack) => {
+      if (stack.includes(m)) skip('recursive helper ' + m);
+      if (order.includes(m)) return;
+      const h = helpers.get(m);
+      for (const c of h.calls) { visit(c, [...stack, m]); for (const u of helpers.get(c).uses) if (!h.uses.some(w => w.param === u.param && w.field === u.field)) h.uses.push(u); }
+      order.push(m);
+    };
+    for (const m of helpers.keys()) visit(m, []);
+    const helperFn = () => order.map(m => {
+      const h = helpers.get(m);
+      const ctx = { name, params, fields, preserveZ: false, post: false, inTransform: true, inHelper: true, helpers, locals: h.own };
+      const args = [...h.md.params.map(q => `${PRIM[q.kind]} ${q.name}`), ...h.uses.map(u => u.param ? `float p_${u.param}` : `${fields.get(u.field).kind === 'int' || fields.get(u.field).kind === 'long' ? 'int' : fields.get(u.field).kind === 'bool' ? 'bool' : 'float'} f_${u.field}`)];
+      const body = convert(h.md.body, ctx);
+      if (/\b(pAffineTP|pVarTP|pContext|pAmount|__x|__y|__px|__py|__z|__pz|__pal|__doHide|RANDFLOAT)\b/.test(body)) skip('helper uses the point or random ' + m);
+      return `__device__ ${PRIM[h.md.ret]} h_${m}(${args.join(', ')}) {\n${body}\n}`;
+    }).join('\n');
     const prio = createVariation(name).getPriority();
     const build = (preserveZ) => {
-      const ctx = { name, params, fields, preserveZ, post: prio > 0, inTransform: false };
+      const ctx = { name, params, fields, preserveZ, post: prio > 0, inTransform: false, helpers };
       const lines = [];
       for (const [fn, fd] of fields) {
         const ty = fd.kind === 'int' || fd.kind === 'long' ? 'int' : fd.kind === 'bool' ? 'bool' : 'float';
@@ -173,10 +224,11 @@ for (const f of files) {
     };
     const code = build(false), codeZ = build(true);
     if (/\breturn\b/.test(code)) skip('return');
-    rows.push({ cls: 'auto:' + ci.name, name, gpu: true, code, codeZ, fn: '', auto: true });
+    rows.push({ cls: 'auto:' + ci.name, name, gpu: true, code, codeZ, fn: helpers.size ? helperFn() : '', auto: true });
   } catch (e) {
     if (!(e instanceof Skip)) throw e;
     const k = e.message.replace(/ \S+$/, '').slice(0, 40);
+    if (process.env.J2G_WHY) console.log("WHY", name, "::", e.message.slice(0, 80));
     why[k] = (why[k] || 0) + 1;
   }
 }
