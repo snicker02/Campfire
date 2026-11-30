@@ -1,0 +1,102 @@
+// try_all.mjs — for every JWildfire variation Campfire doesn't run yet, try j2js on it (together with the
+// js.glsl helpers and Campfire's image stubs). Writes a JSON list: [{file, cls, name, ok, err}]
+// Usage: node tools/jwf_more/try_all.mjs <jwf>/src out.json [onlyRegex]
+import fs from 'fs';
+import path from 'path';
+import { execFileSync } from 'child_process';
+import { variationNames } from '../../engine/variations/registry.js';
+
+const here = path.dirname(new URL(import.meta.url).pathname);
+const root = path.resolve(here, '../..');
+const [src, out, only] = process.argv.slice(2);
+const vdir = path.join(src, 'org/jwildfire/create/tina/variation');
+const G = path.join(src, 'js/glsl');
+const STUB = path.join(here, 'stub/org/jwildfire');
+export const HELPERS = [...fs.readdirSync(path.join(STUB, 'image')).map(f => path.join(STUB, 'image', f)),
+  path.join(src, 'org/jwildfire/base/mathlib/GfxMathLib.java'),
+  ...['vec2', 'vec3', 'vec4', 'mat2', 'mat3', 'mat4', 'G'].map(c => path.join(G, c + '.java'))];
+// what Campfire has from its other translations (not morevars.js, which this build regenerates)
+const M = await import('../../engine/variations/morevars.js').catch(() => null);
+const mine = new Set(M ? M.MORE_VALIDATED.map(c => { try { return new M.EXTRA_CLASSES[c]().getName(); } catch (e) { return null; } }) : []);
+const have = new Set(variationNames().filter(n => !mine.has(n)));
+const files = fs.readdirSync(vdir, { withFileTypes: true }).flatMap(e => e.isDirectory()
+  ? fs.readdirSync(path.join(vdir, e.name)).filter(f => f.endsWith('Func.java')).map(f => e.name + '/' + f)
+  : (e.name.endsWith('Func.java') ? [e.name] : []));
+// the classes a variation needs besides itself (transitively, dependencies first): the base classes it extends,
+// helper classes of the variation package it names (VoronoiTools, NoiseTools, ...), other variations it creates
+// or imports from, and classes it imports from elsewhere in the JWildfire source (Complex, the random generators,
+// csk.taprats geometry, ...). Classes j2js or tools/jstub provide are not included.
+const byClass = new Map();
+for (const f of files) byClass.set(path.basename(f, '.java'), path.join(vdir, f));
+const PROVIDED = new Set(['VariationFunc', 'FlameTransformationContext', 'SupportsGPU', 'SupportsBackground', 'NotDesiredForGPURendering', 'PrePostGPUImplementation',
+  'RessourceType', 'VariationFuncType', 'Variation', 'VariationFuncList', 'VariationPriorityComparator', 'RessourceManager', 'PrePostVariation',
+  'MathLib', 'Tools', 'FastMath', 'BaseMathLib', 'FastMathLibImpl', 'JavaMathLibImpl', 'BaseMathLibType']);
+for (const f of fs.readdirSync(vdir)) { const c = f.slice(0, -5); if (f.endsWith('.java') && !byClass.has(c)) byClass.set(c, path.join(vdir, f)); }
+for (const c of PROVIDED) byClass.delete(c);
+// packages handled elsewhere: the JDK, Campfire's XYZPoint/XForm/Layer, the js.glsl helpers, image stubs
+const NATIVE_PKG = /^(java|javax|org\.jwildfire\.create\.tina\.base|js\.glsl|org\.jwildfire\.image|org\.jwildfire\.create\.tina\.palette)\./;
+const srcCache = new Map();
+const read = (p) => { if (!srcCache.has(p)) srcCache.set(p, fs.readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ' ')); return srcCache.get(p); };
+// a class in the JWildfire source, or (odk.lang, hehl.gl) in tools/jstub; p.Outer.Inner resolves to Outer's file
+const fileOf = (pkg, c) => {
+  for (const r of [src, path.join(root, 'tools/jstub')]) {
+    if (r !== src && !/^(odk|hehl)\./.test(pkg + '.')) continue;
+    const p = path.join(r, ...pkg.split('.'), c + '.java'); if (fs.existsSync(p)) return p;
+    const q = path.join(r, ...pkg.split('.')) + '.java'; if (/^[A-Z]/.test(pkg.split('.').pop()) && fs.existsSync(q)) return q;
+  }
+  return null;
+};
+export function deps(file) {
+  const out = [];
+  const seen = new Set([path.basename(file, '.java')]);
+  const add = (c, p) => { if (seen.has(c) || PROVIDED.has(c)) return; seen.add(c); walk(p); out.push(p); };
+  const walk = (p) => {
+    const s = read(p);
+    const names = new Set([...s.replace(/^\s*(package|import)[^;]*;/gm, ' ').matchAll(/\b([A-Z]\w*)\b/g)].map(m => m[1]));
+    const ownPkg = (s.match(/^\s*package\s+([\w.]+)\s*;/m) || [])[1] || '';
+    // imports
+    for (const m of s.matchAll(/^\s*import\s+(static\s+)?([\w.]+?)(\.\*)?\s*;/gm)) {
+      const full = m[2], star = !!m[3], isStatic = !!m[1];
+      if (NATIVE_PKG.test(full + '.')) continue;
+      if (isStatic) {
+        // import static p.C.member / p.C.*: the class C
+        const parts = full.split('.'); const c = star ? parts.pop() : (parts.pop(), parts.pop());
+        const f = fileOf(parts.join('.'), c) || (byClass.has(c) && byClass.get(c));
+        if (f) add(c, f);
+      } else if (star) { for (const c of names) { const f = fileOf(full, c); if (f) add(c, f); } }
+      else { const parts = full.split('.'); const c = parts.pop(); const f = names.has(c) && fileOf(parts.join('.'), c); if (f) add(path.basename(f, '.java'), f); }
+    }
+    // same package
+    if (ownPkg) for (const c of names) { const f = fileOf(ownPkg, c); if (f && f !== p) addSame(c, f, s); }
+  };
+  const addSame = (c, f, s) => {
+    if (/Func$/.test(c) && !new RegExp('extends\\s+' + c + '\\b|new\\s+' + c + '\\b').test(s)) return; // another variation: only when extended or created
+    add(c, f);
+  };
+  walk(file);
+  // pContext.getRandGen() returns JWildfire's AbstractRandomGenerator
+  if (!seen.has('AbstractRandomGenerator') && [file, ...out].some(p => /\bgetRandGen\s*\(/.test(read(p)))) out.unshift(fileOf('org.jwildfire.create.tina.random', 'AbstractRandomGenerator'));
+  return out;
+}
+const res = [];
+for (const f of files.sort()) {
+  const s = fs.readFileSync(path.join(vdir, f), 'utf8');
+  if (/\babstract\s+class\b/.test(s)) continue;
+  const m = s.match(/getName\(\)\s*\{\s*return\s+"([^"]+)"/) || s.match(/\bNAME\s*=\s*"([^"]+)"/);
+  const name = m && m[1];
+  if (!name || have.has(name)) continue;
+  if (only && !new RegExp(only).test(f)) continue;
+  const cls = path.basename(f, '.java');
+  const bases = deps(path.join(vdir, f));
+  const extra = [...new Set([...([s, ...bases.map(b => fs.readFileSync(b, 'utf8'))].some(t => /js\.glsl/.test(t)) ? HELPERS : []), ...bases])];
+  let ok = false, err = '';
+  try {
+    execFileSync('node', [path.join(root, 'tools/j2js.mjs'), '/tmp/try_one.js', ...extra, path.join(vdir, f)], { stdio: 'pipe', timeout: 60000 });
+    ok = true;
+  } catch (e) { err = String(e.stderr || e.message).trim().split('\n').pop().slice(0, 160); }
+  res.push({ file: f, cls, name, glsl: extra.includes(HELPERS[0]), bases: bases.map(b => path.basename(b, '.java')), deps: bases, ok, err });
+  process.stderr.write(ok ? '.' : 'x');
+}
+fs.writeFileSync(out, JSON.stringify(res, null, 1));
+const n = res.filter(r => r.ok).length;
+console.error(`\n${n}/${res.length} translate`);

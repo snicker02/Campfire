@@ -11,6 +11,7 @@
 // Runtime helpers live in engine/variations/j2jsrt.js. Anything the translator doesn't know is an error.
 import fs from 'fs';
 import path from 'path';
+import { MathLib as RT_MATHLIB } from '../engine/variations/varbase.js';
 
 class JErr extends Error {}
 const fail = (msg, node) => { throw new JErr(msg + (node && node.line ? ' (line ' + node.line + ')' : '')); };
@@ -61,6 +62,8 @@ function lex(src) {
         while (/[0-9_]/.test(src[j])) j++;
         if (src[j] === '.' && /[0-9]/.test(src[j + 1] || '')) { j++; while (/[0-9_]/.test(src[j])) j++; }
         else if (src[j] === '.' && !/[A-Za-z_]/.test(src[j + 1] || '')) j++;
+        // 1.e-6, 2.f, 3.d (a trailing dot before an exponent or a type suffix)
+        else if (src[j] === '.' && (/[eE]/.test(src[j + 1] || '') && /[0-9+-]/.test(src[j + 2] || '') || /[fFdD]/.test(src[j + 1] || '') && !/[A-Za-z0-9_]/.test(src[j + 2] || ''))) j++;
         if (/[eE]/.test(src[j])) { j++; if (/[+-]/.test(src[j])) j++; while (/[0-9]/.test(src[j])) j++; }
         if (/[lLfFdD]/.test(src[j])) j++;
       }
@@ -130,24 +133,49 @@ class Parser {
       let ty;
       if (this.accept('?')) { ty = { name: 'Object', dims: 0 }; if (this.accept('extends')) ty = this.tryType(); else if (this.accept('super')) this.tryType(); }
       else ty = this.tryType();
-      if (!ty) { this.p = save; return null; }
+      if (!ty) { this.undoSplits(save); this.p = save; return null; }
       args.push(ty);
       if (this.accept(',')) continue;
       if (this.accept('>')) return args;
-      this.p = save; return null; // (nested type arguments closing with >> are not supported)
+      // List<List<X>>: split the shift token '>>' ('>>>') into '>' + '>' ('>>'), undone if this parse fails
+      const t = this.cur;
+      if (t && t.t === 'op' && (t.v === '>>' || t.v === '>>>')) {
+        this.toks.splice(this.p, 1, { ...t, v: '>' }, { ...t, v: t.v.slice(1) });
+        (this.splits || (this.splits = [])).push(this.p);
+        this.p++;
+        return args;
+      }
+      this.undoSplits(save);
+      this.p = save; return null;
+    }
+  }
+  undoSplits(from) {
+    while (this.splits && this.splits.length && this.splits[this.splits.length - 1] >= from) {
+      const i = this.splits.pop();
+      this.toks.splice(i, 2, { ...this.toks[i], v: '>' + this.toks[i + 1].v });
     }
   }
   type() { const ty = this.tryType(); if (!ty) fail('expected type', this.cur); return ty; }
 
   compilationUnit() {
     const classes = [];
+    const staticImports = [];
     while (this.cur.t !== 'eof') {
+      if (this.is('import') && this.toks[this.p + 1] && this.toks[this.p + 1].v === 'static') {
+        // import static a.b.Cls.member;  /  import static a.b.Cls.*;
+        const parts = []; this.p += 2;
+        while (!this.is(';')) { if (this.cur.v !== '.') parts.push(this.cur.v); this.p++; }
+        this.p++;
+        staticImports.push({ cls: parts[parts.length - 2], member: parts[parts.length - 1] });
+        continue;
+      }
       if (this.is('package') || this.is('import')) { while (!this.is(';')) this.p++; this.p++; continue; }
       if (this.accept(';')) continue;
       const mods = this.modifiers();
       if (this.is('class') || this.is('interface') || this.is('enum')) classes.push(this.classDecl(mods, null));
       else fail('expected class', this.cur);
     }
+    for (const c of classes) c.staticImports = staticImports;
     return classes;
   }
 
@@ -558,7 +586,11 @@ const LIB_INSTANCE = {
   Boolean: { booleanValue: BOOL, equals: BOOL, toString: STRING },
   Character: { charValue: CHAR, equals: BOOL },
   Object: { equals: BOOL, hashCode: INT, toString: STRING },
-  Throwable: { getMessage: STRING, toString: STRING },
+  Throwable: { getMessage: STRING, toString: STRING, printStackTrace: VOID },
+  // java.math.BigInteger (J.BigInteger over BigInt) and java.awt.Color (J.AwtColor)
+  BigInteger: { gcd: T('BigInteger'), add: T('BigInteger'), subtract: T('BigInteger'), multiply: T('BigInteger'), divide: T('BigInteger'), mod: T('BigInteger'), remainder: T('BigInteger'),
+    abs: T('BigInteger'), negate: T('BigInteger'), pow: T('BigInteger'), intValue: INT, longValue: LONG, doubleValue: DOUBLE, compareTo: INT, equals: BOOL, toString: STRING, signum: INT },
+  Color: { getRed: INT, getGreen: INT, getBlue: INT, getAlpha: INT, getRGB: INT, equals: BOOL },
   Base64Decoder: { decode: T('byte', 1) },
   GZIPInputStream: { read: INT, close: VOID },
   ByteArrayInputStream: { read: INT, close: VOID },
@@ -574,14 +606,16 @@ const EXCEPTIONS = new Set(['Throwable', 'Exception', 'RuntimeException', 'Illeg
   'ArithmeticException', 'ArrayIndexOutOfBoundsException', 'IndexOutOfBoundsException', 'NullPointerException', 'UnsupportedOperationException', 'Error']);
 const LIB_CLASSES = new Set(['String', 'StringBuilder', 'StringBuffer', 'ArrayList', 'LinkedList', 'Vector', 'List', 'HashMap', 'LinkedHashMap', 'TreeMap', 'Map',
   'HashSet', 'LinkedHashSet', 'Set', 'Collection', 'Iterator', 'Random', 'Pattern', 'Matcher', 'Integer', 'Long', 'Double', 'Float', 'Boolean', 'Character',
-  'Short', 'Byte', 'Object', 'Base64', 'Locale', 'GZIPInputStream', 'ByteArrayInputStream', 'ByteArrayOutputStream', 'Math', 'StrictMath', 'System', 'Arrays', 'Collections', 'Comparator', 'Number', ...EXCEPTIONS,
+  'Short', 'Byte', 'Object', 'Base64', 'Locale', 'GZIPInputStream', 'ByteArrayInputStream', 'ByteArrayOutputStream', 'Math', 'StrictMath', 'FastMath', 'System', 'Arrays', 'Collections', 'Comparator', 'Number', ...EXCEPTIONS,
   // JWildfire
-  'MathLib', 'Tools', 'XYZPoint', 'XForm', 'Layer', 'FlameTransformationContext', 'VariationFunc', 'VariationFuncType', 'RessourceType', 'SupportsGPU']);
+  'MathLib', 'Tools', 'XYZPoint', 'XForm', 'Layer', 'RGBPalette', 'RGBColor', 'BigInteger', 'Color', 'FlameTransformationContext', 'VariationFunc', 'VariationFuncType', 'RessourceType', 'SupportsGPU']);
 // JWildfire objects passed to variations
 const JWF_INSTANCE = {
   FlameTransformationContext: { random: (a) => a.length ? INT : DOUBLE, isPreserveZCoordinate: BOOL, isPreview: BOOL, getFrame: INT, getThreadId: INT },
-  XForm: new Proxy({}, { get: (o, k) => (/^isHas/.test(k) ? BOOL : /^get\w+Coeff\d\d$/.test(k) ? DOUBLE : ({ getColor: DOUBLE, getColorSymmetry: DOUBLE, getWeight: DOUBLE, getOpacity: DOUBLE })[k]) }),
+  XForm: new Proxy({}, { get: (o, k) => (/^isHas/.test(k) ? BOOL : /^get\w+Coeff\d\d$/.test(k) ? DOUBLE : ({ getOwner: T('Layer'), getColor: DOUBLE, getColorSymmetry: DOUBLE, getWeight: DOUBLE, getOpacity: DOUBLE })[k]) }),
   Layer: {},
+  RGBPalette: { getSize: INT },
+  RGBColor: { getRed: INT, getGreen: INT, getBlue: INT },
   XYZPoint: { assign: VOID, clear: VOID, invalidate: VOID, getPrecalcSumsq: DOUBLE, getPrecalcSqrt: DOUBLE, getPrecalcAtan: DOUBLE, getPrecalcAtanYX: DOUBLE, getPrecalcSinA: DOUBLE, getPrecalcCosA: DOUBLE },
 };
 const XYZ_FIELDS = { x: DOUBLE, y: DOUBLE, z: DOUBLE, color: DOUBLE, material: DOUBLE, doHide: BOOL, rgbColor: BOOL, redColor: DOUBLE, greenColor: DOUBLE, blueColor: DOUBLE,
@@ -592,11 +626,12 @@ const BASE_METHODS = {
   getParameterIndex: INT, getParameter: OBJECT, getName: STRING, init: VOID, transform: VOID, getPriority: INT, randomize: VOID, mutate: VOID,
   getRessourceNames: T('String', 1), getRessourceValues: T('byte', 2), setRessource: VOID, getRessourceType: T('RessourceType'), getRessource: T('byte', 1),
   ressourceCanModifyParams: BOOL, dynamicParameterExpansion: BOOL, getParameterAlternativeNames: T('String', 1), initOnce: VOID, invtransform: VOID,
+  joinArrays: T('Object', 1),
 };
 // base methods that are overridden under the same name (never mangled)
-const DROP_METHODS = new Set(['getVariationTypes', 'getGPUCode', 'getGPUFunctions']);
+const DROP_METHODS = new Set(['getVariationTypes', 'getGPUCode', 'getGPUFunctions', 'makeCopy']);
 // library interfaces a translated class may implement (no effect on the translation)
-const LIB_IFACES = new Set(['Serializable', 'java.io.Serializable', 'Cloneable', 'SupportsGPU', 'Comparable', 'Runnable']);
+const LIB_IFACES = new Set(['Serializable', 'java.io.Serializable', 'Cloneable', 'SupportsGPU', 'Comparable', 'Runnable', 'SupportsBackground', 'NotDesiredForGPURendering', 'PrePostGPUImplementation']);
 const JS_RESERVED = new Set(('arguments await break case catch class const continue debugger default delete do else enum eval export extends false finally for ' +
   'function if implements import in instanceof interface let new null package private protected public return static super switch this throw true try ' +
   'typeof var void while with yield undefined NaN Infinity Object Array Math Number String Boolean BigInt Map Set Error JSON Date RegExp Symbol ' +
@@ -630,6 +665,26 @@ class Translator {
     this.classes.set(js, ci);
     for (const ic of decl.inner) this.register(ic, ci);
     return ci;
+  }
+  // the library class a simple name comes from through `import static` in ci's file (or null)
+  staticImportLib(ci, name, isCall) {
+    let top = ci; while (top.outer) top = top.outer;
+    for (const imp of top.decl.staticImports || []) {
+      if (!LIB_CLASSES.has(imp.cls)) {
+        // a translated class (e.g. VoronoiTools): its static field / method of that name
+        const uc = this.resolveClass(imp.cls, ci);
+        if (uc && (imp.member === name || imp.member === '*')) {
+          if (isCall ? this.findMethods(uc, name).some(x => x.m.static) : (() => { for (let c = uc; c; c = c.superInfo) { const f = c.fields.get(name); if (f) return f.static; } return false; })()) return { user: uc };
+        }
+        continue;
+      }
+      if (imp.member === name) return imp.cls;
+      if (imp.member === '*') {
+        if (imp.cls === 'MathLib' && (isCall ? typeof RT_MATHLIB[name] === 'function' : typeof RT_MATHLIB[name] === 'number')) return imp.cls;
+        if (imp.cls === 'Math' || imp.cls === 'StrictMath' || imp.cls === 'Tools') return imp.cls;
+      }
+    }
+    return null;
   }
   // resolve a class name used inside class ctx -> ClassInfo | null
   resolveClass(name, ctx) {
@@ -1103,6 +1158,9 @@ class Translator {
     const ci = this.resolveClass(e.name, ctx.ci);
     if (ci) return { c: ci.js, t: T('#class'), cls: ci };
     if (LIB_CLASSES.has(e.name) || e.name === 'java') return { c: e.name, t: T('#lib'), lib: e.name };
+    const sl = this.staticImportLib(ctx.ci, e.name, false);
+    if (sl && sl.user) return this.fieldAccess({ k: 'field', target: { k: 'name', name: sl.user.name, line: e.line }, name: e.name, line: e.line }, ctx);
+    if (sl) return this.libStaticField(sl, e.name, e);
     fail('unknown name ' + e.name, e);
   }
   // a field visible by simple name from class ci (own, inherited, or of an enclosing class)
@@ -1172,6 +1230,7 @@ class Translator {
     return this.expr(e, ctx);
   }
   libStaticField(lib, name, node) {
+    if (lib === 'FastMath') lib = 'Math';
     const F = {
       Math: { PI: [String(Math.PI), DOUBLE], E: [String(Math.E), DOUBLE] },
       Integer: { MAX_VALUE: ['2147483647', INT], MIN_VALUE: ['-2147483648', INT] },
@@ -1182,7 +1241,11 @@ class Translator {
       Boolean: { TRUE: ['true', T('Boolean')], FALSE: ['false', T('Boolean')] },
       Locale: { US: ['null', T('Locale')], ROOT: ['null', T('Locale')], ENGLISH: ['null', T('Locale')] },
       System: { err: ['J.nullStream', T('#stream')], out: ['J.nullStream', T('#stream')] },
-      RessourceType: { BYTEARRAY: ['"BYTEARRAY"', T('RessourceType')], JAVA_CODE: ['"JAVA_CODE"', T('RessourceType')], IMAGE_FILENAME: ['"IMAGE_FILENAME"', T('RessourceType')] },
+      RessourceType: Object.fromEntries(['BYTEARRAY', 'JAVA_CODE', 'IMAGE_FILENAME', 'REFERENCE', 'SVG_FILENAME', 'OBJ_FILENAME', 'FLAME_FILENAME', 'IMAGE_FILE', 'HOLDER_ONLY', 'FONT_NAME'].map(k => [k, ['"' + k + '"', T('RessourceType')]])),
+      // java.awt.Color constants
+      Color: Object.fromEntries(Object.entries({ BLACK: [0, 0, 0], WHITE: [255, 255, 255], RED: [255, 0, 0], GREEN: [0, 255, 0], BLUE: [0, 0, 255], GRAY: [128, 128, 128], gray: [128, 128, 128],
+        LIGHT_GRAY: [192, 192, 192], DARK_GRAY: [64, 64, 64], YELLOW: [255, 255, 0], ORANGE: [255, 200, 0], PINK: [255, 175, 175], MAGENTA: [255, 0, 255], CYAN: [0, 255, 255],
+        black: [0, 0, 0], white: [255, 255, 255], red: [255, 0, 0], green: [0, 255, 0], blue: [0, 0, 255], yellow: [255, 255, 0] }).map(([k, v]) => [k, [`new J.AwtColor(${v.join(', ')})`, T('Color')]])),
     };
     if (lib === 'MathLib') return { c: 'MathLib.' + name, t: DOUBLE };
     const v = F[lib] && F[lib][name];
@@ -1250,6 +1313,9 @@ class Translator {
         const args = this.argList(e.args, ctx);
         return this.baseCall('this', e.name, args, ctx, e);
       }
+      const sl = this.staticImportLib(ctx.ci, e.name, true);
+      if (sl && sl.user) return this.call({ ...e, target: { k: 'name', name: sl.user.name, line: e.line } }, ctx);
+      if (sl) return this.libStatic(sl, e.name, this.argList(e.args, ctx), ctx, e);
       fail('unknown method ' + e.name, e);
     }
     if (e.target.k === 'super') {
@@ -1264,6 +1330,8 @@ class Translator {
     }
     const tgt = this.exprOrType(e.target, ctx);
     const args = this.argList(e.args, ctx);
+    // Colt's Bessel functions (cern.jet.math.Bessel), ported in the runtime
+    if (tgt.pkg === 'cern.jet.math.Bessel' && e.name === 'j1') return { c: `J.besselJ1(${this.as(args[0], 'double', ctx, e)})`, t: DOUBLE };
     if (tgt.pkg !== undefined) fail('unknown package call ' + tgt.pkg + '.' + e.name, e);
     if (tgt.cls) {
       if (tgt.cls.kind === 'enum' && e.name === 'values' && !args.length) return { c: `${tgt.cls.js}.values()`, t: T(tgt.cls.name, 1) };
@@ -1308,7 +1376,8 @@ class Translator {
     const P = { limitVal: [DOUBLE, DOUBLE, DOUBLE], limitIntVal: [INT, INT, INT], mutateStep: [DOUBLE, DOUBLE], setParameter: [STRING, DOUBLE], getParameterIndex: [STRING], getParameter: [STRING] };
     const ps = P[name] || args.map(a => a.t);
     if (ps.length !== args.length) fail('base call arity ' + name, node);
-    return { c: `${recv}.${name}(${this.callArgs(args, ps, ctx)})`, t: BASE_METHODS[name] };
+    const rt = name === 'joinArrays' && args.length && isString({ ...args[0].t, dims: 0 }) ? T('String', 1) : BASE_METHODS[name];
+    return { c: `${recv}.${name}(${this.callArgs(args, ps, ctx)})`, t: rt };
   }
 
   // Java's String.valueOf / string concatenation for a value of static type t
@@ -1329,6 +1398,7 @@ class Translator {
   }
 
   libStatic(lib, name, args, ctx, e) {
+    if (lib === 'FastMath') lib = 'Math'; // odk.lang.FastMath (tools/jstub: plain Math)
     const A = i => args[i];
     const n = args.length;
     const d = i => this.as(args[i], 'double', ctx, e);
@@ -1358,6 +1428,8 @@ class Translator {
         }
         case 'signum': return { c: `J.signum(${d(0)})`, t: isFloatT(t0) ? FLOAT : DOUBLE };
         case 'random': return { c: 'Math.random()', t: DOUBLE };
+        case 'copySign': return { c: `J.copySign(${d(0)}, ${d(1)})`, t: DOUBLE };
+        case 'ulp': return { c: `J.ulp(${d(0)})`, t: DOUBLE };
         case 'toRadians': return { c: `J.toRadians(${d(0)})`, t: DOUBLE };
         case 'toDegrees': return { c: `J.toDegrees(${d(0)})`, t: DOUBLE };
         case 'rint': return { c: `J.rint(${d(0)})`, t: DOUBLE };
@@ -1373,7 +1445,14 @@ class Translator {
       return { c: `MathLib.${name}(${args.map(a => this.as(a, 'double', ctx, e)).join(', ')})`, t: ints.has(name) ? INT : DOUBLE };
     }
     if (lib === 'Tools') {
-      if (name === 'FTOI') return { c: `J.d2i(${d(0)})`, t: INT };
+      if (name === 'FTOI') return { c: `J.ftoi(${d(0)})`, t: INT };
+      if (name === 'limitValue') {
+        if (args.every(a => isPrim(a.t) && ['int', 'short', 'byte', 'char'].includes(a.t.name) && a.t.dims === 0)) return { c: `J.ilimit(${iv(0)}, ${iv(1)}, ${iv(2)})`, t: INT };
+        return { c: `J.dlimit(${d(0)}, ${d(1)}, ${d(2)})`, t: DOUBLE };
+      }
+      if (name === 'TWO_PI') return { c: '(2 * Math.PI)', t: DOUBLE };
+      // (an unseeded java.util.Random in JWildfire)
+      if (name === 'randomInt') return { c: `Math.trunc(Math.random() * ${this.as(args[0], 'int', ctx, e)})`, t: INT };
       fail('Tools.' + name, e);
     }
     if (lib === 'Integer') {
@@ -1409,11 +1488,30 @@ class Translator {
       if (name === 'compare') return { c: `J.dcmp(${d(0)}, ${d(1)})`, t: INT };
       if (name === 'hashCode') return { c: `J.dhash(${d(0)})`, t: INT };
       if (name === 'isFinite') return { c: `Number.isFinite(${d(0)})`, t: BOOL };
+      if (name === 'min' || name === 'max') return { c: `Math.${name}(${d(0)}, ${d(1)})`, t: DOUBLE };
+      if (name === 'sum') return { c: `(${d(0)} + ${d(1)})`, t: DOUBLE };
       fail('Double.' + name, e);
     }
     if (lib === 'Float') {
       if (name === 'isNaN') return { c: `Number.isNaN(${d(0)})`, t: BOOL };
+      if (name === 'isInfinite') return { c: `J.isInfinite(${d(0)})`, t: BOOL };
+      if (name === 'floatToIntBits') return { c: `J.floatToIntBits(${d(0)})`, t: INT };
+      if (name === 'floatToRawIntBits') return { c: `J.floatToRawIntBits(${d(0)})`, t: INT };
+      if (name === 'intBitsToFloat') return { c: `J.intBitsToFloat(${iv(0)})`, t: FLOAT };
+      if (name === 'compare') return { c: `J.dcmp(${d(0)}, ${d(1)})`, t: INT };
+      if (name === 'parseFloat' || (name === 'valueOf' && isString(A(0).t))) return { c: `Math.fround(J.parseDouble(${A(0).c}))`, t: name === 'valueOf' ? T('Float') : FLOAT };
+      if (name === 'valueOf') return { c: `Math.fround(${d(0)})`, t: T('Float') };
       fail('Float.' + name, e);
+    }
+    if (lib === 'Color') {
+      if (name === 'getHSBColor') return { c: `new J.AwtColor(J.HSBtoRGB(${args.map(a => this.as(a, 'double', ctx, e)).join(', ')}))`, t: T('Color') };
+      if (name === 'RGBtoHSB') return { c: `J.RGBtoHSB(${[0, 1, 2].map(i => this.as(args[i], 'int', ctx, e)).join(', ')}, ${args[3].c})`, t: T('float', 1) };
+      if (name === 'HSBtoRGB') return { c: `J.HSBtoRGB(${args.map(a => this.as(a, 'double', ctx, e)).join(', ')})`, t: INT };
+      fail('Color.' + name, e);
+    }
+    if (lib === 'BigInteger') {
+      if (name === 'valueOf') return { c: `new J.BigInteger(${this.as(args[0], 'long', ctx, e)})`, t: T('BigInteger') };
+      fail('BigInteger.' + name, e);
     }
     if (lib === 'Boolean') {
       if (name === 'valueOf') return { c: isString(A(0).t) ? `(${A(0).c}.toLowerCase() === "true")` : A(0).c, t: T('Boolean') };
@@ -1501,6 +1599,19 @@ class Translator {
       if (!map[name]) fail(cls + '.' + name, e);
       return { c: this.primConv({ c: tgt.c }, BOX[cls], map[name], e), t: T(map[name]) };
     }
+    // a layer's palette: Campfire layers hold [r, g, b] arrays, the runtime wraps them as an RGBPalette
+    if (name === 'printStackTrace' && (EXCEPTIONS.has(cls) || cls === 'Throwable')) return { c: 'void 0', t: VOID };
+    if (cls === 'BigInteger' && !['intValue', 'longValue', 'doubleValue', 'compareTo', 'equals', 'toString', 'signum'].includes(name))
+      return { c: `${tgt.c}.${name}(${args.map(a => name === 'pow' ? this.as(a, 'int', ctx, e) : a.c).join(', ')})`, t: T('BigInteger') };
+    // pContext.getRandGen(): an AbstractRandomGenerator (translated from source) over pContext.random()
+    if (cls === 'FlameTransformationContext' && name === 'getRandGen' && !args.length) {
+      const rg = this.resolveClass('AbstractRandomGenerator', ctx.ci);
+      if (!rg) fail('getRandGen needs AbstractRandomGenerator', e);
+      return { c: `J.ctxRandGen(${tgt.c})`, t: T(rg.js) };
+    }
+    if (cls === 'Layer' && name === 'getPalette' && !args.length) return { c: `J.rgbPalette(${tgt.c})`, t: T('RGBPalette') };
+    if (cls === 'RGBColor' && /^set(Red|Green|Blue)$/.test(name)) return { c: `${tgt.c}.${name}(${this.as(args[0], 'int', ctx, e)})`, t: VOID };
+    if (cls === 'RGBPalette' && name === 'getColor') return { c: `${tgt.c}.getColor(${this.as(args[0], 'int', ctx, e)})`, t: T('RGBColor') };
     const table = LIB_INSTANCE[cls] || JWF_INSTANCE[cls];
     if (!table) fail('method ' + name + ' on ' + cls, e);
     let rt = table[name];
@@ -1639,6 +1750,13 @@ class Translator {
       case 'HashSet': case 'LinkedHashSet': return { c: `new J.HashSet(${args.map(a => isIntLike(a.t) || isDoubleLike(a.t) ? '' : a.c).filter(Boolean).join(', ')})`, t: T('HashSet') };
       case 'Random': return { c: n ? `new J.Random(${this.as(args[0], 'long', ctx, e)})` : 'new J.Random()', t: T('Random') };
       case 'XYZPoint': return { c: 'new XYZPoint()', t: T('XYZPoint') };
+      case 'BigInteger': return { c: `new J.BigInteger(BigInt(${this.str(args[0], ctx, e)}))`, t: T('BigInteger') };
+      case 'Color': {
+        // java.awt.Color(int r, int g, int b[, int a]) / (float r, float g, float b[, float a]) / (int rgb)
+        const fl = args.some(a => isDoubleLike(a.t));
+        return { c: `new J.AwtColor(${fl ? 'J.AwtColor.F, ' : ''}${args.map(a => fl ? this.as(a, 'double', ctx, e) : this.as(a, 'int', ctx, e)).join(', ')})`, t: T('Color') };
+      }
+      case 'RGBColor': return { c: `new J.RGBColor(${args.map(a => this.as(a, 'int', ctx, e)).join(', ')})`, t: T('RGBColor') };
       case 'Integer': return { c: this.as(args[0], 'int', ctx, e), t: T('Integer') };
       case 'Double': return { c: this.as(args[0], 'double', ctx, e), t: T('Double') };
       case 'Long': return { c: this.as(args[0], 'long', ctx, e), t: T('Long') };

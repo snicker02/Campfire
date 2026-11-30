@@ -131,6 +131,17 @@ for (const st of GENERATORS) {
   ok(back && back.res && back.res.xformula === 'u*cos(v) + param_a/2' && back.res.zformula === '1/2 + u', 'plot formulas round-trip through .flame');
 }
 
+// 7b) the JWildfire variations translated by tools/j2js.mjs with the js.glsl helpers (engine/variations/morevars.js,
+//     tools/jwf_more/build.mjs): same outputs as the compiled Java, two cases per class (tests/more_java_cases.jsonl.gz)
+{
+  const { execFileSync } = await import('child_process');
+  try {
+    const r = execFileSync(process.execPath, [new URL('../tools/jwf_more/casecheck.mjs', import.meta.url).pathname, new URL('./more_java_cases.jsonl.gz', import.meta.url).pathname,
+      new URL('../engine/variations/morevars.js', import.meta.url).pathname], { encoding: 'utf8' });
+    ok(true, 'morevars variations match the Java'); console.log('morevars: ' + r.split('\n')[0]);
+  } catch (e) { ok(false, 'morevars variations: ' + (e.stdout || e.message).split('\n').slice(0, 4).join(' / ')); }
+}
+
 // 8) variations written for JWildfire that aren't in its repository yet (tools/jwf_extra, translated by
 //    tools/j2js.mjs): same outputs as the Java classes (tests/extra_java_cases.jsonl.gz, tools/build_extra.sh);
 //    dynamic parameter lists and the ifs_tile spec resource round-trip through .flame
