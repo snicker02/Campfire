@@ -2,6 +2,7 @@
 // computes in init() from the parameters (space_group's symmetry operations, ...). The GPU code reads them
 // with TABLE(i) (tools/gpu_manual/*.cu with a "// table" line); glslgen.js packs them after the parameters.
 import { createVariation } from '../variations/registry.js';
+import { XYZPoint } from '../variations/varbase.js';
 import { EXTRA_CLASSES } from '../variations/extra.js';
 const { IfsTileFunc } = EXTRA_CLASSES;
 import { EXTRA_CLASSES as MORE_CLASSES } from '../variations/morevars.js';
@@ -25,6 +26,28 @@ export function turtlePoints(f) {
   for (let i = 0; i < n; i++) { out[1 + i] = xp.data[i]; out[1 + n + i] = yp.data[i]; }
   return out;
 }
+// dla_wf / snowflake_wf: the points their init() grows (N, x..., y..., and snowflake_wf's intensity...)
+function pointList(f, withI) {
+  const P = f._points, n = P ? P.size() : 0;
+  const out = new Float32Array(1 + (withI ? 3 : 2) * n);
+  out[0] = n;
+  for (let i = 0; i < n; i++) { const q = P.get(i); out[1 + i] = q.x; out[1 + n + i] = q.y; if (withI) out[1 + 2 * n + i] = q.intensity; }
+  return out;
+}
+// hopalong, macmillan, threeply: their orbit (a variation whose output depends only on its own state), as the CPU
+// instance gives it for amount 1 on a fresh point each call: N, x..., y..., z...
+export const ORBIT_N = 1 << 20;
+function orbitPoints(f) {
+  const n = ORBIT_N, t = new Float32Array(1 + 3 * n);
+  const a = new XYZPoint(), v = new XYZPoint();
+  t[0] = n;
+  for (let i = 0; i < n; i++) {
+    v.clear(); a.clear();
+    f.transform(CTX, XF, a, v, 1);
+    t[1 + i] = v.x; t[1 + n + i] = v.y; t[1 + 2 * n + i] = v.z;
+  }
+  return t;
+}
 export const TURTLE_MAX = 1 << 20; // floats: larger curves render on the CPU (glslgen.js CPU_ONLY_WHEN)
 export const GPU_TABLES = {
   // crackle: its cell-centre cache (21 x 21 cells around the origin, x y; what init() computes), then JWildfire's
@@ -40,7 +63,18 @@ export const GPU_TABLES = {
   dc_crackle_wf(f) { return GPU_TABLES.crackle(f); },
   // the cut_* variations whose GPU code leaves out the Java's seed offset
   cut_bricks(f) { return cutOffset(f); },
-  koch_js: turtlePoints, hilbert_js: turtlePoints, dragon_js: turtlePoints, gosperisland_js: turtlePoints, htree_js: turtlePoints,
+  koch_js: turtlePoints, hilbert_js: turtlePoints, dragon_js: turtlePoints, gosperisland_js: turtlePoints, htree_js: turtlePoints, tree_js: turtlePoints,
+  hopalong: orbitPoints, macmillan: orbitPoints, threeply: orbitPoints,
+  dla_wf(f) { return pointList(f, false); },
+  // natural_foam: its bubbles (built on the first transform; N, then x y z radius each)
+  natural_foam(f) {
+    if (!f.bubbles || f.density !== f.lastDensity || f.seed !== f.lastSeed || f.spread !== f.lastSpread) f.initializeBubbles();
+    const n = f.bubbles.length, t = new Float32Array(1 + 4 * n);
+    t[0] = n;
+    f.bubbles.forEach((b, j) => { t[1 + 4 * j] = b.x; t[2 + 4 * j] = b.y; t[3 + 4 * j] = b.z; t[4 + 4 * j] = b.radius; });
+    return t;
+  },
+  snowflake_wf(f) { return pointList(f, true); },
   cut_fun(f) { return cutOffset(f); },
   cut_spots(f) { return cutOffset(f); },
   dc_cracklep_wf(f) { return GPU_TABLES.crackle(f); },

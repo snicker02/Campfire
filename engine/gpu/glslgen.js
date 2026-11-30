@@ -20,15 +20,19 @@ export const MAX_STATE = 3; // per-walker floats for variations that remember so
 // variations whose GPU code covers only some of their settings: the rest render on the CPU
 const BUDDHA = { test: (p) => Math.round(Number(p.buddhabrot_mode) || 0) > 0, why: 'buddhabrot mode' };
 // a curve whose point table would be larger than TURTLE_MAX floats (the CPU instance is built to count)
-const TURTLE = { test: (p) => { const n = turtleSize(p.__name, p); return !(n > 0) || n > TURTLE_MAX; }, why: 'curve too large for the GPU' };
+const TURTLE = { test: (p) => { const n = turtleSize(p.__name, p); return !(n > 0) || n > TURTLE_MAX; }, why: 'shape too large for the GPU' };
 const turtleSizes = new Map();
 function turtleSize(name, params) {
   const key = name + JSON.stringify(params);
   if (!turtleSizes.has(key)) { try { turtleSizes.set(key, instanceTable(name, Object.fromEntries(Object.entries(params).filter(([k]) => k !== '__name'))).length); } catch (e) { turtleSizes.set(key, 0); } if (turtleSizes.size > 64) turtleSizes.delete(turtleSizes.keys().next().value); }
   return turtleSizes.get(key);
 }
+// ringer's hide_inner puts the point back at the variation's previous output: on the CPU that is one long orbit per
+// thread, which can settle on a single point; GPU walkers each keep their own, which doesn't
+const RINGER_HIDE = { test: (p) => Math.round(Number(p.hide_inner) || 0) !== 0, why: 'hide_inner (keeps its previous output)' };
 export const CPU_ONLY_WHEN = {
-  koch_js: TURTLE, hilbert_js: TURTLE, dragon_js: TURTLE, gosperisland_js: TURTLE, htree_js: TURTLE,
+  ringer: RINGER_HIDE,
+  koch_js: TURTLE, hilbert_js: TURTLE, dragon_js: TURTLE, gosperisland_js: TURTLE, htree_js: TURTLE, tree_js: TURTLE, dla_wf: TURTLE, snowflake_wf: TURTLE,
   // the fract_* buddhabrot mode follows one orbit per walker (current and start point, count, a flag): more state
   // than a GPU walker carries (MAX_STATE); the normal mode is on the GPU (tools/jwf_more/make_gpu_fract.mjs)
   fract_dragon_wf: BUDDHA, fract_julia_wf: BUDDHA, fract_mandelbrot_wf: BUDDHA, fract_meteors_wf: BUDDHA, fract_pearls_wf: BUDDHA, fract_salamander_wf: BUDDHA,

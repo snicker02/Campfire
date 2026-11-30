@@ -691,6 +691,15 @@
    "why": "pt0 z=true gpu=0.62004,-1.1759,0.29923,0.45530,-1.0000,-1.0000,-1.0000 cpu=0.62004,-1.1759,0.24923,0.45530,-1.0000,-1.0000,-1.0000"
   },
   {
+   "name": "glsl_randomoctree",
+   "key": "auto:GLSLRandomOctreeFunc|auto|j2gpu",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.625,
+   "why": "stat p0c4 D=0.169 n=2048/2048 q10 15.00/12.00 q50 cpu=94.00 gpu=57.00 q90 210.0/189.0 spread=195"
+  },
+  {
    "name": "glsl_squares",
    "key": "auto:GLSLSquaresFunc|auto|j2gpu",
    "ok": false,
@@ -707,29 +716,6 @@
    "stat": true,
    "match": 0.625,
    "why": "stat p0c4 D=0.454 n=2048/2048 q10 33.00/64.00 q50 cpu=139.0 gpu=255.0 q90 248.0/255.0 spread=215"
-  },
-  {
-   "name": "macmillan",
-   "key": "auto:MacMillanFunc|auto|j2gpu",
-   "ok": false,
-   "zAdd": false,
-   "match": 0.015625,
-   "why": "pt1 z=false gpu=0.30547,0.81899,0.050000,0.85703,-1.0000,-1.0000,-1.0000 cpu=1.3811,1.2436,0.050000,0.85703,-1.0000,-1.0000,-1.0000"
-  },
-  {
-   "name": "threeply",
-   "key": "auto:ThreeplyFunc|auto|j2gpu",
-   "ok": false,
-   "zAdd": false,
-   "match": 0.015625,
-   "why": "pt1 z=false gpu=0.0000,-0.044000,0.050000,0.85703,-1.0000,-1.0000,-1.0000 cpu=-0.044000,-0.044000,0.050000,0.85703,-1.0000,-1.0000,-1.0000"
-  },
-  {
-   "name": "tree_js",
-   "key": "auto:TreeFunc|auto|j2gpu",
-   "ok": false,
-   "match": 0,
-   "why": "GPU_TABLES[name] is not a function"
   }
  ]
 }
