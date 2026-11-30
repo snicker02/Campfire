@@ -149,7 +149,7 @@ How it's made and checked:
 
 ```
 tools/build_jwf_ext.sh                              # translate, check against the Java, write the GPU snippets and the test sample
-node tools/gpu_build.mjs gpu.jsonl auto.jsonl        # then put the snippets on the GPU
+node tools/gpu_build.mjs gpu.jsonl auto.jsonl j2g.jsonl   # then put the snippets on the GPU
 ```
 
 ## GPU
@@ -185,7 +185,8 @@ Rendering all 33 example flames on both devices gives images that correlate at 0
 
 ```
 node tools/java2gpu.mjs /path/to/JWildfire/src/org/jwildfire/create/tina/variation auto.jsonl
-node tools/gpu_build.mjs gpu.jsonl auto.jsonl   # gpu.jsonl: one {cls, name, gpu, code, codeZ, fn} per variation, dumped from JWildfire; the first file wins
+node tools/j2gpu.mjs /path/to/JWildfire/src j2g.jsonl   # the rest, js.glsl vectors included (J2G_WHY=1: why one is skipped)
+node tools/gpu_build.mjs gpu.jsonl auto.jsonl j2g.jsonl   # gpu.jsonl: one {cls, name, gpu, code, codeZ, fn} per variation, dumped from JWildfire; the first file wins
 ```
 
 ## Random batch
