@@ -355,7 +355,7 @@
    "key": "BoundingBox3DFunc",
    "ok": false,
    "zAdd": false,
-   "match": 0.390625,
+   "match": 0.125,
    "why": "hide pt1"
   },
   {
@@ -372,15 +372,15 @@
    "key": "CappedCone3DFunc",
    "ok": false,
    "zAdd": false,
-   "match": 0.09375,
+   "match": 0,
    "why": "hide pt0"
   },
   {
    "name": "cappedtorus3D",
    "key": "CappedTorus3DFunc",
    "ok": false,
-   "zAdd": false,
-   "match": 0.1875,
+   "zAdd": true,
+   "match": 0.03125,
    "why": "hide pt0"
   },
   {
@@ -432,7 +432,7 @@
    "key": "Cylinder3DFunc",
    "ok": false,
    "zAdd": false,
-   "match": 0.09375,
+   "match": 0,
    "why": "hide pt0"
   },
   {
@@ -565,7 +565,7 @@
    "key": "HexPrism3DFunc",
    "ok": false,
    "zAdd": false,
-   "match": 0.078125,
+   "match": 0,
    "why": "hide pt0"
   },
   {
@@ -589,8 +589,8 @@
    "key": "Octahedron3DFunc",
    "ok": false,
    "zAdd": false,
-   "match": 0.703125,
-   "why": "hide pt2"
+   "match": 0.359375,
+   "why": "hide pt0"
   },
   {
    "name": "octogonprism3D",
@@ -605,7 +605,7 @@
    "key": "OrientedCappedCone3DFunc",
    "ok": false,
    "zAdd": false,
-   "match": 0.46875,
+   "match": 0.1875,
    "why": "hide pt0"
   },
   {
@@ -620,9 +620,9 @@
    "name": "oroundcone3D",
    "key": "OrientedRoundCone3DFunc",
    "ok": false,
-   "zAdd": false,
-   "match": 0.6875,
-   "why": "hide pt3"
+   "zAdd": true,
+   "match": 0.296875,
+   "why": "hide pt0"
   },
   {
    "name": "pixel_flow",
@@ -638,7 +638,7 @@
    "key": "Pyramid3DFunc",
    "ok": false,
    "zAdd": false,
-   "match": 0.171875,
+   "match": 0.03125,
    "why": "hide pt0"
   },
   {
@@ -663,7 +663,7 @@
    "key": "SolidAngle3DFunc",
    "ok": false,
    "zAdd": false,
-   "match": 0.59375,
+   "match": 0.234375,
    "why": "hide pt0"
   },
   {
@@ -678,8 +678,8 @@
    "name": "triprism3D",
    "key": "TriPrism3DFunc",
    "ok": false,
-   "zAdd": false,
-   "match": 0.25,
+   "zAdd": true,
+   "match": 0.015625,
    "why": "hide pt0"
   },
   {
@@ -689,6 +689,15 @@
    "zAdd": false,
    "match": 0,
    "why": "pt0 z=true gpu=0.62004,-1.1759,0.29923,0.45530,-1.0000,-1.0000,-1.0000 cpu=0.62004,-1.1759,0.24923,0.45530,-1.0000,-1.0000,-1.0000"
+  },
+  {
+   "name": "glsl_squares",
+   "key": "auto:GLSLSquaresFunc|auto|j2gpu",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.625,
+   "why": "set 1 {\"Seed\":6}: stat p0c4 D=0.576 n=2048/2048 q10 135.0/75.00 q50 cpu=180.0 gpu=221.0 q90 180.0/221.0 spread=45.0"
   },
   {
    "name": "glsl_starsfield",
@@ -714,6 +723,13 @@
    "zAdd": false,
    "match": 0.015625,
    "why": "pt1 z=false gpu=0.0000,-0.044000,0.050000,0.85703,-1.0000,-1.0000,-1.0000 cpu=-0.044000,-0.044000,0.050000,0.85703,-1.0000,-1.0000,-1.0000"
+  },
+  {
+   "name": "tree_js",
+   "key": "auto:TreeFunc|auto|j2gpu",
+   "ok": false,
+   "match": 0,
+   "why": "GPU_TABLES[name] is not a function"
   }
  ]
 }

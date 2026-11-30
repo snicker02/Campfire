@@ -6,11 +6,11 @@ Every JWildfire variation and what Campfire does with it, for Campfire **v0.7.4*
 |---|--:|
 | JWildfire variations | 1027 |
 | In Campfire (CPU) | **977** |
-| &nbsp;&nbsp;also on the GPU | **881** |
+| &nbsp;&nbsp;also on the GPU | **890** |
 | &nbsp;&nbsp;&nbsp;&nbsp;from JWildfire's own GPU code | 661 |
-| &nbsp;&nbsp;&nbsp;&nbsp;generated from the Java code (`tools/java2gpu.mjs`, `tools/j2gpu.mjs`) | 96 |
+| &nbsp;&nbsp;&nbsp;&nbsp;generated from the Java code (`tools/java2gpu.mjs`, `tools/j2gpu.mjs`) | 105 |
 | &nbsp;&nbsp;&nbsp;&nbsp;written by hand for Campfire (`tools/gpu_manual/`) | 124 |
-| &nbsp;&nbsp;CPU only | 96 |
+| &nbsp;&nbsp;CPU only | 87 |
 | Not in Campfire yet | 50 |
 
 Every variation in Campfire gave the same output as JWildfire's compiled Java on the same inputs: most are translated from the Java automatically; the six formula plots (parplot2d_wf, yplot2d_wf, yplot3d_wf, polarplot2d_wf, polarplot3d_wf, isosfplot3d_wf) are ported by hand. Every GPU version was checked against the CPU version. A flame that uses a CPU-only variation renders on the CPU (the status bar says **CPU (fallback)**).
@@ -19,7 +19,7 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 
 ## On the GPU
 
-881 variations. *GPU code* says where the GPU version comes from.
+890 variations. *GPU code* says where the GPU version comes from.
 
 | Variation | GPU code |
 |---|---|
@@ -104,6 +104,7 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 | cell | generated |
 | cell2 | generated |
 | chainmail | hand-written |
+| chaosCubes | generated |
 | checkerboard_wf | JWildfire |
 | checks | JWildfire |
 | chladni | JWildfire |
@@ -281,6 +282,7 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 | dc_vortex | JWildfire |
 | dc_worley | JWildfire |
 | dc_ztransl | JWildfire |
+| de_stijl | generated |
 | deltaA | JWildfire |
 | deltoid | JWildfire |
 | devil_warp | JWildfire |
@@ -295,6 +297,7 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 | disc3d | JWildfire |
 | domain_fold | JWildfire |
 | doppler | JWildfire |
+| dragon_js | generated |
 | dragon_scale | JWildfire |
 | duffing | JWildfire |
 | dustpoint | generated |
@@ -366,6 +369,7 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 | gaussian_blur | JWildfire |
 | gdoffs | JWildfire |
 | gear_teeth | JWildfire |
+| geometricPrimitives | generated |
 | gingerbread | JWildfire |
 | glitchy1 | JWildfire |
 | glitchy2 | generated |
@@ -380,7 +384,6 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 | glsl_kaleidoscopic | generated |
 | glsl_kaliset | generated |
 | glsl_kaliset2 | generated |
-| glsl_squares | generated |
 | glynnia | JWildfire |
 | glynnia3 | JWildfire |
 | glynnlissa | generated |
@@ -389,8 +392,10 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 | glynnSim3 | JWildfire |
 | glynnSShape | generated |
 | gnomonic_proj | JWildfire |
+| gosperisland_js | generated |
 | gothic_arch | JWildfire |
 | gradient_warp | JWildfire |
+| greebles | generated |
 | gridout | JWildfire |
 | gridout2 | JWildfire |
 | gridout3D | JWildfire |
@@ -409,6 +414,7 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 | hexagonal | JWildfire |
 | hexaplay3D | JWildfire |
 | hexprism3D | hand-written |
+| hilbert_js | generated |
 | ho | JWildfire |
 | hole | JWildfire |
 | hole2 | JWildfire |
@@ -416,6 +422,7 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 | honeycomb | JWildfire |
 | horseshoe | JWildfire |
 | hourglass3D | hand-written |
+| htree_js | generated |
 | hyperbolic | JWildfire |
 | hyperbolicellipse | hand-written |
 | hypercrop | JWildfire |
@@ -471,6 +478,7 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 | kaplan | JWildfire |
 | karman_vortex | JWildfire |
 | klein | JWildfire |
+| koch_js | generated |
 | labyrinth | JWildfire |
 | lace | JWildfire |
 | lace_js | JWildfire |
@@ -692,6 +700,7 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 | rippled | generated |
 | robinson | JWildfire |
 | roche | JWildfire |
+| romanesco | generated |
 | rose_wf | generated |
 | rosoni | hand-written |
 | roundspher | JWildfire |
@@ -907,7 +916,7 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 
 ## CPU only
 
-96 variations run in Campfire on the CPU only.
+87 variations run in Campfire on the CPU only.
 
 | Variation | Why not on the GPU |
 |---|---|
@@ -918,7 +927,6 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 | cactusGlobe | no GPU code in JWildfire, not converted yet |
 | camouflage | no GPU code in JWildfire, not converted yet |
 | cell3D | no GPU code in JWildfire, not converted yet |
-| chaosCubes | no GPU code in JWildfire, not converted yet |
 | circleRand | JWildfire's GPU code doesn't translate yet |
 | curliecue | no GPU code in JWildfire, not converted yet |
 | cut_2ewangtile | no GPU code in JWildfire, not converted yet |
@@ -941,32 +949,25 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 | dc_turbulence | JWildfire's GPU code doesn't match its Java code |
 | dc_voronoise | JWildfire's GPU code doesn't match its Java code |
 | dc_warping | JWildfire's GPU code doesn't match its Java code |
-| de_stijl | no GPU code in JWildfire, not converted yet |
 | dla_wf | no GPU code in JWildfire, not converted yet |
-| dragon_js | no GPU code in JWildfire, not converted yet |
 | drunken_tiles | no GPU code in JWildfire, not converted yet |
 | flame_bulb | no GPU code in JWildfire, not converted yet |
-| geometricPrimitives | no GPU code in JWildfire, not converted yet |
 | glsl_circuits | no GPU code in JWildfire, not converted yet |
 | glsl_mandala | no GPU code in JWildfire, not converted yet |
 | glsl_mandelbox2D | no GPU code in JWildfire, not converted yet |
 | glsl_randomoctree | no GPU code in JWildfire, not converted yet |
+| glsl_squares | no GPU code in JWildfire, not converted yet |
 | glsl_starsfield | no GPU code in JWildfire, not converted yet |
 | glynnSim2B | no GPU code in JWildfire, not converted yet |
 | glynnspiro | no GPU code in JWildfire, not converted yet |
-| gosperisland_js | no GPU code in JWildfire, not converted yet |
 | gpattern | no GPU code in JWildfire, not converted yet |
-| greebles | no GPU code in JWildfire, not converted yet |
 | hexes | JWildfire's GPU code doesn't translate yet |
 | hexnix3D | JWildfire's GPU code doesn't translate yet |
-| hilbert_js | no GPU code in JWildfire, not converted yet |
 | hopalong | no GPU code in JWildfire, not converted yet |
-| htree_js | no GPU code in JWildfire, not converted yet |
 | isosfplot3d_wf | JWildfire builds its GPU code from the formula at render time; Campfire doesn't yet |
 | juliascopePlus | no GPU code in JWildfire, not converted yet |
 | kifs3d | no GPU code in JWildfire, not converted yet |
 | klein_group | no GPU code in JWildfire, not converted yet |
-| koch_js | no GPU code in JWildfire, not converted yet |
 | macmillan | no GPU code in JWildfire, not converted yet |
 | mandala | no GPU code in JWildfire, not converted yet |
 | mandala2 | no GPU code in JWildfire, not converted yet |
@@ -991,7 +992,6 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 | quad | no GPU code in JWildfire, not converted yet |
 | rhodonea | no GPU code in JWildfire, not converted yet |
 | ringer | no GPU code in JWildfire, not converted yet |
-| romanesco | no GPU code in JWildfire, not converted yet |
 | rsquares_js | no GPU code in JWildfire, not converted yet |
 | scrambly | no GPU code in JWildfire, not converted yet |
 | shape_warp | no GPU code in JWildfire, not converted yet |

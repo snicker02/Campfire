@@ -12,6 +12,20 @@ const XF = new Proxy({}, { get: (o, k) => /^isHas/.test(k) ? () => false : /Coef
 
 // the cut_* offset (x0, y0) = seed * Random(seed).nextDouble() (their init()), as double-float hi / lo pairs
 const cutOffset = (f) => { const hl = (v) => [Math.fround(v), Math.fround(v - Math.fround(v))]; return Float32Array.from([...hl(f.x0 || 0), ...hl(f.y0 || 0)]); };
+// the turtle-drawn curves (koch_js, hilbert_js, dragon_js, gosperisland_js, htree_js): the point list the CPU instance
+// draws (setParameter('level') / init()), [N, x0 .. x(N-1), y0 .. y(N-1)]; the GPU code walks it like Turtle.getPoint()
+export function turtlePoints(f) {
+  // the curve is drawn by setParameter('level'): an instance nobody set the level on hasn't drawn it yet
+  const has = () => { const t0 = f.turtle || (f.hilbert && f.hilbert.getTurtle && f.hilbert.getTurtle()) || f; return t0 && t0.xpoints && t0.xpoints.f$size > 0; };
+  if (!has() && f.level !== undefined) { try { f.setParameter('level', f.level); } catch (e) { } }
+  const t = f.turtle || (f.hilbert && f.hilbert.getTurtle && f.hilbert.getTurtle()) || f;
+  const xp = t.xpoints, yp = t.ypoints, n = xp ? xp.f$size : 0;
+  const out = new Float32Array(1 + 2 * n);
+  out[0] = n;
+  for (let i = 0; i < n; i++) { out[1 + i] = xp.data[i]; out[1 + n + i] = yp.data[i]; }
+  return out;
+}
+export const TURTLE_MAX = 1 << 20; // floats: larger curves render on the CPU (glslgen.js CPU_ONLY_WHEN)
 export const GPU_TABLES = {
   // crackle: its cell-centre cache (21 x 21 cells around the origin, x y; what init() computes), then JWildfire's
   // simplex-noise tables (NoiseTools p, 2050 ints, and grad3, 1024 x 3) for the cells outside the cache
@@ -26,6 +40,7 @@ export const GPU_TABLES = {
   dc_crackle_wf(f) { return GPU_TABLES.crackle(f); },
   // the cut_* variations whose GPU code leaves out the Java's seed offset
   cut_bricks(f) { return cutOffset(f); },
+  koch_js: turtlePoints, hilbert_js: turtlePoints, dragon_js: turtlePoints, gosperisland_js: turtlePoints, htree_js: turtlePoints,
   cut_fun(f) { return cutOffset(f); },
   cut_spots(f) { return cutOffset(f); },
   dc_cracklep_wf(f) { return GPU_TABLES.crackle(f); },
