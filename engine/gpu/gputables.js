@@ -4,12 +4,25 @@
 import { createVariation } from '../variations/registry.js';
 import { EXTRA_CLASSES } from '../variations/extra.js';
 const { IfsTileFunc } = EXTRA_CLASSES;
+import { EXTRA_CLASSES as MORE_CLASSES } from '../variations/morevars.js';
 
 const CTX = { random: () => 0.5, isPreserveZCoordinate: () => false, isPreview: () => false, getFrame: () => 1, getThreadId: () => 0 };
 const ID = [1, 0, 0, 1, 0, 0];
 const XF = new Proxy({}, { get: (o, k) => /^isHas/.test(k) ? () => false : /Coeff(\d\d)$/.test(k) ? () => ID[['00', '01', '10', '11', '20', '21'].indexOf(k.slice(-2))] : () => 0 });
 
 export const GPU_TABLES = {
+  // crackle: its cell-centre cache (21 x 21 cells around the origin, x y; what init() computes), then JWildfire's
+  // simplex-noise tables (NoiseTools p, 2050 ints, and grad3, 1024 x 3) for the cells outside the cache
+  crackle(f) {
+    const N = MORE_CLASSES.NoiseTools;
+    const t = new Float32Array(882 + N.p.length + N.grad3.length * 3);
+    for (let x = 0; x < 21; x++) for (let y = 0; y < 21; y++) { t[(x * 21 + y) * 2] = f.C[x][y][0]; t[(x * 21 + y) * 2 + 1] = f.C[x][y][1]; }
+    t.set(N.p, 882);
+    for (let i = 0; i < N.grad3.length; i++) for (let k = 0; k < 3; k++) t[882 + N.p.length + i * 3 + k] = N.grad3[i][k];
+    return t;
+  },
+  dc_crackle_wf(f) { return GPU_TABLES.crackle(f); },
+  dc_cracklep_wf(f) { return GPU_TABLES.crackle(f); },
   // header (64): rot, m, mi, u, ui (9 each), nOps, nRep, idRep, ref x y z, na nb nc la lb lc, mode;
   // then per operation W (9), w (3), its representative; then per representative A (9), b (3)
   space_group(f) {

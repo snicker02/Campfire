@@ -15,7 +15,7 @@ import { traceContours, contoursSVG } from './engine/relief.js';
 import { COLOR_TYPES } from './engine/colortypes.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.6.12';
+const VERSION = '0.7.0';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -377,13 +377,13 @@ async function randomFlameAction() {
   setFlame(f); showWarnings([], '');
 }
 $('bRandom').onclick = randomFlameAction; $('bRandomTop').onclick = randomFlameAction;
-// start from scratch: default camera, colouring and gradient, one linear transform; the image size is kept
+// start from scratch: default camera, colouring and gradient, one linear3D transform; the image size is kept
 function newFlameAction() {
   const f = newFlame();
   // the image size is kept, at the default framing (newFlame's scale is for its width)
   f.pixelsPerUnit *= app.flame.width / f.width;
   f.width = app.flame.width; f.height = app.flame.height;
-  const xf = newXForm({ weight: 0.5, color: 0, variations: [newVariation('linear', 1)] });
+  const xf = newXForm({ weight: 0.5, color: 0, variations: [newVariation('linear3D', 1)] });
   f.layers[0].xforms.push(xf);
   setFlame(f);
   showWarnings([], '');
@@ -496,7 +496,7 @@ document.querySelectorAll('#triMode button').forEach(b => b.addEventListener('cl
 
 $('bAddXf').onclick = () => {
   const L = app.layer();
-  const xf = newXForm({ weight: 0.5, color: Math.random(), variations: [newVariation('linear', 1)] });
+  const xf = newXForm({ weight: 0.5, color: Math.random(), variations: [newVariation('linear3D', 1)] });
   xf.coefs = [0.5, 0, 0, 0.5, +(Math.random() - 0.5).toFixed(3), +(Math.random() - 0.5).toFixed(3)];
   L.xforms.push(xf);
   app.sel = { kind: 'x', i: L.xforms.length - 1 };
@@ -523,7 +523,7 @@ $('bDelXf').onclick = () => {
 };
 $('bAddFinal').onclick = () => {
   const L = app.layer();
-  L.finalXForms.push(newXForm({ weight: 0, colorSymmetry: 1, variations: [newVariation('linear', 1)] }));
+  L.finalXForms.push(newXForm({ weight: 0, colorSymmetry: 1, variations: [newVariation('linear3D', 1)] }));
   app.sel = { kind: 'f', i: L.finalXForms.length - 1 };
   buildAll(); overlay.draw(); changed('render', true);
 };
@@ -549,7 +549,9 @@ function buildVars() {
     prSel.addEventListener('change', () => { v.priority = prSel.value === '' ? null : parseInt(prSel.value, 10); changed('render', true); });
     const up = el('button', { text: '↑', title: 'Move up', disabled: k === 0 ? true : null, onclick: () => { [xf.variations[k - 1], xf.variations[k]] = [xf.variations[k], xf.variations[k - 1]]; buildVars(); changed('render', true); } });
     const del = el('button', { text: '✕', title: 'Remove', onclick: () => { xf.variations.splice(k, 1); buildVars(); buildXforms(); changed('render', true); } });
-    card.append(el('div', { class: 'vh' }, el('b', { text: v.name }), prSel, up, del));
+    // the name: click to replace it with another variation (same place, amount and priority)
+    const nm = el('button', { class: 'vname', title: 'Replace with another variation (keeps its place, amount and pre / normal / post)', onclick: () => app.pickVariation((n) => replaceVariation(xf, k, n), `Replace ${v.name} with…`) }, el('b', { text: v.name }), el('span', { class: 'caret', text: ' ▾' }));
+    card.append(el('div', { class: 'vh' }, nm, prSel, up, del));
     card.append(numRow('amount', { get: () => v.amount, set: (val, fin) => { v.amount = val; changed('render', fin); }, step: 0.01, slider: true, smin: -2, smax: 2 }));
     const inst = info ? syncVariation(v) : null; // also fills v.res for the formula variations
     const formulaVar = !!(inst && inst.isFormulaRessource);
@@ -637,6 +639,21 @@ function addVariation(name) {
   $('varSearch').value = '';
   buildVars(); buildXforms(); changed('render', true);
 }
+// swap a transform's variation for another: same position, amount and priority; the new one's parameters at
+// their defaults
+function replaceVariation(xf, k, name) {
+  name = resolveName(String(name).trim());
+  if (!hasVariation(name)) { toast(`Unknown variation “${name}”`); return; }
+  const old = xf.variations[k];
+  if (!old || old.name === name) return;
+  const st = newVariationState(name);
+  const nv = newVariation(name, old.amount, st.params);
+  if (st.res) nv.res = st.res;
+  if (old.priority !== null && old.priority !== undefined) nv.priority = old.priority;
+  xf.variations[k] = nv;
+  buildVars(); buildXforms(); changed('render', true);
+  toast(`${old.name} → ${name}`);
+}
 $('bAddVar').onclick = () => addVariation($('varSearch').value);
 // searchable list of every variation (a <datalist> shows at most 512 entries in Chrome, and there are more)
 {
@@ -650,7 +667,13 @@ $('bAddVar').onclick = () => addVariation($('varSearch').value);
     const isBig = big();
     list.classList.toggle('big', isBig);
     list.classList.remove('up'); list.style.maxHeight = '';
-    if (isBig) { list.style.right = Math.max(8, innerWidth - $('panel').getBoundingClientRect().left + 8) + 'px'; return; }
+    // the big list covers the image view only: between the two bars on a wide screen
+    if (isBig) {
+      list.style.right = Math.max(8, innerWidth - $('panel').getBoundingClientRect().left + 8) + 'px';
+      const L = $('panelL'); list.style.left = (L.hidden ? 12 : Math.round(L.getBoundingClientRect().right) + 8) + 'px';
+      return;
+    }
+    list.style.left = '';
     list.style.right = '';
     // the dropdown opens upward when there is more room above the search box, and stays on the screen
     const r = inp.getBoundingClientRect(), below = innerHeight - r.bottom - 10, above = r.top - 10;
@@ -665,14 +688,16 @@ $('bAddVar').onclick = () => addVariation($('varSearch').value);
     shown = q ? [...sorted.filter(n => n.toLowerCase().startsWith(q)), ...sorted.filter(n => !n.toLowerCase().startsWith(q) && n.toLowerCase().includes(q))] : sorted;
     list.textContent = '';
     const frag = document.createDocumentFragment();
-    if (list.classList.contains('big')) frag.append(el('div', { class: 'head', text: `${shown.length} of ${sorted.length} variations${q ? ` matching “${inp.value.trim()}”` : ''} · type to filter · click or Enter to add · Esc closes` }));
+    if (list.classList.contains('big')) frag.append(el('div', { class: 'head' + (onPick ? ' replace' : ''), text: `${pickTitle ? pickTitle + ' · ' : ''}${shown.length} of ${sorted.length} variations${q ? ` matching “${inp.value.trim()}”` : ''} · type to filter · click or Enter to ${onPick ? 'choose' : 'add'} · Esc closes` }));
     shown.forEach((n, i) => frag.append(el('div', { class: 'opt' + (i === active ? ' on' : ''), role: 'option', text: n, title: n, 'data-i': String(i) })));
     if (!shown.length) frag.append(el('div', { class: 'none', text: 'no match' }));
     list.append(frag);
   };
+  // onPick: what a pick does instead of adding (replacing a variation), with its title; cleared when the list closes
+  let onPick = null, pickTitle = '';
   const open = () => { active = -1; place(); render(); list.hidden = false; list.scrollTop = 0; inp.setAttribute('aria-expanded', 'true'); };
-  const close = () => { list.hidden = true; inp.setAttribute('aria-expanded', 'false'); };
-  const pick = (n) => { close(); addVariation(n); };
+  const close = () => { list.hidden = true; inp.setAttribute('aria-expanded', 'false'); onPick = null; pickTitle = ''; };
+  const pick = (n) => { const f = onPick; close(); inp.value = ''; if (f) f(n); else addVariation(n); };
   const move = (d) => {
     if (list.hidden) open();
     active = Math.max(0, Math.min(shown.length - 1, active + d));
@@ -696,7 +721,7 @@ $('bAddVar').onclick = () => addVariation($('varSearch').value);
   addEventListener('resize', () => { if (list.classList.contains('big')) close(); });
   $('bVarDrop').addEventListener('pointerdown', (e) => { e.preventDefault(); if (useSheet()) return; if (list.hidden) { inp.focus(); open(); } else close(); });
   $('bVarDrop').addEventListener('click', () => { if (useSheet()) openSheet(); });
-  inp.addEventListener('blur', () => setTimeout(close, 120));
+  inp.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== inp) close(); }, 120));
 
   // phones / touch: the box opens a full-screen list instead (a dropdown under the box sits behind the keyboard).
   // Its search field is at the top and gets the keyboard only when tapped; the list fills the space above the
@@ -709,12 +734,12 @@ $('bAddVar').onclick = () => addVariation($('varSearch').value);
   const slist = el('div', { class: 'items', role: 'listbox' });
   sheet.append(el('div', { class: 'top' }, sq, sx), scount, slist);
   document.body.append(sheet);
-  let sshown = [];
+  let sshown = [], sheetPick = null, sheetTitle = '';
   const sRender = () => {
     const q = sq.value.trim().toLowerCase();
     sshown = q ? [...sorted.filter(n => n.toLowerCase().startsWith(q)), ...sorted.filter(n => !n.toLowerCase().startsWith(q) && n.toLowerCase().includes(q))] : sorted;
     const xf = app.curXf();
-    scount.textContent = `${sshown.length} of ${sorted.length}${q ? ` matching “${sq.value.trim()}”` : ''} · tap one to add it${xf ? '' : ' (select a transform first)'}`;
+    scount.textContent = `${sheetTitle ? sheetTitle + ' · ' : ''}${sshown.length} of ${sorted.length}${q ? ` matching “${sq.value.trim()}”` : ''} · tap one to ${sheetPick ? 'choose it' : 'add it'}${xf ? '' : ' (select a transform first)'}`;
     slist.textContent = '';
     const frag = document.createDocumentFragment();
     sshown.forEach((n, i) => frag.append(el('div', { class: 'opt', role: 'option', text: n, 'data-i': String(i) })));
@@ -727,17 +752,23 @@ $('bAddVar').onclick = () => addVariation($('varSearch').value);
     sheet.style.top = (v ? v.offsetTop : 0) + 'px';
     sheet.style.height = (v ? v.height : innerHeight) + 'px';
   };
-  const openSheet = () => { inp.blur(); close(); sq.value = ''; sRender(); fit(); sheet.hidden = false; };
-  const closeSheet = () => { sq.blur(); sheet.hidden = true; };
+  const openSheet = (cb = null, title = '') => { inp.blur(); close(); sheetPick = cb; sheetTitle = title; sq.value = ''; sRender(); fit(); sheet.hidden = false; };
+  const closeSheet = () => { sq.blur(); sheet.hidden = true; sheetPick = null; sheetTitle = ''; };
+  const sheetChoose = (n) => { const f = sheetPick; closeSheet(); if (f) f(n); else addVariation(n); };
   if (window.visualViewport) { visualViewport.addEventListener('resize', () => { if (!sheet.hidden) fit(); }); visualViewport.addEventListener('scroll', () => { if (!sheet.hidden) fit(); }); }
   sq.addEventListener('input', sRender);
   sq.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeSheet();
-    else if (e.key === 'Enter') { e.preventDefault(); sq.blur(); if (sshown.length === 1) { closeSheet(); addVariation(sshown[0]); } }
+    else if (e.key === 'Enter') { e.preventDefault(); sq.blur(); if (sshown.length === 1) sheetChoose(sshown[0]); }
   });
   sx.addEventListener('click', closeSheet);
-  slist.addEventListener('click', (e) => { const o = e.target.closest('.opt'); if (!o) return; const n = sshown[+o.dataset.i]; closeSheet(); addVariation(n); });
+  slist.addEventListener('click', (e) => { const o = e.target.closest('.opt'); if (!o) return; sheetChoose(sshown[+o.dataset.i]); });
   // the box: on phones a button for the sheet (read-only, so tapping it doesn't bring up the keyboard)
+  // choose a variation for something other than adding (replace): the big list on a desktop, else the sheet
+  app.pickVariation = (cb, title) => {
+    if (big()) { inp.focus({ preventScroll: true }); onPick = cb; pickTitle = title || ''; inp.value = ''; open(); }
+    else openSheet(cb, title);
+  };
   const sheetMode = () => { const m = useSheet(); inp.readOnly = m; inp.placeholder = m ? 'Add variation… (tap for the list)' : 'Add variation… (type to search)'; return m; };
   sheetMode();
   addEventListener('resize', () => { if (sheet.hidden) sheetMode(); });

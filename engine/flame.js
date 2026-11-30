@@ -21,7 +21,7 @@ export function newXForm(opts = {}) {
     yz: identity6(), yzPost: identity6(),
     zx: identity6(), zxPost: identity6(),
     modWeights: [],             // xaos "to" multipliers; missing entries mean 1
-    variations: [newVariation('linear', 1)],
+    variations: [newVariation('linear3D', 1)], // (linear3D: as linear in 2D, and it carries z)
     extra: {},                  // unknown attributes, preserved on save
     ...opts,
   };
