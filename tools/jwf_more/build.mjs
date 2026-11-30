@@ -162,7 +162,7 @@ const fast = new Set(JSON.parse(fs.readFileSync(path.join(W, 'fast.json'), 'utf8
 // the test file: per class its first two fast cases (the defaults and one variation), the first 24 samples of each
 // (the samples are drawn in sequence, so a prefix checks the same way)
 const perCls = new Map();
-const fastLines = keep.filter(L => fast.has(L.id) && (perCls.set(L.cls, (perCls.get(L.cls) || 0) + 1), perCls.get(L.cls) <= 2)).map(L => ({ ...L, out: L.out.slice(0, 24) }));
+const fastLines = keep.filter(L => fast.has(L.id) && (perCls.set(L.cls, (perCls.get(L.cls) || 0) + 1), perCls.get(L.cls) <= 2)).map(L => ({ ...L, out: L.out.slice(0, 24), ...(L.inv ? { inv: L.inv.slice(0, 24) } : {}) }));
 fs.writeFileSync(path.join(root, 'tests/more_java_cases.jsonl.gz'), zlib.gzipSync(fastLines.map(L => JSON.stringify(L)).join('\n') + '\n', { level: 9 }));
 log(`tests/more_java_cases.jsonl.gz: ${fastLines.length} cases`);
 // parameter kinds by name (from the Java run)

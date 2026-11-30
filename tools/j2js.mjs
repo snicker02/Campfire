@@ -629,9 +629,10 @@ const BASE_METHODS = {
   joinArrays: T('Object', 1),
 };
 // base methods that are overridden under the same name (never mangled)
-const DROP_METHODS = new Set(['getVariationTypes', 'getGPUCode', 'getGPUFunctions', 'makeCopy']);
+// (getPreFuncType / getPostFuncType: PrePostVariation's GPU split, classes as values)
+const DROP_METHODS = new Set(['getVariationTypes', 'getGPUCode', 'getGPUFunctions', 'makeCopy', 'getPreFuncType', 'getPostFuncType']);
 // library interfaces a translated class may implement (no effect on the translation)
-const LIB_IFACES = new Set(['Serializable', 'java.io.Serializable', 'Cloneable', 'SupportsGPU', 'Comparable', 'Runnable', 'SupportsBackground', 'NotDesiredForGPURendering', 'PrePostGPUImplementation']);
+const LIB_IFACES = new Set(['Serializable', 'java.io.Serializable', 'Cloneable', 'SupportsGPU', 'Comparable', 'Runnable', 'SupportsBackground', 'NotDesiredForGPURendering', 'PrePostGPUImplementation', 'PrePostVariation']);
 const JS_RESERVED = new Set(('arguments await break case catch class const continue debugger default delete do else enum eval export extends false finally for ' +
   'function if implements import in instanceof interface let new null package private protected public return static super switch this throw true try ' +
   'typeof var void while with yield undefined NaN Infinity Object Array Math Number String Boolean BigInt Map Set Error JSON Date RegExp Symbol ' +

@@ -90,10 +90,12 @@ function compileXForm(m, isFinal, ctx, layerProxy, warnings) {
     } catch (e) { warnings.add('variation ' + v.name + ' failed to init'); continue; }
     const fp = f.getPriority();
     const up = (v.priority === null || v.priority === undefined) ? fp : v.priority;
-    const step = { f, amount: v.amount, enforced: false, proxy };
-    if (up < 0) { step.enforced = fp >= 0; rt.pre.push(step); }
-    else if (up > 0) { step.enforced = fp <= 0; rt.postv.push(step); }
-    else { step.enforced = fp !== 0; rt.norm.push(step); }
+    // as XForm.initTransform: a pre/post-inverse variation (priority 2 or -2) runs in both phases, the same
+    // instance: priority 2 as its inverse before the normal variations (PreInvVariationTransformationStep) and
+    // forward after them; -2 forward before and inverse after (PostInvVariationTransformationStep)
+    if (up < 0 || up === 2) rt.pre.push({ f, amount: v.amount, proxy, inv: fp === 2, enforced: fp >= 0 && fp !== 2 });
+    if (up === 0) rt.norm.push({ f, amount: v.amount, proxy, inv: false, enforced: fp !== 0 });
+    if (up > 0 || up === -2) rt.postv.push({ f, amount: v.amount, proxy, inv: fp === -2, enforced: fp <= 0 && fp !== -2 });
   }
   rt.proxy = proxy;
   return rt;
@@ -136,7 +138,8 @@ function transformPoint(xf, ctx, src, dst, pal) {
   const pre = xf.pre;
   for (let i = 0; i < pre.length; i++) {
     const s = pre[i];
-    if (s.enforced) { tmpP.assign(aT); s.f.transform(ctx, s.proxy, tmpP, aT, s.amount); }
+    if (s.inv) s.f.invtransform(ctx, s.proxy, aT, vT, s.amount);
+    else if (s.enforced) { tmpP.assign(aT); s.f.transform(ctx, s.proxy, tmpP, aT, s.amount); }
     else s.f.transform(ctx, s.proxy, aT, vT, s.amount);
     aT.invalidate();
   }
@@ -152,7 +155,8 @@ function transformPoint(xf, ctx, src, dst, pal) {
   const post = xf.postv;
   for (let i = 0; i < post.length; i++) {
     const s = post[i];
-    if (s.enforced) { tmpP.assign(vT); s.f.transform(ctx, s.proxy, tmpP, vT, s.amount); }
+    if (s.inv) s.f.invtransform(ctx, s.proxy, aT, vT, s.amount);
+    else if (s.enforced) { tmpP.assign(vT); s.f.transform(ctx, s.proxy, tmpP, vT, s.amount); }
     else s.f.transform(ctx, s.proxy, aT, vT, s.amount);
   }
   // TransformationPreparePostAffineStep
@@ -446,3 +450,6 @@ export class FlameIterator {
     acc[k + 3] += 1;
   }
 }
+
+// for tests/run.mjs
+export { compileXForm as _compileXForm, transformPoint as _transformPoint };

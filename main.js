@@ -15,7 +15,7 @@ import { traceContours, contoursSVG } from './engine/relief.js';
 import { COLOR_TYPES } from './engine/colortypes.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.6.9';
+const VERSION = '0.6.10';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -543,7 +543,7 @@ function buildVars() {
     const info = variationInfo(v.name);
     const card = el('div', { class: 'var' });
     const prSel = el('select', { title: 'Where this variation runs' },
-      el('option', { value: '', text: info && info.priority < 0 ? 'pre*' : info && info.priority > 0 ? 'post*' : 'normal' }),
+      el('option', { value: '', text: info && Math.abs(info.priority) === 2 ? 'pre + post*' : info && info.priority < 0 ? 'pre*' : info && info.priority > 0 ? 'post*' : 'normal' }),
       el('option', { value: '-1', text: 'pre' }), el('option', { value: '0', text: 'normal' }), el('option', { value: '1', text: 'post' }));
     prSel.value = v.priority === null || v.priority === undefined ? '' : String(v.priority);
     prSel.addEventListener('change', () => { v.priority = prSel.value === '' ? null : parseInt(prSel.value, 10); changed('render', true); });

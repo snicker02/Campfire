@@ -38,6 +38,7 @@ public class CaseRun {
         f.init(ctx, layer, xf, 0.8);
         Random R = new Random(42 + ci);
         XYZPoint A = new XYZPoint();
+        StringBuilder inv = new StringBuilder();
         for (int t = 0; t < n; t++) {
           ctx.preserveZ = (t % 2) == 1;
           XYZPoint V = new XYZPoint();
@@ -53,9 +54,21 @@ public class CaseRun {
             .append(",").append(d(V.x)).append(",").append(d(V.y)).append(",").append(d(V.z)).append(",").append(d(V.color))
             .append(",").append(d(A.x)).append(",").append(d(A.y)).append(",").append(d(A.z)).append(",").append(V.doHide ? 1 : 0)
             .append(",").append(V.rgbColor ? 1 : 0).append(",").append(d(V.redColor)).append(",").append(d(V.greenColor)).append(",").append(d(V.blueColor)).append("]");
+          // pre/post-inverse variations (priority 2 / -2): invtransform on the same input and random numbers
+          if (Math.abs(f.getPriority()) == 2) {
+            XYZPoint A2 = new XYZPoint(); A2.x = ax; A2.y = ay; A2.z = az; A2.color = ac;
+            XYZPoint V2 = new XYZPoint(); V2.x = 0.1; V2.y = 0.2; V2.z = 0.05; V2.color = ac;
+            ctx.seed = 1000 + t * 7919;
+            org.jwildfire.base.Tools.harnessSeed = 5000 + t * 104729;
+            f.invtransform(ctx, xf, A2, V2, 0.8);
+            inv.append(t > 0 ? "," : "").append("[").append(d(V2.x)).append(",").append(d(V2.y)).append(",").append(d(V2.z)).append(",").append(d(V2.color))
+              .append(",").append(d(A2.x)).append(",").append(d(A2.y)).append(",").append(d(A2.z)).append(",").append(V2.doHide ? 1 : 0).append("]");
+          }
           A = new XYZPoint(); A.x = V.x; A.y = V.y; A.z = V.z; A.color = Math.max(0, Math.min(1, V.color));
         }
-        sb.append("]}");
+        sb.append("]");
+        if (inv.length() > 0) sb.append(",\"inv\":[").append(inv).append("]");
+        sb.append("}");
       } catch (Throwable e) {
         sb.append(",\"error\":").append(q(e.toString())).append("}");
       }

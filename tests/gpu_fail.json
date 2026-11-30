@@ -452,6 +452,22 @@
    "why": "hide pt0"
   },
   {
+   "name": "post_prepost_affine",
+   "key": "InternalPrePostAffinePostWFFunc",
+   "ok": false,
+   "zAdd": false,
+   "match": 0,
+   "why": "pt0 z=false gpu=0.88620,-0.33545,0.24923,0.45530 cpu=1.1078,-0.41931,0.31154,0.45530"
+  },
+  {
+   "name": "pre_prepost_affine",
+   "key": "InternalPrePostAffinePreWFFunc",
+   "ok": false,
+   "zAdd": false,
+   "match": 0,
+   "why": "pt0 z=false gpu=1.3847,-0.52414,0.38943 cpu=1.1078,-0.41931,0.31154"
+  },
+  {
    "name": "octahedron3D",
    "key": "Octahedron3DFunc",
    "ok": false,

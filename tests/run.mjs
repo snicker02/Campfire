@@ -228,6 +228,36 @@ for (const st of GENERATORS) {
     ok(hits > 0 && it.warnings.size === 0, 'colour type ' + ct + ' renders');
     ok(iterateShader(fl, packLayer(fl, fl.layers[0])).includes('void XF0()'), 'colour type ' + ct + ' builds a GPU shader');
   }
+  // pre/post-inverse variations on the GPU: the inverse part among the pre variations, the forward part among the
+  // post ones (tools/gpu_manual "// inverse", both checked against the CPU by tools/gpu_build.mjs)
+  {
+    const { GPU_VARS } = await import('../engine/gpu/gpuvars.js');
+    const { newVariation } = await import('../engine/flame.js');
+    // where a whole snippet starts in the shader: its @..@ placeholders are replaced and its lines indented, so its
+    // other pieces are matched in order (the two parts of one variation can share their first lines)
+    const at = (src, code) => {
+      const parts = code.split('\n').map(l => l.trim()).filter(Boolean).flatMap(l => l.split(/@[^@]*@/)).filter(t => t.length > 3);
+      for (let start = src.indexOf(parts[0]); start >= 0; start = src.indexOf(parts[0], start + 1)) {
+        let i = start, good = true;
+        for (const t of parts.slice(1)) { const j = src.indexOf(t, i + 1); if (j < 0 || j - i > 300) { good = false; break; } i = j; }
+        if (good) return start;
+      }
+      return -1;
+    };
+    for (const name of ['prepost_affine', 'prepost_blob', 'prepost_circlize', 'prepost_mobius', 'ringtile']) {
+      const G = GPU_VARS[name];
+      ok(G && G.prio === 2 && G.inv && G.code, name + ': on the GPU with both parts');
+      const fl = g({});
+      fl.layers[0].xforms = [newXForm({ coefs: [0.7, 0.3, -0.3, 0.7, 0.25, 0], variations: [newVariation('julia', 0.8), newVariation(name, 0.9)] }), newXForm({ variations: [newVariation('spherical', 1)] })];
+      ok(gpuUnsupportedReason(fl) === null, name + ': the flame renders on the GPU');
+      const src = iterateShader(fl, packLayer(fl, fl.layers[0]));
+      const xf0 = src.slice(src.indexOf('void XF0()'), src.indexOf('void XF1()'));
+      const pInv = at(xf0, G.inv), pJul = at(xf0, GPU_VARS.julia.code), pFwd = at(xf0, G.code);
+      ok(pInv >= 0 && pJul > pInv && pFwd > pJul, `${name}: inverse before the normal variations, forward after (${pInv} < ${pJul} < ${pFwd})`);
+      fl.layers[0].xforms[0].variations[1].priority = 1;
+      ok(String(gpuUnsupportedReason(fl)).includes('priority override'), name + ': a priority override stays on the CPU');
+    }
+  }
   for (const [name, o] of [['all effects', {}], ['trail MOTION', { trailMode: 'MOTION' }], ['space group', { postSymmetryType: 'SPACE_GROUP', conformalType: 'NONE', postSymmetryCut: false }], ['quasiperiodic', { postSymmetryType: 'QUASI_5' }], ['polyhedral', { postSymmetryType: 'POLY_IH', postSymmetryCut: false }]]) {
     const fl = { ...parseFlames(jx).flames[0], ...o };
     const it = new FlameIterator(fl, 64, 48, 5);
@@ -260,6 +290,34 @@ for (const st of GENERATORS) {
   ok(sf.width === 800 && sf.height === 600 && sf.pixelsPerUnit === 50, "script new Flame(): JWildfire's 800x600");
   const r = goodRandomFlame('Classic');
   ok(r && r.width === 1920 && r.height === 1080, 'random flame: 1920x1080');
+}
+
+// 15) pre/post-inverse variations (priority 2: prepost_*, ringtile): as XForm.initTransform, the inverse before the
+//     normal variations and the forward map after them, the same instance
+{
+  const { _compileXForm, _transformPoint } = await import('../engine/iterator.js');
+  const { newXForm, newVariation } = await import('../engine/flame.js');
+  for (const name of ['prepost_mobius', 'prepost_affine', 'prepost_circlize', 'ringtile']) {
+    ok(variationNames().includes(name), name + ' is available');
+    const m = newXForm({ weight: 1, color: 0.3, variations: [newVariation(name, 0.9), newVariation('spherical', 0.7)] });
+    m.coefs = [0.8, 0.1, -0.2, 0.9, 0.15, -0.1];
+    const pal = new Float64Array(256 * 3);
+    let seed = 99;
+    const ctx = { random(n) { seed = (seed * 16807) % 2147483647; const r = seed / 2147483647; return n === undefined ? r : Math.trunc(r * n); }, isPreserveZCoordinate: () => false, isPreview: () => false, getFrame: () => 1, getThreadId: () => 0 };
+    const warn = new Set();
+    const rt = _compileXForm(m, false, ctx, { getXForms: () => [], getFinalXForms: () => [], getPalette: () => [], getWeight: () => 1 }, warn);
+    ok(rt.pre.length === 1 && rt.pre[0].inv && rt.postv.length === 1 && !rt.postv[0].inv && rt.postv[0].f === rt.pre[0].f && rt.norm.length === 1, name + ': inverse before, forward after, one instance');
+    const src = new XYZPoint(); src.x = 0.37; src.y = -0.21; src.color = 0.5;
+    const dst = new XYZPoint();
+    seed = 99; _transformPoint(rt, ctx, src, dst, pal);
+    // by hand
+    const f = createVariation(name); f.init(ctx, {}, rt.proxy, 0.9);
+    const g = createVariation('spherical'); g.init(ctx, {}, rt.proxy, 0.7);
+    const A = new XYZPoint(), V = new XYZPoint();
+    A.x = 0.8 * 0.37 + -0.2 * -0.21 + 0.15; A.y = 0.1 * 0.37 + 0.9 * -0.21 - 0.1; A.color = 0.5;
+    seed = 99; f.invtransform(ctx, rt.proxy, A, V, 0.9); A.invalidate(); g.transform(ctx, rt.proxy, A, V, 0.7); f.transform(ctx, rt.proxy, A, V, 0.9);
+    ok(Math.abs(dst.x - V.x) < 1e-12 && Math.abs(dst.y - V.y) < 1e-12 && Number.isFinite(dst.x), `${name}: one step as JWildfire composes it (${dst.x.toFixed(6)}, ${dst.y.toFixed(6)})`);
+  }
 }
 
 console.log(`${checks - fails}/${checks} checks passed`);

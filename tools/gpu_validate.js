@@ -141,9 +141,11 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
           if (c.prio > 0) { V.x = A.x; V.y = A.y; V.z = A.z; } else { V.x = 0.1; V.y = 0.2; V.z = 0.05; } V.color = A.color;
           if (c.state) { f = new C(); pn.forEach((n, i) => f.setParameter(n, pv[i])); seq = rnd.subarray(0, NR); k = 0; f.init(ctx, null, xf, amount); }
           seq = rnd.subarray(i * NR, i * NR + NR); k = 0;
-          f.transform(ctx, xf, A, V, amount);
-          const gpu = c.prio < 0 ? [g1[i * 4], g1[i * 4 + 1], g1[i * 4 + 2]] : [g0[i * 4], g0[i * 4 + 1], g0[i * 4 + 2], g0[i * 4 + 3]];
-          const cpu = c.prio < 0 ? [A.x, A.y, A.z] : [V.x, V.y, V.z, V.color];
+          // the inverse part of a pre/post-inverse variation: invtransform, which may write either point (ringtile
+          // adds to the variation sum), so both are compared
+          if (c.inv) f.invtransform(ctx, xf, A, V, amount); else f.transform(ctx, xf, A, V, amount);
+          const gpu = c.inv ? [g1[i * 4], g1[i * 4 + 1], g1[i * 4 + 2], g0[i * 4], g0[i * 4 + 1], g0[i * 4 + 2]] : c.prio < 0 ? [g1[i * 4], g1[i * 4 + 1], g1[i * 4 + 2]] : [g0[i * 4], g0[i * 4 + 1], g0[i * 4 + 2], g0[i * 4 + 3]];
+          const cpu = c.inv ? [A.x, A.y, A.z, V.x, V.y, V.z] : c.prio < 0 ? [A.x, A.y, A.z] : [V.x, V.y, V.z, V.color];
           total++;
           if ((g1[i * 4 + 3] > 0.5) !== !!(c.prio < 0 ? A.doHide : V.doHide)) { if (!firstBad) firstBad = `hide pt${i}`; continue; }
           if ((c.prio < 0 ? A.doHide : V.doHide)) { matched++; continue; }
@@ -175,7 +177,7 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
         pn.forEach((n, i) => f.setParameter(n, pv[i]));
         const ctx = { random: (n) => { let v = R2(); if (n !== undefined && n > 16777216) v += R2() / 16777216; return n === undefined ? v : Math.trunc(v * n); }, isPreserveZCoordinate: () => preserveZ, isPreview: () => false, getFrame: () => 1, getThreadId: () => 0 };
         f.init(ctx, null, xf, amount);
-        const nc = c.prio < 0 ? 3 : 4;
+        const nc = c.inv ? 6 : c.prio < 0 ? 3 : 4;
         let pass = 0, tests = 0, why = null;
         for (let j = 0; j < SH; j++) {
           const cpu = Array.from({ length: nc }, () => []), gpu = Array.from({ length: nc }, () => []);
@@ -185,10 +187,10 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
             A.x = inp[j * 4]; A.y = inp[j * 4 + 1]; A.z = inp[j * 4 + 2]; A.color = inp[j * 4 + 3];
             if (c.prio > 0) { V.x = A.x; V.y = A.y; V.z = A.z; } else { V.x = 0.1; V.y = 0.2; V.z = 0.05; } V.color = A.color;
             if (c.state) { f = new C(); pn.forEach((n, i) => f.setParameter(n, pv[i])); f.init(ctx, null, xf, amount); }
-            f.transform(ctx, xf, A, V, amount);
-            const cv = c.prio < 0 ? [A.x, A.y, A.z] : [V.x, V.y, V.z, V.color];
+            if (c.inv) f.invtransform(ctx, xf, A, V, amount); else f.transform(ctx, xf, A, V, amount);
+            const cv = c.inv ? [A.x, A.y, A.z, V.x, V.y, V.z] : c.prio < 0 ? [A.x, A.y, A.z] : [V.x, V.y, V.z, V.color];
             const o = (j * SW + k) * 4;
-            const gv = c.prio < 0 ? [g1[o], g1[o + 1], g1[o + 2]] : [g0[o], g0[o + 1], g0[o + 2], g0[o + 3]];
+            const gv = c.inv ? [g1[o], g1[o + 1], g1[o + 2], g0[o], g0[o + 1], g0[o + 2]] : c.prio < 0 ? [g1[o], g1[o + 1], g1[o + 2]] : [g0[o], g0[o + 1], g0[o + 2], g0[o + 3]];
             if ((c.prio < 0 ? A.doHide : V.doHide)) ch++; else cv.forEach((v, q) => { if (v === v && Math.abs(v) < 1e30) cpu[q].push(v); });
             if (g1[o + 3] > 0.5) gh++; else gv.forEach((v, q) => { if (v === v && Math.abs(v) < 1e30) gpu[q].push(v); });
           }

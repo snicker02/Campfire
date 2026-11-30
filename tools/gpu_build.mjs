@@ -27,6 +27,8 @@ if (!src) { console.error('usage: node tools/gpu_build.mjs gpu.jsonl'); process.
 // C dialect. Optional header lines: "// state: v0 v1 .." (starting values of __st0..), and everything
 // after a line "// helpers" is helper functions (like JWildfire's getGPUFunctions). "// zextra: stmt" adds a
 // statement for flames that keep z (the validator adds the usual z line itself only for normal variations).
+// A pre/post-inverse variation (priority 2) has two parts: its forward map (transform, run after the normal
+// variations, on __px..) and, after a line "// inverse", its inverse (invtransform, run before them, on __x..).
 const passCls = new Map(JSON.parse(fs.readFileSync(path.join(root, 'tests/variation_pass.json'), 'utf8')).map(p => [p.name, p.cls]));
 // variations translated by tools/j2js.mjs (tools/jwf_extra), checked against their Java by tools/build_extra.sh
 for (const [cls, C] of Object.entries(EXTRA_CLASSES)) passCls.set(new C().getName(), cls);
@@ -37,14 +39,15 @@ const manual = [];
 for (const f of fs.readdirSync(path.join(root, 'tools/gpu_manual')).filter(f => f.endsWith('.cu')).sort()) {
   const name = f.slice(0, -3), txt = fs.readFileSync(path.join(root, 'tools/gpu_manual', f), 'utf8');
   const st = txt.match(/^\/\/ state:([^\n]*)/m);
-  const [code, fn = ''] = txt.split(/^\/\/ helpers[^\n]*$/m);
+  const [main, fn = ''] = txt.split(/^\/\/ helpers[^\n]*$/m);
+  const [code, inv] = main.split(/^\/\/ inverse[^\n]*$/m);
   if (!passCls.get(name)) { console.log('manual: no validated CPU variation', name); continue; }
   const zx = txt.match(/^\/\/ zextra:([^\n]*)/m); // appended when the flame keeps z (post / pre variations)
   // "// set: {json}" lines: parameter sets the GPU code is checked on besides the defaults
   const sets = [...txt.matchAll(/^\/\/ set:([^\n]*)/mg)].map(m => JSON.parse(m[1]));
   // "// table": the code reads TABLE(i), numbers its CPU instance computes (engine/gpu/gputables.js)
   const table = /^\/\/ table\b/m.test(txt) || undefined;
-  manual.push({ table, cls: passCls.get(name), name, gpu: true, manual: true, code, codeZ: zx ? code + '\n' + zx[1] : code, fn, state: st ? st[1].trim().split(/\s+/).map(Number) : undefined, sets: sets.length ? sets : undefined });
+  manual.push({ table, cls: passCls.get(name), name, gpu: true, manual: true, code, codeZ: zx ? code + '\n' + zx[1] : code, fn, inv, state: st ? st[1].trim().split(/\s+/).map(Number) : undefined, sets: sets.length ? sets : undefined });
 }
 const CHECK = process.env.GPU_CHECK ? new Set(process.env.GPU_CHECK.split(',')) : null; // check these manual snippets only, write nothing
 const L0 = srcs.flatMap(f => fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse));
@@ -75,6 +78,17 @@ for (const x of L) {
     const a = translateVariation(x.code, opt), b = translateVariation(x.codeZ || x.code, opt);
     const prio = new CLASSES[x.cls]().getPriority();
     if ((a.uses.state || 0) > (x.state || []).length) throw new Unsupported('state without initial values');
+    // pre/post-inverse variations run twice (inverse before the normal variations, forward after): they need both
+    // parts, checked separately (the forward one as a post variation against transform, the inverse one as a pre
+    // variation against invtransform) and kept only if both pass. JWildfire has none with priority -2.
+    if (prio === 2 || prio === -2) {
+      if (prio === -2 || !x.inv) throw new Unsupported('pre/post inverse');
+      const iv = translateVariation(x.inv, opt);
+      const base = { auto: false, manual: true, state: x.state, sets: x.sets, table: x.table, name: x.name, cls: x.cls, params, fn: h.glsl };
+      cands.push({ ...base, key: x.key + '|fwd', pp: 'fwd', prio: 1, code: a.body, codeZ: b.body, uses: a.uses });
+      cands.push({ ...base, key: x.key + '|inv', pp: 'inv', inv: true, prio: -1, code: iv.body, codeZ: iv.body, uses: iv.uses });
+      continue;
+    }
     cands.push({ key: x.key, auto: !!x.auto, manual: !!x.manual, state: x.state, sets: x.sets, table: x.table, name: x.name, cls: x.cls, prio, params, code: a.body, codeZ: b.body, fn: h.glsl, uses: a.uses });
   } catch (e) {
     if (x.manual) console.log('manual: translate', x.name, e.message);
@@ -101,12 +115,18 @@ try {
   results = await page.evaluate(() => window.runValidate('.gpu_cands.json'));
 } finally { await browser.close(); srv.kill(); fs.unlinkSync(path.join(root, 'tools/.gpu_cands.json')); }
 
-if (CHECK) { for (const r of results) console.log(r.ok ? 'OK  ' : 'FAIL', r.name, r.match, r.zAdd ? 'zAdd' : '', r.why || r.firstBad || ''); process.exit(0); }
+if (CHECK) { for (const r of results) console.log(r.ok ? 'OK  ' : 'FAIL', r.name + (/\|inv$/.test(r.key) ? ' (inverse)' : /\|fwd$/.test(r.key) ? ' (forward)' : ''), r.match, r.zAdd ? 'zAdd' : '', r.why || r.firstBad || ''); process.exit(0); }
 const good = new Map(results.filter(r => r.ok).map(r => [r.key, r]));
 console.log(`validated ${good.size} / ${cands.length}`);
 fs.writeFileSync(path.join(root, 'tests/gpu_fail.json'), JSON.stringify({ translate: fails, validate: results.filter(r => !r.ok) }, null, 1));
 const out = {};
-for (const c of cands) if (good.has(c.key) && !out[c.name]) out[c.name] = { prio: c.prio, auto: c.auto || undefined, manual: c.manual || undefined, table: c.table || undefined, state: c.state || undefined, zAdd: good.get(c.key).zAdd || undefined, params: c.params, code: c.code, codeZ: c.codeZ === c.code ? undefined : c.codeZ, fn: c.fn || undefined };
+// a pre/post-inverse variation: both parts passed
+for (const c of cands) {
+  if (c.pp !== 'fwd' || out[c.name]) continue;
+  const iv = cands.find(d => d.pp === 'inv' && d.key === c.key.replace(/\|fwd$/, '|inv'));
+  if (good.has(c.key) && iv && good.has(iv.key)) out[c.name] = { prio: 2, manual: true, table: c.table || undefined, state: c.state || undefined, params: c.params, code: c.code, codeZ: c.codeZ === c.code ? undefined : c.codeZ, inv: iv.code, fn: c.fn || undefined };
+}
+for (const c of cands) if (!c.pp && good.has(c.key) && !out[c.name]) out[c.name] = { prio: c.prio, auto: c.auto || undefined, manual: c.manual || undefined, table: c.table || undefined, state: c.state || undefined, zAdd: good.get(c.key).zAdd || undefined, params: c.params, code: c.code, codeZ: c.codeZ === c.code ? undefined : c.codeZ, fn: c.fn || undefined };
 fs.mkdirSync(path.join(root, 'engine/gpu'), { recursive: true });
 fs.writeFileSync(path.join(root, 'engine/gpu/gpuvars.js'),
   '// GENERATED by tools/gpu_build.mjs from JWildfire\'s GPU variation code (LGPL-2.1-or-later).\n' +
