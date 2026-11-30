@@ -82,7 +82,9 @@ const res = [];
 for (const f of files.sort()) {
   const s = fs.readFileSync(path.join(vdir, f), 'utf8');
   if (/\babstract\s+class\b/.test(s)) continue;
-  const m = s.match(/getName\(\)\s*\{\s*return\s+"([^"]+)"/) || s.match(/\bNAME\s*=\s*"([^"]+)"/);
+  // getName() { return "name"; } or return SOME_CONSTANT; (VAR_NAME, NAME, ...)
+  let m = s.match(/getName\(\)\s*\{\s*return\s+"([^"]+)"/);
+  if (!m) { const c = s.match(/getName\(\)\s*\{\s*return\s+([A-Za-z_]\w*)\s*;/); if (c) m = s.match(new RegExp('\\b' + c[1] + '\\s*=\\s*"([^"]+)"')); }
   const name = m && m[1];
   if (!name || have.has(name)) continue;
   if (only && !new RegExp(only).test(f)) continue;
