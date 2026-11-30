@@ -72,6 +72,7 @@ const MATH = {
   sqrf: F('c_sqr'), sqrtf_safe: F('c_sqrt_safe'), fracf: F('c_frac'), lerpf: F('mix'),
   hypotf: F('c_hypot', 'float', 2), copysignf: F('c_copysign'), erff: F('c_erf'), erf: F('c_erf'),
   c_gatan2: F('c_gatan2', 'float', 2),
+  j_idiv: F('j_idiv', 'int', 2), j_imod: F('j_imod', 'int', 2), c_gsmooth: F('c_gsmooth', 'arg', 3), c_m2v: F('c_m2v', 'vec2', 2), c_vm2: F('c_vm2', 'vec2', 2),
   c_df: F('c_df', 'vec2', 1), c_dfadd: F('c_dfadd', 'vec2', 2), c_dfsub: F('c_dfsub', 'vec2', 2), c_dfmul: F('c_dfmul', 'vec2', 2), c_dfsin: F('c_dfsin', 'vec2', 1),
   c_dfval: F('c_dfval', 'float', 1), c_dffract: F('c_dffract', 'float', 1), c_dftfrac: F('c_dftfrac', 'float', 1),
   dbl2int: F('c_dbl2int', 'ivec3', 1), greyscale: F('c_greyscale', 'float', 3), distance_color: F('c_distance_color', 'int', 6),
@@ -310,6 +311,20 @@ class Compiler {
       if (isVec(ty)) fail('vector comparison');
       return { code: `(${this.coerce(a, ty)} ${op} ${this.coerce(b, ty)})`, type: 'bool' };
     }
+    // matrices (GLSL's products: m * v, v * m, m * n; m * k; m + n)
+    if (isMat(a.type) || isMat(b.type)) {
+      const n = isMat(a.type) ? +a.type.slice(3) : +b.type.slice(3);
+      if (op === '*') {
+        if (isMat(a.type) && isMat(b.type) && a.type === b.type) return { code: `(${a.code} * ${b.code})`, type: a.type };
+        if (isMat(a.type) && b.type === 'vec' + n) return { code: `(${a.code} * ${b.code})`, type: b.type };
+        if (a.type === 'vec' + n && isMat(b.type)) return { code: `(${a.code} * ${b.code})`, type: a.type };
+        if (isMat(a.type) && (b.type === 'float' || b.type === 'int')) return { code: `(${a.code} * ${this.coerce(b, 'float')})`, type: a.type };
+        if (isMat(b.type) && (a.type === 'float' || a.type === 'int')) return { code: `(${this.coerce(a, 'float')} * ${b.code})`, type: b.type };
+      }
+      if ((op === '+' || op === '-') && a.type === b.type) return { code: `(${a.code} ${op} ${b.code})`, type: a.type };
+      if ((op === '+' || op === '-' || op === '/') && isMat(a.type) && (b.type === 'float' || b.type === 'int')) return { code: `(${a.code} ${op} ${this.coerce(b, 'float')})`, type: a.type };
+      fail('matrix ' + op + ' ' + a.type + ' ' + b.type);
+    }
     // + - * /
     if (isVec(a.type) || isVec(b.type)) {
       const va = isVec(a.type) ? a.code : this.coerce(a, 'float');
@@ -405,8 +420,9 @@ class Compiler {
         this.next();
         const idx = this.expr();
         this.expect(']');
-        if (!e.type.endsWith('[]') && !isVec(e.type)) fail('index non-array');
-        e = { code: `${e.code}[${this.coerce(idx, 'int')}]`, type: e.type.endsWith('[]') ? e.type.slice(0, -2) : 'float', lvalue: true };
+        if (!e.type.endsWith('[]') && !isVec(e.type) && !isMat(e.type)) fail('index non-array');
+        // a matrix's column (GLSL m[c]; m[c][r] is the element in row r)
+        e = { code: `${e.code}[${this.coerce(idx, 'int')}]`, type: e.type.endsWith('[]') ? e.type.slice(0, -2) : isMat(e.type) ? 'vec' + e.type.slice(3) : 'float', lvalue: true };
         continue;
       }
       if (t.v === '->') {
@@ -482,7 +498,7 @@ class Compiler {
     if (v.startsWith('__' + o.varName + '_')) {
       const pn = v.slice(o.varName.length + 3);
       if (o.params.includes(pn)) return { code: o.paramExpr(pn), type: 'float', lvalue: false };
-      const sp = o.params.find(q => q.replace(/ /g, '_') === pn); // parameter names with spaces ("range x" -> __mobius_strip_range_x)
+      const sp = o.params.find(q => q.replace(/[^A-Za-z0-9_]/g, '_') === pn); // names with spaces etc. ("range x" -> __mobius_strip_range_x, "Base Sup." -> Base_Sup_)
       if (sp) return { code: o.paramExpr(sp), type: 'float', lvalue: false };
       fail('unknown param ' + pn);
     }
@@ -515,6 +531,17 @@ class Compiler {
       this.expect(')');
       const ac = this.coerce(a, 'float');
       return { code: `(${LN(outs[0])} = sin(${ac}), ${LN(outs[1])} = cos(${ac}))`, type: 'void' };
+    }
+    // a matrix value: make_mat2 / make_mat3 (column by column, as js.glsl and GLSL), numbers or column vectors
+    if (name === 'make_mat2' || name === 'make_mat3') {
+      const n = +name.slice(-1);
+      const as = this.args();
+      return { code: `mat${n}(${as.map(a => isVec(a.type) ? a.code : this.coerce(a, 'float')).join(', ')})`, type: 'mat' + n };
+    }
+    if (name === 'make_int2' || name === 'make_int3') {
+      const n = +name.slice(-1);
+      const as = this.args();
+      return { code: `ivec${n}(${as.map(a => this.coerce(a, 'int')).join(', ')})`, type: 'ivec' + n };
     }
     if (['make_float2', 'make_float3', 'make_float4', 'vec2', 'vec3', 'vec4', 'float2', 'float3', 'float4'].includes(name)) {
       const n = +name.slice(-1);
@@ -569,6 +596,8 @@ class Compiler {
     return this.mathCall(name);
   }
   helperCall(h) {
+    // a helper that draws random numbers makes its caller random-driven too (the check compares distributions)
+    if (h.random) this.uses.random = true;
     {
       const as = [];
       this.expect('(');
@@ -637,6 +666,8 @@ class Compiler {
     if (!m) fail('unknown function ' + name);
     const as = this.args();
     if (m.ar !== null && as.length !== m.ar) fail('arity ' + name);
+    // Java int / and %: int arguments
+    if (name === 'j_idiv' || name === 'j_imod') return { code: `${m.g}(${as.map(a => this.coerce(a, 'int')).join(', ')})`, type: 'int' };
     // promote ints to float; keep vectors
     const vecT = as.find(a => isVec(a.type));
     const promoted = as.map(a => isVec(a.type) ? a.code : this.coerce(a, 'float'));
@@ -721,7 +752,7 @@ export function compileHelpers(fnSrc, varName, lib = false) {
       if (new RegExp(`(^|[^\\w.])${n}(\\.\\w+)?\\s*([-+*/%&|^]|<<|>>)?=(?!=)|(\\+\\+|--)\\s*${n}\\b|\\b${n}(\\.\\w+)?\\s*(\\+\\+|--)`).test(body)) c.ptrWrites.add(q.name);
     }
     f.h.written = f.params.map(q => q.ptr && c.ptrWrites.has(q.name));
-    if (c.uses.random) fail('helper uses RANDFLOAT');
+    if (c.uses.random) { f.h.random = true; c.uses.random = false; }
     if (Object.values(c.uses).some(Boolean)) fail('helper uses template symbols');
     const h = f.h;
     out.push(`${f.ret} ${h.glslName}(${f.params.map((q, i) => `${q.ptr && h.written[i] ? 'inout ' : ''}${q.type} ${LN(q.name)}`).join(', ')}) {\n${body}\n}`);

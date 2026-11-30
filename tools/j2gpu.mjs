@@ -1,0 +1,776 @@
+// j2gpu.mjs — GPU snippets, in the C dialect of JWildfire's own GPU code (tools/cuda2glsl.mjs translates it), straight
+// from the Java of variations JWildfire has no GPU code for, including the ones written on JWildfire's js.glsl classes
+// (vec2 / vec3 / vec4 / mat2 and the G functions) and the ones that inherit from a base class in the variation
+// directory (GLSLFunc, DC_BaseFunc, ...). tools/gpu_build.mjs translates the snippets and keeps only the ones whose
+// output matches the CPU version (the JS translation, itself checked against the compiled Java).
+//
+//   node tools/j2gpu.mjs <JWildfire>/src out.jsonl [variation names ...]
+//
+// The Java is parsed with tools/j2js.mjs's parser; this file types every expression and writes C:
+// - js.glsl vectors become float2 / float3 / float4 with operators (a.plus(b) -> (a + b), a.times(m) -> c_vm2(a, m));
+//   a mat2 is carried as a float4 of its columns; the G functions map to GLSL's, except where G differs from GLSL:
+//   G.atan2 is an approximation (c_gatan2), G.smoothstep works for reversed edges (c_gsmooth);
+// - Java semantics: int / and % truncate toward zero (j_idiv / j_imod), (int) casts truncate, compound assignment to
+//   an int narrows ((int)(a op b));
+// - hashes fract(sin(E) * m) are computed in double-float (engine/gpu/prelude.js), as 32-bit floats can't
+//   reproduce them;
+// - parameters are found through setParameter() (the field each parameter name sets); other fields become locals
+//   set from their initialiser and init(); helper methods become GPU functions h_<name>, with the parameters and
+//   fields they read passed in. Fields kept between iterations (state), objects, strings and the like are skipped.
+// J2G_WHY=1 lists why each variation is skipped.
+import fs from 'fs';
+import path from 'path';
+import { lex, Parser } from './j2js.mjs';
+import { variationNames, variationInfo, createVariation } from '../engine/variations/registry.js';
+import { GPU_VARS } from '../engine/gpu/gpuvars.js';
+
+const [SRC, outFile, ...ONLY] = process.argv.slice(2);
+let GDECL = null;
+if (!SRC || !outFile) { console.error('usage: node tools/j2gpu.mjs <JWildfire>/src out.jsonl [names]'); process.exit(1); }
+const VDIR = path.join(SRC, 'org/jwildfire/create/tina/variation');
+
+
+class Skip extends Error {}
+const skip = (m) => { throw new Skip(m); };
+
+// ------------------------------------------------------------------------------------------------ classes
+const parsed = new Map();
+function parseFile(file) {
+  if (parsed.has(file)) return parsed.get(file);
+  let cls = null;
+  try { const toks = lex(fs.readFileSync(file, 'utf8')); cls = new Parser(toks, file).compilationUnit()[0] || null; } catch (e) { cls = null; }
+  parsed.set(file, cls);
+  return cls;
+}
+// the class with its base classes (from the variation directory) folded in: fields, methods (by name, the subclass's
+// first), the chain of declarations for super. calls
+function loadChain(decl) {
+  const chain = [decl];
+  let d = decl;
+  while (d.ext && !['VariationFunc', 'SimpleVariationFunc'].includes(d.ext)) {
+    const b = parseFile(path.join(VDIR, d.ext + '.java'));
+    if (!b) skip('base ' + d.ext);
+    chain.push(b); d = b;
+  }
+  return chain;
+}
+
+// ------------------------------------------------------------------------------------------------ types
+// 'float' 'int' 'bool' 'vec2' 'vec3' 'vec4' 'mat2' 'void', arrays 'float[]' / 'int[]' / 'vec2[]' ...
+function jtype(t) {
+  if (!t) return 'void';
+  let base;
+  if (t.name === 'double' || t.name === 'float') base = 'float';
+  else if (['int', 'long', 'short', 'byte', 'char'].includes(t.name)) base = 'int';
+  else if (t.name === 'boolean') base = 'bool';
+  else if (['vec2', 'vec3', 'vec4', 'mat2', 'mat3', 'void'].includes(t.name)) base = t.name;
+  else base = 'obj:' + t.name;
+  if (t.dims > 1) skip('array dims');
+  return t.dims ? base + '[]' : base;
+}
+const CT = { float: 'float', int: 'int', bool: 'bool', vec2: 'float2', vec3: 'float3', vec4: 'float4', mat2: 'float4', mat3: 'Mat3', void: 'void', int3: 'int3' };
+const ctype = (t) => CT[t] || skip('type ' + t);
+const isVec = (t) => t === 'vec2' || t === 'vec3' || t === 'vec4';
+const isNum = (t) => t === 'float' || t === 'int';
+const VN = { vec2: 2, vec3: 3, vec4: 4 };
+
+function fnum(s) {
+  // a Java number literal as GPU text, with its type
+  let v = s.replace(/_/g, '');
+  if (/^-?0[xX]/.test(v)) { v = v.replace(/[lL]$/, ''); return { c: String(parseInt(v, 16) | 0), t: 'int' }; }
+  if (/[lL]$/.test(v)) return { c: v.slice(0, -1), t: 'int' };
+  if (/[fFdD]$/.test(v) || /[.eE]/.test(v)) {
+    v = v.replace(/[fFdD]$/, '');
+    if (!/[.eE]/.test(v)) v += '.0';
+    if (/^-?\./.test(v)) v = v.replace('.', '0.');
+    if (/\.$/.test(v)) v += '0';
+    if (/\.[eE]/.test(v)) v = v.replace('.', '.0');
+    return { c: v, t: 'float', lit: Number(v) };
+  }
+  return { c: v, t: 'int', lit: Number(v) };
+}
+const conv = (e, to) => {
+  if (e.t === to) return e.c;
+  if (to === 'float' && e.t === 'int') return e.lit !== undefined ? fnum(String(e.lit) + '.0').c : `(float)(${e.c})`;
+  if (to === 'int' && e.t === 'float') return `(int)(${e.c})`;
+  if (to === 'bool' && e.t === 'bool') return e.c;
+  if (isVec(to) && isNum(e.t)) return `make_float${VN[to]}(${Array(VN[to]).fill(conv(e, 'float')).join(', ')})`;
+  skip(`convert ${e.t} to ${to}`);
+};
+
+// ------------------------------------------------------------------------------------------------ library maps
+// Math / MathLib / FastMath (scalar) -> dialect names
+const MATHF = {
+  sin: 'sinf', cos: 'cosf', tan: 'tanf', asin: 'asinf', acos: 'acosf', atan: 'atanf', atan2: 'atan2f', sinh: 'sinhf', cosh: 'coshf', tanh: 'tanhf',
+  exp: 'expf', log: 'logf', log10: 'log10f', pow: 'powf', sqrt: 'sqrtf', fabs: 'fabsf', abs: 'abs', floor: 'floorf', ceil: 'ceilf',
+  trunc: 'truncf', fmod: 'fmodf', rint: 'rintf', hypot: 'hypotf', cbrt: 'cbrtf', asinh: 'asinhf', acosh: 'acoshf', atanh: 'atanhf',
+  expm1: 'expm1f', log1p: 'log1pf', erf: 'erff', signum: 'j_signum', sign: 'j_sign',
+};
+const MATHC = { M_PI: 'PI', PI: 'PI', M_PI_2: 'M_PI_2_F', M_PI_4: 'M_PI_4_F', M_1_PI: 'M_1_PI_F', M_2_PI: 'M_2_PI_F', M_2PI: '(2.0*PI)', M_1_2PI: '(0.5*M_1_PI_F)', M_SQRT2: 'M_SQRT2', M_E: 'M_E', E: 'M_E', EPSILON: '1.0e-8', SMALL_EPSILON: '1.0e-30' };
+// G functions that are GLSL's (componentwise on vectors)
+const GSAME = new Set(['sin', 'cos', 'tan', 'asin', 'acos', 'exp', 'log', 'sqrt', 'abs', 'sign', 'floor', 'ceil', 'fract', 'mod', 'min', 'max', 'clamp', 'mix', 'step', 'length', 'distance', 'dot', 'cross', 'normalize', 'pow', 'exp2', 'log2', 'radians', 'degrees', 'reflect', 'sinh', 'cosh', 'tanh']);
+
+// ------------------------------------------------------------------------------------------------ one variation
+function build(name, file) {
+  const decl = parseFile(file);
+  if (!decl) skip('parse');
+  if (decl.kind !== 'class') skip('kind');
+  if (decl.inner && decl.inner.length) skip('inner classes');
+  const chain = loadChain(decl);
+  for (const c of chain.slice(1)) if (c.inner && c.inner.length) skip('inner classes in base');
+  // fields and methods, the subclass's first
+  const fields = new Map();
+  for (let i = chain.length - 1; i >= 0; i--) for (const f of chain[i].fields) fields.set(f.name, { ...f, owner: i });
+  const methodsOf = (i) => { const m = new Map(); for (const md of chain[i].methods) { if (!md.body) continue; if (!m.has(md.name)) m.set(md.name, []); m.get(md.name).push(md); } return m; };
+  const levels = chain.map((c, i) => methodsOf(i));
+  // a method by name and arity, from level `from` up
+  const findMethod = (nm, argc, from = 0, argTypes = null) => {
+    for (let i = from; i < chain.length; i++) {
+      const c = (levels[i].get(nm) || []).filter(m => m.params.length === argc);
+      if (!c.length) continue;
+      if (c.length === 1 || !argTypes) return { md: c[0], level: i };
+      const ok = c.filter(m => m.params.every((p, k) => { const pt = jtype(p.type); return pt === argTypes[k] || (pt === 'float' && argTypes[k] === 'int'); }));
+      if (ok.length) return { md: ok.find(m => m.params.every((p, k) => jtype(p.type) === argTypes[k])) || ok[0], level: i };
+      return { md: c[0], level: i };
+    }
+    return null;
+  };
+  // string constants (parameter names)
+  const strConst = (e) => {
+    if (e.k === 'lit' && e.str !== undefined) return e.str;
+    if (e.k === 'name') { const f = fields.get(e.name); if (f && f.init && f.init.k === 'lit' && f.init.str !== undefined) return f.init.str; }
+    if (e.k === 'field' && e.target.k === 'name') { const f = fields.get(e.name); if (f && f.init && f.init.str !== undefined) return f.init.str; }
+    return null;
+  };
+  // parameters: setParameter's if-chains (name test, then the field it assigns from pValue)
+  const info = variationInfo(name);
+  const pnames = info.params.map(p => p.name);
+  const paramField = new Map(); // field -> parameter name
+  const scanSet = (st, pn, pv) => {
+    if (!st) return;
+    if (st.k === 'block') { for (const s of st.stmts) scanSet(s, pn, pv); return; }
+    if (st.k === 'if') {
+      const c = st.cond;
+      let pname = null;
+      if (c.k === 'call' && /^equals(IgnoreCase)?$/.test(c.name) && c.args.length === 1) {
+        if (c.target && c.target.k === 'name' && c.target.name === pn) pname = strConst(c.args[0]);
+        else if (c.args[0].k === 'name' && c.args[0].name === pn && c.target) pname = strConst(c.target);
+      }
+      if (pname) {
+        const body = st.then.k === 'block' ? st.then.stmts : [st.then];
+        for (const s of body) {
+          if (s.k !== 'expr' || s.e.k !== 'assign' || s.e.op !== '=') continue;
+          const l = s.e.lhs;
+          const fname = l.k === 'name' ? l.name : (l.k === 'field' && l.target.k === 'this') ? l.name : null;
+          if (fname && fields.has(fname) && JSON.stringify(s.e.rhs).includes(`"name":"${pv}"`)) {
+            const real = pnames.find(p => p.toLowerCase() === pname.toLowerCase());
+            if (real && !paramField.has(fname)) paramField.set(fname, real);
+            break;
+          }
+        }
+      }
+      scanSet(st.els, pn, pv);
+    }
+  };
+  for (let i = 0; i < chain.length; i++) for (const md of levels[i].get('setParameter') || []) if (md.params.length === 2) scanSet(md.body, md.params[0].name, md.params[1].name);
+  for (const p of pnames) if (![...paramField.values()].includes(p)) skip('parameter ' + p);
+
+  let prio = 0;
+  try { prio = createVariation(name).getPriority(); } catch (e) { }
+  const N = name;
+  const helpers = new Map();     // key -> { md, level, fname, uses: Set, written: Set, code }
+  const fieldUse = new Set();    // non-parameter fields the snippet needs as locals
+  const constArrays = new Map(); // static final arrays used: name -> decl text
+
+  // ---------------------------------------------------------------- expressions
+  // ctx: { scopes: [Map name -> type], helper: helper record or null, z: preserveZ, inInit }
+  const lookupLocal = (ctx, n) => { for (let i = ctx.scopes.length - 1; i >= 0; i--) if (ctx.scopes[i].has(n)) return ctx.scopes[i].get(n); return null; };
+  const point = (nm, ctx) => {
+    const tr = ctx.tr;
+    if (!tr) return null;
+    if (nm === tr.aff) return prio > 0 ? 'p' : '';
+    if (nm === tr.var) return 'p';
+    return null;
+  };
+  function fieldExpr(fname, ctx) {
+    const f = fields.get(fname);
+    const ft = jtype(f.type);
+    if (paramField.has(fname)) {
+      const pn = paramField.get(fname);
+      const raw = ctx.helper ? `p_${pn.replace(/[^A-Za-z0-9_]/g, '_')}` : `__${N}_${pn.replace(/[^A-Za-z0-9_]/g, '_')}`;
+      if (ctx.helper) ctx.helper.uses.add('p:' + pn);
+      if (ft === 'int') return { c: `((int)${raw})`, t: 'int' };
+      if (ft === 'bool') return { c: `(${raw} != 0.0)`, t: 'bool' };
+      if (ft === 'float') return { c: raw, t: 'float' };
+      skip('parameter type ' + ft);
+    }
+    if (f.mods.has('static') && f.mods.has('final')) {
+      if (f.init && f.init.k === 'lit' && f.init.num !== undefined) { const r = fnum(f.init.num); return ft === 'float' ? { c: conv(r, 'float'), t: 'float' } : { ...r, t: ft }; }
+      if (f.init && f.init.k === 'lit' && f.init.bool !== undefined) return { c: String(f.init.bool), t: 'bool' };
+      if (ft.endsWith('[]') && f.init && (f.init.k === 'arrayInit' || f.init.k === 'newArrayInit')) {
+        const items = (f.init.k === 'arrayInit' ? f.init : f.init.init).items;
+        const et = ft.slice(0, -2);
+        const vals = items.map(it => conv(expr(it, { ...ctx, scopes: [new Map()], helper: null }), et));
+        constArrays.set(fname, { t: et, n: items.length, vals });
+        if (ctx.helper) ctx.helper.arrays.add(fname); else ctx.topArrays.add(fname);
+        return { c: `ca_${fname}`, t: ft, n: items.length };
+      }
+      if (f.init) { const r = expr(f.init, { ...ctx, scopes: [new Map()], helper: null }); if (r.lit !== undefined || /^[-0-9.eE()]+$/.test(r.c)) return { c: conv(r, ft), t: ft }; }
+    }
+    if (f.mods.has('static')) skip('static field ' + fname);
+    if (!CT[ft]) skip('field type ' + fname + ' ' + ft);
+    fieldUse.add(fname);
+    if (ctx.helper) ctx.helper.uses.add('f:' + fname);
+    return { c: `f_${fname}`, t: ft, field: fname };
+  }
+  function nameRef(e, ctx) {
+    const lt = lookupLocal(ctx, e.name);
+    if (lt) return { c: e.name, t: lt.t || lt, n: lt.n };
+    if (ctx.tr && e.name === ctx.tr.amount) return { c: `__${N}`, t: 'float' };
+    if (fields.has(e.name)) return fieldExpr(e.name, ctx);
+    if (MATHC[e.name]) return { c: MATHC[e.name], t: 'float' };
+    skip('name ' + e.name);
+  }
+  // fract(sin(E) * m) in double-float: E as a double-float expression
+  function dfExpr(e, ctx) {
+    if (e.k === 'paren') return dfExpr(e.e, ctx);
+    if (e.k === 'lit' && e.num !== undefined) return `c_dfk(${fnum(e.num).c})`;
+    if (e.k === 'bin' && ['+', '-', '*'].includes(e.op)) {
+      const f = { '+': 'c_dfadd', '-': 'c_dfsub', '*': 'c_dfmul' }[e.op];
+      return `${f}(${dfExpr(e.l, ctx)}, ${dfExpr(e.r, ctx)})`;
+    }
+    if (e.k === 'call' && e.name === 'dot' && e.target && e.target.k === 'name' && e.target.name === 'G' && e.args.length === 2) {
+      const [a, b] = e.args;
+      const lit = (x) => x.k === 'new' && isVec(x.type) && x.args.every(q => q.k === 'lit' && q.num !== undefined) ? x : null;
+      const L = lit(b) || lit(a), other = L === b ? a : b;
+      if (L) {
+        const o = expr(other, ctx);
+        if (!isVec(o.t)) skip('dot hash');
+        const comps = 'xyzw'.slice(0, VN[o.t]);
+        const vals = L.args.length === 1 ? Array(VN[o.t]).fill(L.args[0]) : L.args;
+        return comps.split('').map((c, k) => `c_dfmul(c_df((${o.c}).${c}), c_dfk(${fnum(vals[k].num).c}))`).reduce((s, x) => `c_dfadd(${s}, ${x})`);
+      }
+    }
+    const r = expr(e, ctx);
+    if (r.t === 'int' || r.t === 'float') return `c_df(${conv(r, 'float')})`;
+    skip('hash operand');
+  }
+  function hashCall(e, ctx) {
+    // G.fract(X) / X - floor(X) with X = sin(E) * m (either order), scalar
+    let a = e;
+    while (a.k === 'paren') a = a.e;
+    if (a.k !== 'bin' || a.op !== '*') return null;
+    const isSin = (x) => { while (x.k === 'paren') x = x.e; return x.k === 'call' && x.name === 'sin' && x.args.length === 1 && (!x.target || (x.target.k === 'name' && /^(Math|MathLib|G|FastMath)$/.test(x.target.name))) ? x : null; };
+    const isLit = (x) => { while (x.k === 'paren') x = x.e; return x.k === 'lit' && x.num !== undefined ? x : null; };
+    const s = isSin(a.l) || isSin(a.r), m = isLit(a.r) || isLit(a.l);
+    if (!s || !m) return null;
+    const arg = expr(s.args[0], ctx);
+    if (arg.t !== 'float' && arg.t !== 'int') return null;
+    return `c_dfmul(c_dfsin(${dfExpr(s.args[0], ctx)}), c_dfk(${fnum(m.num).c}))`;
+  }
+  function call(e, ctx) {
+    if (ctx.inG && !e.target) return call({ ...e, target: { k: 'name', name: 'G' } }, ctx);
+    const args = () => e.args.map(a => expr(a, ctx));
+    const tgt = e.target;
+    const tname = tgt && tgt.k === 'name' && !lookupLocal(ctx, tgt.name) && !fields.has(tgt.name) ? tgt.name : null;
+    // the point / context / xform
+    if (tgt && tgt.k === 'name' && ctx.tr) {
+      const pt = point(tgt.name, ctx);
+      if (pt !== null) {
+        const x = `__${pt}x`, y = `__${pt}y`;
+        const PC = { getPrecalcSqrt: `sqrtf(${x}*${x}+${y}*${y})`, getPrecalcSumsq: `(${x}*${x}+${y}*${y})`, getPrecalcAtan: `atan2f(${x},${y})`, getPrecalcAtanYX: `atan2f(${y},${x})`, getPrecalcSinA: `(${x}/sqrtf(${x}*${x}+${y}*${y}))`, getPrecalcCosA: `(${y}/sqrtf(${x}*${x}+${y}*${y}))` };
+        if (PC[e.name]) return { c: PC[e.name], t: 'float' };
+        if (e.name === 'invalidate') return { c: '', t: 'void' };
+        skip('point method ' + e.name);
+      }
+      if (tgt.name === ctx.tr.ctx) {
+        if (e.name === 'random' && e.args.length === 0) return { c: 'RANDFLOAT()', t: 'float' };
+        if (e.name === 'random' && e.args.length === 1) { const n = expr(e.args[0], ctx); return { c: `((int)(RANDFLOAT()*(${conv(n, 'float')})))`, t: 'int' }; }
+        if (e.name === 'isPreserveZCoordinate') return { c: ctx.z ? 'true' : 'false', t: 'bool' };
+        skip('context ' + e.name);
+      }
+      if (tgt.name === ctx.tr.xform) skip('xform');
+    }
+    if (tname && /^(Math|MathLib|FastMath|StrictMath)$/.test(tname) || (!tgt && !findMethod(e.name, e.args.length) && (MATHF[e.name] || ['sqr', 'min', 'max', 'round', 'fmod', 'atan2', 'sin', 'cos', 'toRadians', 'toDegrees'].includes(e.name)))) {
+      const as = args();
+      const nm = e.name;
+      if (nm === 'sqr') { const a = conv(as[0], 'float'); return { c: `((${a})*(${a}))`, t: 'float' }; }
+      if (nm === 'min' || nm === 'max') {
+        if (as.every(a => a.t === 'int')) return { c: `${nm}(${as[0].c}, ${as[1].c})`, t: 'int' };
+        return { c: `f${nm}f(${conv(as[0], 'float')}, ${conv(as[1], 'float')})`, t: 'float' };
+      }
+      if (nm === 'abs') return as[0].t === 'int' ? { c: `abs(${as[0].c})`, t: 'int' } : { c: `fabsf(${conv(as[0], 'float')})`, t: 'float' };
+      if (nm === 'round') return { c: `j_round(${conv(as[0], 'float')})`, t: 'int' };
+      if (nm === 'toRadians') return { c: `(${conv(as[0], 'float')} * (PI / 180.0))`, t: 'float' };
+      if (nm === 'toDegrees') return { c: `(${conv(as[0], 'float')} * (180.0 / PI))`, t: 'float' };
+      if (nm === 'floorDiv' || nm === 'floorMod') skip('math ' + nm);
+      if (!MATHF[nm]) skip('math ' + nm);
+      return { c: `${MATHF[nm]}(${as.map(a => conv(a, 'float')).join(', ')})`, t: 'float' };
+    }
+    if (tname === 'G') {
+      if (e.name === 'fract' && e.args.length === 1) { const h = hashCall(e.args[0], ctx); if (h) return { c: `c_dffract(${h})`, t: 'float' }; }
+      const as = args();
+      const vt = as.find(a => isVec(a.t));
+      const nm = e.name;
+      if (nm === 'atan2' && as.length === 2) return { c: `c_gatan2(${conv(as[0], 'float')}, ${conv(as[1], 'float')})`, t: 'float' };
+      if (nm === 'atan' && as.length === 2) return { c: `atanf(${conv(as[0], 'float')} / ${conv(as[1], 'float')})`, t: 'float' };
+      if (nm === 'atan' && as.length === 1) return { c: `atanf(${conv(as[0], 'float')})`, t: 'float' };
+      if (nm === 'smoothstep') return { c: `c_gsmooth(${as.map(a => isVec(a.t) ? a.c : conv(a, 'float')).join(', ')})`, t: vt ? vt.t : 'float' };
+      if (nm === 'sqr' && !vt) { const a = conv(as[0], 'float'); return { c: `((${a})*(${a}))`, t: 'float' }; }
+      if (nm === 'pow' && !vt) return { c: `powf(${conv(as[0], 'float')}, ${conv(as[1], 'float')})`, t: 'float' };
+      if (nm === 'mod' && !vt) { const a = conv(as[0], 'float'), b = conv(as[1], 'float'); return { c: `((${a}) - (${b}) * floorf((${a}) / (${b})))`, t: 'float' }; }
+      if (nm === 'abs' && !vt && as[0].t === 'int') return { c: `abs(${as[0].c})`, t: 'int' };
+      if ((nm === 'min' || nm === 'max') && !vt && as.every(a => a.t === 'int')) return { c: `${nm}(${as[0].c}, ${as[1].c})`, t: 'int' };
+      if (GSAME.has(nm)) {
+        const ret = ['length', 'distance', 'dot'].includes(nm) ? 'float' : vt ? vt.t : 'float';
+        return { c: `${nm}(${as.map(a => isVec(a.t) ? a.c : conv(a, 'float')).join(', ')})`, t: ret };
+      }
+      return gHelper(e, as, ctx);
+    }
+    if (tname === 'Integer' && e.name === 'signum') { const a = expr(e.args[0], ctx); return { c: `(${conv(a, 'int')} > 0 ? 1 : (${conv(a, 'int')} < 0 ? -1 : 0))`, t: 'int' }; }
+    if (tname === 'Tools') {
+      const as = args();
+      if (e.name === 'FTOI') return { c: `j_ftoi(${conv(as[0], 'float')})`, t: 'int' };
+      if (e.name === 'limitValue') { const t = as.every(a => a.t === 'int') ? 'int' : 'float'; return { c: `clamp(${as.map(a => conv(a, t)).join(', ')})`, t }; }
+      skip('Tools.' + e.name);
+    }
+    // vector / matrix methods
+    if (tgt && !tname) {
+      const r = expr(tgt, ctx);
+      if (r.t === 'mat3') {
+        const as = args();
+        if (e.name === 'times' && as.length === 1 && as[0].t === 'vec3') return { c: `(${r.c} * ${as[0].c})`, t: 'vec3' };
+        const op = { times: '*', add: '+', minus: '-', division: '/' }[e.name];
+        if (op && as.length === 1 && isNum(as[0].t)) return { c: `(${r.c} ${op} ${conv(as[0], 'float')})`, t: 'mat3' };
+        skip('mat3 method ' + e.name);
+      }
+      if (isVec(r.t) || r.t === 'mat2') {
+        const as = args();
+        const op = { plus: '+', add: '+', minus: '-', multiply: '*', division: '/' }[e.name];
+        if (op && as.length === 1) {
+          if (r.t === 'mat2') skip('matrix ' + e.name);
+          const b = as[0];
+          if (b.t === r.t) return { c: `(${r.c} ${op} ${b.c})`, t: r.t };
+          if (isNum(b.t)) return { c: `(${r.c} ${op} ${conv(b, 'float')})`, t: r.t };
+          skip(`${r.t}.${e.name}(${b.t})`);
+        }
+        if (e.name === 'times' && as.length === 1) {
+          if (r.t === 'vec2' && as[0].t === 'mat2') return { c: `c_vm2(${r.c}, ${as[0].c})`, t: 'vec2' };
+          if (r.t === 'vec3' && as[0].t === 'mat3') return { c: `(${r.c} * ${as[0].c})`, t: 'vec3' };
+          if (r.t === 'mat2' && as[0].t === 'vec2') return { c: `c_m2v(${r.c}, ${as[0].c})`, t: 'vec2' };
+          if (r.t === 'mat2' && isNum(as[0].t)) return { c: `(${r.c} * ${conv(as[0], 'float')})`, t: 'mat2' };
+          skip('times ' + r.t + ' ' + as[0].t);
+        }
+        skip('vector method ' + e.name);
+      }
+      if (tgt.k === 'super') return helperCall(e, ctx, 1);
+      if (tgt.k !== 'this') skip('call on ' + r.t);
+    }
+    if (tname && tname !== decl.name && !chain.some(c => c.name === tname)) skip('static ' + tname + '.' + e.name);
+    return helperCall(e, ctx, 0);
+  }
+  // a js.glsl.G function GLSL doesn't have: G's own Java, as a helper (its unqualified calls are G's functions)
+  function gHelper(e, as, ctx) {
+    if (!GDECL) skip('G.' + e.name);
+    const cands = GDECL.methods.filter(m => m.name === e.name && m.body && m.params.length === as.length);
+    const fits = (m, exact) => m.params.every((p, k) => { const pt = jtype(p.type); return pt === as[k].t || (!exact && pt === 'float' && as[k].t === 'int'); });
+    const md = cands.find(m => fits(m, true)) || cands.find(m => fits(m, false));
+    if (!md) skip('G.' + e.name);
+    const key = 'G:' + e.name + '#' + md.params.map(p => p.type.name + p.type.dims).join(',');
+    if (!helpers.has(key)) {
+      const rec = { md, level: -1, lib: true, fname: `h_G_${e.name}_${helpers.size}`, uses: new Set(), written: new Set(), arrays: new Set(), calls: new Set(), code: null, key };
+      helpers.set(key, rec);
+      emitHelper(rec, ctx);
+    }
+    const h = helpers.get(key);
+    if (ctx.helper) ctx.helper.calls.add(key);
+    return { c: `${h.fname}(${md.params.map((p, k) => conv(as[k], jtype(p.type))).join(', ')})`, t: jtype(md.ret) };
+  }
+  function helperCall(e, ctx, from) {
+    if (ctx.inG && !e.target) return call({ ...e, target: { k: 'name', name: 'G' } }, ctx);
+    if (e.name === 'dbl2int' && e.args.length === 1) {
+      const f0 = findMethod('dbl2int', 1, from);
+      const a0 = expr(e.args[0], ctx);
+      if (f0 && a0.t === 'vec3' && /Math\.floor\(theColor\.\w \* 256\.0D?\)|floor/.test(JSON.stringify(f0.md.body))) return { c: `dbl2int(${a0.c})`, t: 'int3' };
+    }
+    const ctxArg = (k, md) => md && md.params[k] && md.params[k].type.name === 'FlameTransformationContext';
+    const f1 = findMethod(e.name, e.args.length, from);
+    const as = e.args.map((a, k) => ctxArg(k, f1 && f1.md) ? { c: '', t: 'ctx' } : expr(a, ctx));
+    const f = findMethod(e.name, as.length, from, as.map(a => a.t));
+    if (!f) skip('call ' + e.name);
+    const key = e.name + '#' + f.level + '#' + f.md.params.map(p => p.type.name + p.type.dims).join(',');
+    if (!helpers.has(key)) {
+      const fname = `h_${e.name}_${helpers.size}`;
+      const rec = { md: f.md, level: f.level, fname, uses: new Set(), written: new Set(), arrays: new Set(), calls: new Set(), code: null, key };
+      helpers.set(key, rec);
+      emitHelper(rec, ctx);
+    }
+    const h = helpers.get(key);
+    if (ctx.helper) { ctx.helper.calls.add(key); for (const u of h.uses) ctx.helper.uses.add(u); for (const a of h.arrays) ctx.helper.arrays.add(a); }
+    const pargs = f.md.params.map((p, k) => { if (p.type.name === 'FlameTransformationContext') return null; const pt = jtype(p.type); if (pt.endsWith('[]')) skip('array argument'); return conv(as[k], pt); }).filter(x => x !== null);
+    const extra = [...h.uses].sort().map(u => u.startsWith('p:') ? (ctx.helper ? `p_${u.slice(2).replace(/[^A-Za-z0-9_]/g, '_')}` : `__${N}_${u.slice(2).replace(/[^A-Za-z0-9_]/g, '_')}`) : `f_${u.slice(2)}`);
+    for (const u of h.uses) if (u.startsWith('f:')) fieldUse.add(u.slice(2));
+    return { c: `${h.fname}(${[...pargs, ...extra].join(', ')})`, t: jtype(f.md.ret) };
+  }
+  function emitHelper(rec, outer) {
+    const md = rec.md;
+    const scope = new Map();
+    let hctx = null;
+    for (const p of md.params) { if (p.type.name === 'FlameTransformationContext') { hctx = p.name; continue; } scope.set(p.name, jtype(p.type)); }
+    // a context passed in: its random() is the GPU's RANDFLOAT()
+    const tr = hctx ? { ctx: hctx, xform: '\u0000', aff: '\u0000', var: '\u0000', amount: '\u0000' } : null;
+    const ctx = { scopes: [scope], helper: rec, z: outer.z, tr, topArrays: outer.topArrays, ret: jtype(md.ret), level: rec.level, inG: !!rec.lib };
+    if (md.mods.has('static') && false) skip('static');
+    const body = block(md.body, ctx);
+    if (/__(p?x|p?y|p?z|pal|doHide)\b/.test(body)) skip('helper uses the point');
+    rec.body = body;
+  }
+  function newObj(e, ctx) {
+    const as = e.args.map(a => expr(a, ctx));
+    const t = e.type;
+    if (isVec(t)) {
+      const n = VN[t];
+      if (as.length === 1 && isNum(as[0].t)) return { c: `make_float${n}(${Array(n).fill(conv(as[0], 'float')).join(', ')})`, t };
+      if (as.length === 1 && as[0].t === t) return { c: as[0].c, t };
+      const parts = [];
+      for (const a of as) { if (isNum(a.t)) parts.push(conv(a, 'float')); else if (isVec(a.t)) for (const c of 'xyzw'.slice(0, VN[a.t])) parts.push(`(${a.c}).${c}`); else skip('vec arg ' + a.t); }
+      if (parts.length !== n) skip('vec arity');
+      return { c: `make_float${n}(${parts.join(', ')})`, t };
+    }
+    if (t === 'mat3') {
+      if (as.length === 9) return { c: `make_mat3(${as.map(a => conv(a, 'float')).join(', ')})`, t: 'mat3' };
+      if (as.length === 3 && as.every(a => a.t === 'vec3')) return { c: `make_mat3(${as.map(a => a.c).join(', ')})`, t: 'mat3' };
+      if (as.length === 1 && isNum(as[0].t)) { const v = conv(as[0], 'float'); return { c: `make_mat3(${v}, 0.0, 0.0, 0.0, ${v}, 0.0, 0.0, 0.0, ${v})`, t: 'mat3' }; }
+      skip('mat3 ctor');
+    }
+    if (t === 'mat2') {
+      if (as.length === 4) return { c: `make_float4(${as.map(a => conv(a, 'float')).join(', ')})`, t: 'mat2' };
+      if (as.length === 2 && as.every(a => a.t === 'vec2')) return { c: `make_float4((${as[0].c}).x, (${as[0].c}).y, (${as[1].c}).x, (${as[1].c}).y)`, t: 'mat2' };
+      if (as.length === 1 && isNum(as[0].t)) { const v = conv(as[0], 'float'); return { c: `make_float4(${v}, 0.0, 0.0, ${v})`, t: 'mat2' }; }
+      skip('mat2 ctor');
+    }
+    skip('new ' + t);
+  }
+  function expr(e, ctx) {
+    switch (e.k) {
+      case 'lit':
+        if (e.num !== undefined) return fnum(e.num);
+        if (e.bool !== undefined) return { c: String(e.bool), t: 'bool' };
+        skip('literal');
+      case 'paren': { const r = expr(e.e, ctx); return { ...r, c: `(${r.c})` }; }
+      case 'name': return nameRef(e, ctx);
+      case 'field': {
+        if (e.target.k === 'this') { if (fields.has(e.name)) return fieldExpr(e.name, ctx); skip('this.' + e.name); }
+        if (e.target.k === 'name' && ctx.tr) {
+          const pt = point(e.target.name, ctx);
+          if (pt !== null) {
+            if (['x', 'y', 'z'].includes(e.name)) return { c: `__${pt}${e.name}`, t: 'float', pt: true };
+            if (e.name === 'color') return { c: '__pal', t: 'float' };
+            if (e.name === 'doHide') return { c: '__doHide', t: 'bool' };
+            if (e.name === 'rgbColor') return { c: '__useRgb', t: 'bool' };
+            skip('point field ' + e.name);
+          }
+        }
+        if (e.target.k === 'name' && /^(Math|MathLib|FastMath)$/.test(e.target.name)) { if (MATHC[e.name]) return { c: MATHC[e.name], t: 'float' }; skip('math const ' + e.name); }
+        if (e.target.k === 'name' && (e.target.name === decl.name || chain.some(c => c.name === e.target.name)) && fields.has(e.name)) return fieldExpr(e.name, ctx);
+        const r = expr(e.target, ctx);
+        if (isVec(r.t) && /^[xyzw]$/.test(e.name) && 'xyzw'.indexOf(e.name) < VN[r.t]) return { c: `${r.c}.${e.name}`, t: 'float', lv: r.lv };
+        // js.glsl's r g b (a) are fields of their own, which every constructor sets to x y z (w) (copyColor): the same
+        // values as long as nothing changes a component or r g b in place
+        if ((r.t === 'vec3' && /^[rgb]$/.test(e.name)) || (r.t === 'vec4' && /^[rgba]$/.test(e.name))) { if (rgbWritten) skip('vector r g b written'); track.rgbRead = true; return { c: `${r.c}.${'xyzw'['rgba'.indexOf(e.name)]}`, t: 'float' }; }
+        if (r.t === 'int3' && false) skip('');
+        if (r.t === 'mat3' && /^a[012][012]$/.test(e.name)) return { c: `${r.c}[${e.name[2]}][${e.name[1]}]`, t: 'float' };
+        if (r.t === 'mat2' && /^a[01][01]$/.test(e.name)) return { c: `${r.c}.${{ a00: 'x', a10: 'y', a01: 'z', a11: 'w' }[e.name]}`, t: 'float' };
+        if (r.t.endsWith('[]') && e.name === 'length') { if (r.n === undefined) skip('array length'); return { c: String(r.n), t: 'int', lit: r.n }; }
+        skip('field ' + e.name + ' of ' + r.t);
+      }
+      case 'call': return call(e, ctx);
+      case 'new': return newObj(e, ctx);
+      case 'index': {
+        const a = expr(e.e, ctx), i = expr(e.idx, ctx);
+        if (a.t === 'int3') { if (i.lit === undefined || i.lit < 0 || i.lit > 2) skip('int3 index'); return { c: `${a.c}.${'xyz'[i.lit]}`, t: 'int' }; }
+        if (!a.t.endsWith('[]')) skip('index');
+        return { c: `${a.c}[${conv(i, 'int')}]`, t: a.t.slice(0, -2) };
+      }
+      case 'cast': {
+        const r = expr(e.e, ctx), to = jtype(e.type);
+        if (to === 'int' && r.t === 'float') return { c: `((int)(${r.c}))`, t: 'int' };
+        if (to === 'float' && r.t === 'int') return { c: `((float)(${r.c}))`, t: 'float' };
+        if (to === r.t) return r;
+        skip('cast ' + r.t + ' ' + to);
+      }
+      case 'unary': {
+        const r = expr(e.e, ctx);
+        if (e.op === '!') return { c: `(!${r.c})`, t: 'bool' };
+        if (e.op === '~') { if (r.t !== 'int') skip('~'); return { c: `(~${r.c})`, t: 'int' }; }
+        if (r.lit !== undefined && e.op === '-') return { c: r.t === 'float' ? fnum(String(-r.lit) + (String(-r.lit).match(/[.eE]/) ? '' : '.0')).c : String(-r.lit), t: r.t, lit: -r.lit };
+        return { c: `(${e.op}${r.c})`, t: r.t };
+      }
+      case 'bin': {
+        if (e.op === '-' ) { // x - floor(x) / x - (int) x with x = sin(E) * m: a hash, in double-float
+          const sameAs = (a, b) => JSON.stringify(strip(a)) === JSON.stringify(strip(b));
+          const r0 = e.r.k === 'call' && /^floor$/.test(e.r.name) && e.r.args.length === 1 ? e.r.args[0] : e.r.k === 'cast' && jtype(e.r.type) === 'int' ? e.r.e : null;
+          if (r0 && sameAs(r0, e.l)) { const h = hashCall(e.l, ctx); if (h) return { c: e.r.k === 'cast' ? `c_dftfrac(${h})` : `c_dffract(${h})`, t: 'float' }; }
+        }
+        const a = expr(e.l, ctx), b = expr(e.r, ctx);
+        const op = e.op;
+        if (op === '&&' || op === '||') return { c: `(${a.c} ${op} ${b.c})`, t: 'bool' };
+        if (['==', '!=', '<', '>', '<=', '>='].includes(op)) {
+          if (a.t === 'bool' || b.t === 'bool') return { c: `(${a.c} ${op} ${b.c})`, t: 'bool' };
+          const t = a.t === 'int' && b.t === 'int' ? 'int' : 'float';
+          if (!isNum(a.t) || !isNum(b.t)) skip('compare ' + a.t);
+          return { c: `(${conv(a, t)} ${op} ${conv(b, t)})`, t: 'bool' };
+        }
+        if (['&', '|', '^'].includes(op) && a.t === 'bool' && b.t === 'bool') return { c: `(${a.c} ${op === '^' ? '!=' : op + op} ${b.c})`, t: 'bool' };
+        if (['&', '|', '^', '<<', '>>'].includes(op)) { if (a.t !== 'int' || b.t !== 'int') skip('bitwise'); return { c: `(${a.c} ${op} ${b.c})`, t: 'int' }; }
+        if (op === '>>>') skip('>>>');
+        if (isVec(a.t) || isVec(b.t)) skip('vector operator');
+        if (!isNum(a.t) || !isNum(b.t)) skip('operator ' + op + ' ' + a.t);
+        if (a.t === 'int' && b.t === 'int') {
+          if (op === '/') return { c: `j_idiv(${a.c}, ${b.c})`, t: 'int' };
+          if (op === '%') return { c: `j_imod(${a.c}, ${b.c})`, t: 'int' };
+          return { c: `(${a.c} ${op} ${b.c})`, t: 'int' };
+        }
+        if (op === '%') return { c: `fmodf(${conv(a, 'float')}, ${conv(b, 'float')})`, t: 'float' };
+        return { c: `(${conv(a, 'float')} ${op} ${conv(b, 'float')})`, t: 'float' };
+      }
+      case 'cond': {
+        const c = expr(e.c, ctx), a = expr(e.a, ctx), b = expr(e.b, ctx);
+        const t = a.t === b.t ? a.t : isNum(a.t) && isNum(b.t) ? 'float' : skip('ternary types');
+        return { c: `(${c.c} ? ${conv(a, t)} : ${conv(b, t)})`, t };
+      }
+      case 'assign': return assign(e, ctx);
+      case 'preinc': case 'postinc': {
+        const l = expr(e.e, ctx);
+        checkWrite(l, ctx);
+        return { c: e.k === 'preinc' ? `(${e.op}${l.c})` : `(${l.c}${e.op})`, t: l.t };
+      }
+      default: skip('expression ' + e.k);
+    }
+  }
+  const strip = (x) => JSON.parse(JSON.stringify(x, (k, v) => k === 'line' ? undefined : v));
+  function checkWrite(l, ctx) {
+    if (l.field) { if (ctx.helper) skip('helper writes field ' + l.field); ctx.written && ctx.written.add(l.field); }
+    if (/^__[A-Za-z0-9_]+_/.test(l.c) && !/^__p?[xyz]$/.test(l.c)) skip('writes a parameter');
+  }
+  function assign(e, ctx) {
+    const l = e.lhs.k === 'field' && e.lhs.target.k === 'name' && ctx.tr && point(e.lhs.target.name, ctx) !== null && /^(red|green|blue)Color$/.test(e.lhs.name)
+      ? { c: `__color${e.lhs.name[0].toUpperCase()}`, t: 'rgb' } : expr(e.lhs, ctx);
+    checkWrite(l, ctx);
+    if (e.lhs.k === 'field' && /^[xyzw]$/.test(e.lhs.name)) { const tt = (() => { try { return expr(e.lhs.target, ctx).t; } catch (x) { return ''; } })(); if (tt === 'vec3' || tt === 'vec4') track.compWrite = true; }
+    const r = expr(e.rhs, ctx);
+    if (l.t === 'rgb') { if (e.op !== '=') skip('rgb op'); return { c: `(${l.c} = ((float)(${conv(r, 'float')}) + 0.5) / 256.0)`, t: 'float' }; }
+    if (e.op === '=') return { c: `(${l.c} = ${conv(r, l.t)})`, t: l.t };
+    const op = e.op.slice(0, -1);
+    if (isVec(l.t)) { if (r.t === l.t || isNum(r.t)) return { c: `(${l.c} ${e.op} ${r.t === l.t ? r.c : conv(r, 'float')})`, t: l.t }; skip('vector compound'); }
+    if (l.t === 'int') {
+      if (r.t === 'int') {
+        if (op === '/') return { c: `(${l.c} = j_idiv(${l.c}, ${r.c}))`, t: 'int' };
+        if (op === '%') return { c: `(${l.c} = j_imod(${l.c}, ${r.c}))`, t: 'int' };
+        return { c: `(${l.c} ${e.op} ${r.c})`, t: 'int' };
+      }
+      return { c: `(${l.c} = (int)((float)(${l.c}) ${op} ${conv(r, 'float')}))`, t: 'int' };
+    }
+    if (op === '%') return { c: `(${l.c} = fmodf(${l.c}, ${conv(r, 'float')}))`, t: 'float' };
+    return { c: `(${l.c} ${e.op} ${conv(r, l.t)})`, t: l.t };
+  }
+
+  // ---------------------------------------------------------------- statements
+  function block(b, ctx) { ctx.scopes.push(new Map()); const s = b.stmts.map(st => stmt(st, ctx)).join('\n'); ctx.scopes.pop(); return s; }
+  function stmt(st, ctx) {
+    switch (st.k) {
+      case 'block': return `{\n${block(st, ctx)}\n}`;
+      case 'empty': return ';';
+      case 'expr': { const r = expr(st.e, ctx); return r.c ? r.c + ';' : ';'; }
+      case 'local': {
+        const out = [];
+        for (const d of st.decls) {
+          let t = jtype(d.type);
+          // an int[] that receives dbl2int(...): the 0..255 colour as an int3
+          if (t === 'int[]' && dbl2intVars.has(d.name)) {
+            ctx.scopes[ctx.scopes.length - 1].set(d.name, 'int3');
+            const init = d.init && d.init.k === 'call' && d.init.name === 'dbl2int' ? expr(d.init, ctx).c : 'make_int3(0, 0, 0)';
+            out.push(`int3 ${d.name} = ${init};`);
+            continue;
+          }
+          if (t.endsWith('[]')) {
+            const et = t.slice(0, -2);
+            if (!CT[et]) skip('array type ' + et);
+            if (d.init && d.init.k === 'newArray' && d.init.sizes.length === 1) {
+              const n = expr(d.init.sizes[0], { ...ctx });
+              if (n.lit === undefined) skip('array size');
+              ctx.scopes[ctx.scopes.length - 1].set(d.name, { t, n: n.lit });
+              out.push(`${ctype(et)} ${d.name}[${n.lit}];`);
+              out.push(`for (int ${d.name}_i = 0; ${d.name}_i < ${n.lit}; ${d.name}_i++) ${d.name}[${d.name}_i] = ${et === 'int' ? '0' : et === 'bool' ? 'false' : et === 'float' ? '0.0' : `make_${ctype(et)}(${Array(VN[et] || 1).fill('0.0').join(', ')})`};`);
+              continue;
+            }
+            if (d.init && (d.init.k === 'arrayInit' || d.init.k === 'newArrayInit')) {
+              const items = (d.init.k === 'arrayInit' ? d.init : d.init.init).items;
+              ctx.scopes[ctx.scopes.length - 1].set(d.name, { t, n: items.length });
+              out.push(`${ctype(et)} ${d.name}[${items.length}];`);
+              items.forEach((it, k) => out.push(`${d.name}[${k}] = ${conv(expr(it, ctx), et)};`));
+              continue;
+            }
+            skip('array local');
+          }
+          if (!CT[t] || t === 'void') skip('local type ' + t);
+          let init = d.init ? conv(expr(d.init, ctx), t) : null;
+          ctx.scopes[ctx.scopes.length - 1].set(d.name, t);
+          out.push(`${ctype(t)} ${d.name}${init !== null ? ' = ' + init : t === 'float' ? ' = 0.0' : t === 'int' ? ' = 0' : t === 'bool' ? ' = false' : ` = make_${ctype(t)}(${Array(t === 'mat2' ? 4 : VN[t]).fill('0.0').join(', ')})`};`);
+        }
+        return out.join('\n');
+      }
+      case 'if': {
+        const c = expr(st.cond, ctx);
+        if (c.t !== 'bool') skip('if condition');
+        return `if (${c.c}) ${wrap(st.then, ctx)}${st.els ? ' else ' + wrap(st.els, ctx) : ''}`;
+      }
+      case 'while': { const c = expr(st.cond, ctx); ctx.loops++; const b = wrap(st.body, ctx); ctx.loops--; return `while (${c.c}) ${b}`; }
+      case 'do': { ctx.loops++; const b = wrap(st.body, ctx); ctx.loops--; const c = expr(st.cond, ctx); return `do ${b} while (${c.c});`; }
+      case 'for': {
+        ctx.scopes.push(new Map());
+        let init = '';
+        if (st.init) init = st.init.k === 'local' ? stmt(st.init, ctx).replace(/;$/, '') : st.init.exprs.map(x => expr(x, ctx).c).join(', ');
+        if (init.includes('\n') || init.includes(';')) skip('for init');
+        const c = st.cond ? expr(st.cond, ctx).c : 'true';
+        const upd = st.upd.map(x => expr(x, ctx).c).join(', ');
+        ctx.loops++;
+        const b = wrap(st.body, ctx);
+        ctx.loops--;
+        ctx.scopes.pop();
+        return `for (${init}; ${c}; ${upd}) ${b}`;
+      }
+      case 'break': if (st.label) skip('labelled break'); return 'break;';
+      case 'continue': if (st.label) skip('labelled continue'); return 'continue;';
+      case 'return': {
+        if (ctx.helper) {
+          if (!st.e) return 'return;';
+          return `return ${conv(expr(st.e, ctx), ctx.ret)};`;
+        }
+        if (st.e) skip('transform returns a value');
+        if (ctx.loops) skip('return inside a loop');
+        ctx.earlyReturn = true;
+        return '__ret_brk;';
+      }
+      case 'switch': {
+        const sel = expr(st.sel, ctx);
+        if (sel.t !== 'int') skip('switch type');
+        const parts = [];
+        let pendingLabels = [];
+        let def = null;
+        for (const cs of st.cases) {
+          pendingLabels.push(...cs.labels);
+          if (!cs.body.length) continue;
+          let body = cs.body.slice();
+          const last = body[body.length - 1];
+          if (last.k === 'break') body.pop();
+          else if (last.k !== 'return' && last.k !== 'continue') skip('switch fall-through');
+          if (body.some(s => JSON.stringify(s).includes('"k":"break"'))) skip('break inside a switch case');
+          const conds = pendingLabels.filter(l => l !== null).map(l => `(${sel.c} == ${conv(expr(l, ctx), 'int')})`);
+          ctx.scopes.push(new Map());
+          const code = body.map(s => stmt(s, ctx)).join('\n');
+          ctx.scopes.pop();
+          if (pendingLabels.includes(null)) def = code;
+          else parts.push({ cond: conds.join(' || '), code });
+          pendingLabels = [];
+        }
+        let s = parts.map((p, i) => `${i ? 'else ' : ''}if (${p.cond}) {\n${p.code}\n}`).join(' ');
+        if (def !== null) s += parts.length ? ` else {\n${def}\n}` : `{\n${def}\n}`;
+        return s;
+      }
+      case 'throw': return ';';
+      default: skip('statement ' + st.k);
+    }
+  }
+  const wrap = (s, ctx) => s.k === 'block' ? `{\n${block(s, ctx)}\n}` : `{\n${stmt(s, ctx)}\n}`;
+
+  // ---------------------------------------------------------------- the snippet
+  const allJson = JSON.stringify(chain.map(c => c.methods.map(m => m.body)));
+  const dbl2intVars = new Set();
+  { const re = /"k":"assign","op":"=","lhs":\{"k":"name","name":"(\w+)"[^}]*\},"rhs":\{"k":"call","target":null,"name":"dbl2int"/g; let m; while ((m = re.exec(allJson))) dbl2intVars.add(m[1]);
+    const re2 = /"decls":\[\{"name":"(\w+)","type":\{"name":"int"[^}]*"dims":1\},"init":\{"k":"call","target":null,"name":"dbl2int"/g; while ((m = re2.exec(allJson))) dbl2intVars.add(m[1]); }
+  const rgbWritten = /"name":"copyColor"|"k":"assign","op":"[^"]*","lhs":\{"k":"field","target":[^}]*\},"name":"[rgba]"/.test(allJson);
+  // r g b reads and in-place vec3 / vec4 component writes, found while emitting: together they may diverge
+  const track = { rgbRead: false, compWrite: false };
+  const trF = findMethod('transform', 5);
+  if (!trF) skip('no transform');
+  const tp = trF.md.params.map(p => p.name);
+  const tr = { ctx: tp[0], xform: tp[1], aff: tp[2], var: tp[3], amount: tp[4] };
+  const initF = findMethod('init', 4);
+  const make = (z) => {
+    helpers.clear(); fieldUse.clear(); constArrays.clear();
+    const topArrays = new Set();
+    const ctx = { scopes: [new Map()], helper: null, z, tr, topArrays, loops: 0, written: new Set() };
+    let body = block(trF.md.body, ctx);
+    if (ctx.earlyReturn) body = `do {\n${body.replace(/__ret_brk;/g, 'break;')}\n} while (false);`;
+    // init(): runs before every transform (it only derives values from the parameters)
+    let initCode = '';
+    if (initF) {
+      const ictx = { scopes: [new Map()], helper: null, z, tr: { ctx: initF.md.params[0].name, xform: initF.md.params[2].name, aff: '\u0000', var: '\u0000', amount: initF.md.params[3].name }, topArrays, loops: 0, written: new Set() };
+      // super.init(...) / init chains: the base class bodies first
+      const inits = [];
+      for (let lv = initF.level; lv < chain.length; lv++) { const f = (levels[lv].get('init') || []).find(m => m.params.length === 4); if (f) inits.push(f); }
+      for (const f of inits.reverse()) {
+        const sbody = { ...f.body, stmts: f.body.stmts.filter(s => !(s.k === 'expr' && s.e.k === 'call' && s.e.target && s.e.target.k === 'super')) };
+        initCode += block(sbody, ictx) + '\n';
+      }
+      if (/RANDFLOAT/.test(initCode)) skip('random in init');
+    }
+    // fields kept between iterations: written in transform and read before being written there are state; the
+    // locals start from the initialiser / init() every iteration
+    const decls = [];
+    for (const fname of [...fieldUse]) {
+      const f = fields.get(fname);
+      const t = jtype(f.type);
+      let v = f.init ? conv(expr(f.init, { scopes: [new Map()], helper: null, z, tr: null, topArrays, loops: 0 }), t) : (t === 'float' ? '0.0' : t === 'int' ? '0' : t === 'bool' ? 'false' : (t === 'mat3' ? 'make_mat3(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)' : `make_${ctype(t)}(${Array(t === 'mat2' ? 4 : VN[t]).fill('0.0').join(', ')})`));
+      decls.push(`${ctype(t)} f_${fname} = ${v};`);
+    }
+    for (const a of topArrays) { const ca = constArrays.get(a); decls.push(`${ctype(ca.t)} ca_${a}[${ca.n}];`, ...ca.vals.map((v, k) => `ca_${a}[${k}] = ${v};`)); }
+    const code = [...decls, initCode, body].filter(Boolean).join('\n');
+    // helpers, callees first (emitted in first-call order, which is callee-last): reverse dependency order
+    // callees before callers (GLSL needs a function declared before it is used; no recursion)
+    const order = [], state = new Map();
+    const visit = (k) => {
+      if (state.get(k) === 2) return;
+      if (state.get(k) === 1) skip('recursive helper');
+      state.set(k, 1);
+      for (const c of helpers.get(k).calls) visit(c);
+      state.set(k, 2); order.push(helpers.get(k));
+    };
+    for (const k of helpers.keys()) visit(k);
+    const fn = order.map(h => {
+      const md = h.md;
+      const ps = [...md.params.filter(p => p.type.name !== 'FlameTransformationContext').map(p => `${ctype(jtype(p.type))} ${p.name}`), ...[...h.uses].sort().map(u => u.startsWith('p:') ? `float p_${u.slice(2).replace(/[^A-Za-z0-9_]/g, '_')}` : `${ctype(jtype(fields.get(u.slice(2)).type))} f_${u.slice(2)}`)];
+      const arr = [...h.arrays].map(a => { const ca = constArrays.get(a); return [`${ctype(ca.t)} ca_${a}[${ca.n}];`, ...ca.vals.map((v, k) => `ca_${a}[${k}] = ${v};`)].join('\n'); }).join('\n');
+      return `__device__ ${ctype(jtype(md.ret))} ${h.fname}(${ps.join(', ')}) {\n${arr}${arr ? '\n' : ''}${h.body}\n}`;
+    }).join('\n');
+    return { code, fn };
+  };
+  const a = make(false), b = make(true);
+  if (track.rgbRead && track.compWrite) skip('vector r g b diverge');
+  return { cls: 'auto:' + decl.name, src: 'j2gpu', name, gpu: true, code: a.code, codeZ: b.code, fn: a.fn, auto: true };
+}
+
+// ------------------------------------------------------------------------------------------------ main
+GDECL = parseFile(path.join(SRC, 'js/glsl/G.java'));
+const names = new Set(variationNames());
+const rows = [], why = {};
+for (const f of fs.readdirSync(VDIR).filter(f => f.endsWith('.java')).sort()) {
+  const srcText = fs.readFileSync(path.join(VDIR, f), 'utf8');
+  const m = srcText.match(/getName\(\)\s*\{\s*return\s+"([^"]+)"/);
+  if (!m) continue;
+  const name = m[1];
+  if (!names.has(name)) continue;
+  if (ONLY.length ? !ONLY.includes(name) : (GPU_VARS[name] && !GPU_VARS[name].auto)) continue;
+  try {
+    rows.push(build(name, path.join(VDIR, f)));
+  } catch (e) {
+    if (!(e instanceof Skip)) { if (process.env.J2G_WHY) console.log('WHY', name, ':: CRASH', e.message, (e.stack || '').split('\n')[1]); why['CRASH'] = (why['CRASH'] || 0) + 1; continue; }
+    if (process.env.J2G_WHY) console.log('WHY', name, '::', e.message.slice(0, 90));
+    const k = e.message.split(' ').slice(0, 2).join(' ');
+    why[k] = (why[k] || 0) + 1;
+  }
+}
+fs.writeFileSync(outFile, rows.map(r => JSON.stringify(r)).join('\n') + (rows.length ? '\n' : ''));
+console.log(`wrote ${rows.length} GPU snippets`);
+console.log(Object.entries(why).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => `  ${v}  ${k}`).join('\n'));

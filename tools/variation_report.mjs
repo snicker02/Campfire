@@ -124,7 +124,7 @@ Every JWildfire variation and what Campfire does with it, for Campfire **v${vers
 | In Campfire (CPU) | **${nCpu}** |
 | &nbsp;&nbsp;also on the GPU | **${nGpu}** |
 | &nbsp;&nbsp;&nbsp;&nbsp;from JWildfire's own GPU code | ${nJwf} |
-| &nbsp;&nbsp;&nbsp;&nbsp;generated from the Java code (\`tools/java2gpu.mjs\`) | ${nAuto} |
+| &nbsp;&nbsp;&nbsp;&nbsp;generated from the Java code (\`tools/java2gpu.mjs\`, \`tools/j2gpu.mjs\`) | ${nAuto} |
 | &nbsp;&nbsp;&nbsp;&nbsp;written by hand for Campfire (\`tools/gpu_manual/\`) | ${nManual} |
 | &nbsp;&nbsp;CPU only | ${cpuOnly.length} |
 | Not in Campfire yet | ${nMiss} |
