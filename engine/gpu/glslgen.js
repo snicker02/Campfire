@@ -17,6 +17,14 @@ export const FUSE = 43;
 
 export const MAX_STATE = 3; // per-walker floats for variations that remember something between iterations
 
+// variations whose GPU code covers only some of their settings: the rest render on the CPU
+const BUDDHA = { test: (p) => Math.round(Number(p.buddhabrot_mode) || 0) > 0, why: 'buddhabrot mode' };
+export const CPU_ONLY_WHEN = {
+  // the fract_* buddhabrot mode follows one orbit per walker (current and start point, count, a flag): more state
+  // than a GPU walker carries (MAX_STATE); the normal mode is on the GPU (tools/jwf_more/make_gpu_fract.mjs)
+  fract_dragon_wf: BUDDHA, fract_julia_wf: BUDDHA, fract_mandelbrot_wf: BUDDHA, fract_meteors_wf: BUDDHA, fract_pearls_wf: BUDDHA, fract_salamander_wf: BUDDHA,
+};
+
 export function gpuSupportsVariation(name) { return !!GPU_VARS[resolveName(name)]; }
 
 // why a flame can't run on the GPU (null = it can)
@@ -42,6 +50,9 @@ export function gpuUnsupportedReason(flame) {
         const n = resolveName(v.name);
         const g = GPU_VARS[n];
         if (!g) { bad.add(v.name); continue; }
+        // settings the GPU code doesn't cover (CPU_ONLY_WHEN)
+        const cw = CPU_ONLY_WHEN[n];
+        if (cw && cw.test(v.params || {})) { bad.add(v.name + ' (' + cw.why + ')'); continue; }
         // a pre/post-inverse variation needs its inverse part too (tools/gpu_manual: "// inverse")
         if (g.prio === -2 || (g.prio === 2 && !g.inv)) { bad.add(v.name + ' (pre/post inverse)'); continue; }
         // a priority override that moves a variation out of its natural group ("enforced") stays on the CPU
@@ -112,7 +123,10 @@ function paramValues(v, g) {
     if (f.constructor.ALL_PARAMS && f.allParameterValues) { const av = f.allParameterValues(); f.constructor.ALL_PARAMS.forEach((n, i) => { out[n] = Number(av[i]); }); }
     else { const names = f.getParameterNames() || [], vals = f.getParameterValues() || []; names.forEach((n, i) => { out[n] = Number(vals[i]); }); }
   }
-  return g.params.map(p => { const x = out[p]; return x === x && x !== undefined ? x : 0; });
+  return g.params.map(p => {
+    if (p.endsWith('__lo')) { const v = out[p.slice(0, -4)]; return v === v && v !== undefined ? v - Math.fround(v) : 0; } // double-float low part
+    const x = out[p]; return x === x && x !== undefined ? x : 0;
+  });
 }
 
 // structure key: changes only when the shader has to change

@@ -15,8 +15,8 @@
   "helper param type": 7,
   "preprocessor": 5,
   "coerce vec4 ->": 1,
-  "overloaded helper cut_shapes_sdTrapezoid": 1,
-  "overloaded helper cut_wood_random": 1,
+  "overloaded helper cut_shapes_sdTrapezoid": 2,
+  "overloaded helper cut_wood_random": 2,
   "coerce vec3 ->": 1,
   "unknown function hsv2rgb": 1,
   "unknown identifier Mathc": 24
@@ -350,15 +350,6 @@
    "why": "pt0 z=true gpu=0.98544,-0.54683,0.29923,0.45530,-1.0000,-1.0000,-1.0000 cpu=0.98544,-0.54683,0.050000,0.45530,-1.0000,-1.0000,-1.0000"
   },
   {
-   "name": "xtrb",
-   "key": "XTrbFunc",
-   "ok": false,
-   "zAdd": false,
-   "stat": true,
-   "match": 0.85,
-   "why": "stat p1c0 D=0.377 n=2048/2048 q10 -0.3532/-0.3532 q50 cpu=0.3461 gpu=0.005734 q90 0.5532/0.5532 spread=0.906"
-  },
-  {
    "name": "bbox3D",
    "key": "BoundingBox3DFunc",
    "ok": false,
@@ -401,6 +392,15 @@
   },
   {
    "name": "cut_fun",
+   "key": "CutFunFunc|dfhash",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.5714285714285714,
+   "why": "stat hide 1131 vs 1003"
+  },
+  {
+   "name": "cut_fun",
    "key": "CutFunFunc",
    "ok": false,
    "zAdd": false,
@@ -436,6 +436,15 @@
   },
   {
    "name": "dc_butterflies",
+   "key": "DC_ButerfliesFunc|gatan",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.609375,
+   "why": "stat p0c0 D=0.310 n=2048/2048 q10 -0.3262/-0.5539 q50 cpu=-0.004507 gpu=0.1021 q90 0.3112/0.7465 spread=0.637"
+  },
+  {
+   "name": "dc_butterflies",
    "key": "DC_ButerfliesFunc",
    "ok": false,
    "zAdd": false,
@@ -460,6 +469,15 @@
    "stat": true,
    "match": 0.75,
    "why": "stat p0c4 D=0.300 n=2048/2048 q10 0.000/0.000 q50 cpu=0.000 gpu=232.0 q90 232.0/232.0 spread=232"
+  },
+  {
+   "name": "dc_hoshi",
+   "key": "DC_HoshiFunc|gatan",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.625,
+   "why": "stat p0c4 D=0.716 n=2048/2048 q10 0.000/0.000 q50 cpu=0.000 gpu=110.0 q90 44.00/229.0 spread=44.0"
   },
   {
    "name": "dc_hoshi",

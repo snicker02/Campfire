@@ -884,7 +884,11 @@ function emitClass(ci, all) {
     if (f.init) {
       if (f.init[0].v === '{') init = cv.arrayInit(f.init, 0, f.init.length - 1, f.base);
       else init = cv.coerce(cv.expr(f.init, 0, f.init.length), f.kind);
-    } else init = defaultValue(f.kind);
+    } else {
+      // no initialiser: Java leaves what the superclass constructor set through an overridden method (initParams())
+      ctorParts.push(`if (this.${cv.fieldName(nm)} === undefined) this.${cv.fieldName(nm)} = ${defaultValue(f.kind)};`);
+      continue;
+    }
     ctorParts.push(`this.${cv.fieldName(nm)} = ${init};`);
   }
   let ctorParams = [];

@@ -836,7 +836,8 @@ class Translator {
     for (const f of d.fields) if (!f.mods.has('static')) {
       const fi = ci.fields.get(f.name);
       const t = normType(f.type);
-      body.push(`this.${fi.js} = ${f.init ? this.convInit(f.init, t, ctx0) : this.defaultValue(t)};`);
+      // no initialiser: Java leaves what the superclass constructor set through an overridden method
+      body.push(f.init ? `this.${fi.js} = ${this.convInit(f.init, t, ctx0)};` : `if (this.${fi.js} === undefined) this.${fi.js} = ${this.defaultValue(t)};`);
     }
     for (const ib of d.inits) if (!ib.static) body.push(this.block(ib.body, this.newCtx(ci, false)));
     if (ext && ci.superName && EXCEPTIONS.has(ci.superName)) L.push(`  constructor(msg) { super(msg); ${body.join(' ')} }`);

@@ -61,6 +61,75 @@ float c_pow(float x, float y) {
 }
 vec2 c_pow(vec2 x, vec2 y) { return vec2(c_pow(x.x, y.x), c_pow(x.y, y.y)); }
 vec3 c_pow(vec3 x, vec3 y) { return vec3(c_pow(x.x, y.x), c_pow(x.y, y.y), c_pow(x.z, y.z)); }
+// double-float arithmetic (a value as two floats, hi + lo, about 48 bits): for the hashes many variations build from
+// fract(sin(a * x + b * y + c) * 43758.5453), which need sin of a large argument far more exactly than a float gives
+// (in float the hash is a different random number at almost every point; in double-float it matches Java's to ~5e-6).
+// Plain IEEE float operations, no fused multiply-add assumed (Dekker's split). Shader compilers simplify the error
+// terms away algebraically ((a - (s - v)) + (b - v) -> 0), so every step goes through c_dfo, which XORs the bits with
+// uDfZ: a uniform nobody sets (always 0), which the compiler can't see through. Were a driver to break this anyway,
+// the hash would be about as inexact as plain float, no worse. c_dfk(literal) (the translator) gives a constant's
+// two parts; tools/gpu_manual snippets use these through c_df / c_dfadd / c_dfmul / c_dfsin / c_dffract / c_dftfrac.
+uniform uint uDfZ;
+float c_dfo(float x) { return uintBitsToFloat(floatBitsToUint(x) ^ uDfZ); }
+vec2 c_df(float a) { return vec2(a, 0.0); }
+vec2 c_dfquick(float a, float b) { float s = c_dfo(a + b); return vec2(s, c_dfo(b - c_dfo(s - a))); }
+vec2 c_dftwosum(float a, float b) { float s = c_dfo(a + b); float v = c_dfo(s - a); return vec2(s, c_dfo(c_dfo(a - c_dfo(s - v)) + c_dfo(b - v))); }
+vec2 c_dfsplit(float a) { float t = c_dfo(4097.0 * a); float hi = c_dfo(t - c_dfo(t - a)); return vec2(hi, c_dfo(a - hi)); }
+vec2 c_dftwoprod(float a, float b) {
+  float p = c_dfo(a * b); vec2 A = c_dfsplit(a), B = c_dfsplit(b);
+  return vec2(p, c_dfo(c_dfo(c_dfo(c_dfo(c_dfo(A.x * B.x) - p) + c_dfo(A.x * B.y)) + c_dfo(A.y * B.x)) + c_dfo(A.y * B.y)));
+}
+vec2 c_dfadd(vec2 a, vec2 b) {
+  vec2 s = c_dftwosum(a.x, b.x), t = c_dftwosum(a.y, b.y);
+  s.y = c_dfo(s.y + t.x); s = c_dfquick(s.x, s.y); s.y = c_dfo(s.y + t.y); return c_dfquick(s.x, s.y);
+}
+vec2 c_dfsub(vec2 a, vec2 b) { return c_dfadd(a, -b); }
+vec2 c_dfmul(vec2 a, vec2 b) { vec2 p = c_dftwoprod(a.x, b.x); p.y = c_dfo(p.y + c_dfo(c_dfo(a.x * b.y) + c_dfo(a.y * b.x))); return c_dfquick(p.x, p.y); }
+float c_dfval(vec2 a) { return a.x + a.y; }
+// sin: quadrant q = round(a / (pi/2)), r = a - q * pi/2 (pi/2 in three floats), then Taylor series to r^17
+vec2 c_dfsin(vec2 a) {
+  float q = floor(a.x / 1.5707963705062866 + 0.5);
+  vec2 r = c_dfsub(a, c_dfmul(vec2(q, 0.0), vec2(1.5707963705062866, -4.371138828673793e-8)));
+  r = c_dfadd(r, c_dftwoprod(-q, -1.7763568394002505e-15));
+  vec2 r2 = c_dfmul(r, r);
+  vec2 s = vec2(2.8114573589663704e-15, -1.0462084739763658e-22);
+  s = c_dfadd(c_dfmul(s, r2), -vec2(7.647163609812713e-13, 1.2200710471178288e-20));
+  s = c_dfadd(c_dfmul(s, r2), vec2(1.6059044372074283e-10, -5.352526511562726e-18));
+  s = c_dfadd(c_dfmul(s, r2), -vec2(2.5052107943679403e-8, 4.4176230446483665e-16));
+  s = c_dfadd(c_dfmul(s, r2), vec2(0.0000027557318844628753, 3.793571224297229e-14));
+  s = c_dfadd(c_dfmul(s, r2), -vec2(0.00019841270113829523, -2.725596874933456e-12));
+  s = c_dfadd(c_dfmul(s, r2), vec2(0.008333333767950535, -4.34617203337595e-10));
+  s = c_dfadd(c_dfmul(s, r2), -vec2(0.1666666716337204, -4.967053879312289e-9));
+  s = c_dfadd(c_dfmul(s, r2), vec2(1.0, 0.0));
+  s = c_dfmul(s, r);
+  vec2 c = vec2(4.7794772561329454e-14, 7.62544404448643e-22);
+  c = c_dfadd(c_dfmul(c, r2), -vec2(1.147074536050896e-11, 2.372207689231238e-19));
+  c = c_dfadd(c_dfmul(c, r2), vec2(2.0876755879584152e-9, 1.1082839809204342e-16));
+  c = c_dfadd(c_dfmul(c, r2), -vec2(2.755731998149713e-7, -7.575112209051195e-15));
+  c = c_dfadd(c_dfmul(c, r2), vec2(0.000024801587642286904, -3.40699609366682e-13));
+  c = c_dfadd(c_dfmul(c, r2), -vec2(0.0013888889225199819, -3.3631094437103215e-11));
+  c = c_dfadd(c_dfmul(c, r2), vec2(0.0416666679084301, -1.2417634698280722e-9));
+  c = c_dfadd(c_dfmul(c, r2), -vec2(0.5, 0.0));
+  c = c_dfadd(c_dfmul(c, r2), vec2(1.0, 0.0));
+  float m = q - 4.0 * floor(q / 4.0);
+  return m == 0.0 ? s : m == 1.0 ? c : m == 2.0 ? -s : -c;
+}
+// fractional part as v - floor(v), and as Java's v - (int) v (the sign of v)
+float c_dffract(vec2 v) { float fl = floor(v.x); float r = c_dfo(c_dfo(v.x - fl) + v.y); if (r < 0.0) r += 1.0; else if (r >= 1.0) r -= 1.0; return r; }
+float c_dftfrac(vec2 v) {
+  float t = trunc(v.x); float r = c_dfo(c_dfo(v.x - t) + v.y);
+  if (v.x > 0.0 && r < 0.0) r += 1.0; else if (v.x < 0.0 && r > 0.0) r -= 1.0;
+  else if (r >= 1.0) r -= 1.0; else if (r <= -1.0) r += 1.0;
+  return r;
+}
+// js.glsl.G.atan2, which JWildfire's GLSL-style variations (cut_*, dc_*, glsl_*, ...) use on the CPU: not atan2 but
+// a piecewise approximation (pi/4 - pi/4 r), off by up to ~0.07; their JWildfire GPU code calls the real atan2
+float c_gatan2(float y, float x) {
+  float c1 = 0.7853981633974483, c2 = 2.356194490192345, ay = abs(y), a;
+  if (x >= 0.0) { float r = (x - ay) / (x + ay); a = c1 - c1 * r; }
+  else { float r = (x + ay) / (ay - x); a = c2 - c1 * r; }
+  return y < 0.0 ? -a : a;
+}
 // the dc_ variations (JWildfire's DC_BaseFunc): a 0..1 colour channel as its 0..255 integer (dbl2int; NaN -> 0 like
 // Java's (int) cast), the integer grey value, and the squared distance between two colours compared as those integers
 // (findKey); with the gradient read as integers / 256 (c_palrgb) this picks the same palette entry as the CPU
