@@ -39,6 +39,7 @@ const manual = [];
 for (const f of fs.readdirSync(path.join(root, 'tools/gpu_manual')).filter(f => f.endsWith('.cu')).sort()) {
   const name = f.slice(0, -3), txt = fs.readFileSync(path.join(root, 'tools/gpu_manual', f), 'utf8');
   const st = txt.match(/^\/\/ state:([^\n]*)/m);
+  const sr = txt.match(/^\/\/ stateReset:([^\n]*)/m); // walkers start with these instead (a marker the code replaces, say)
   const [main, fn = ''] = txt.split(/^\/\/ helpers[^\n]*$/m);
   const [code, inv] = main.split(/^\/\/ inverse[^\n]*$/m);
   if (!passCls.get(name)) { console.log('manual: no validated CPU variation', name); continue; }
@@ -47,7 +48,7 @@ for (const f of fs.readdirSync(path.join(root, 'tools/gpu_manual')).filter(f => 
   const sets = [...txt.matchAll(/^\/\/ set:([^\n]*)/mg)].map(m => JSON.parse(m[1]));
   // "// table": the code reads TABLE(i), numbers its CPU instance computes (engine/gpu/gputables.js)
   const table = /^\/\/ table\b/m.test(txt) || undefined;
-  manual.push({ table, cls: passCls.get(name), name, gpu: true, manual: true, code, codeZ: zx ? code + '\n' + zx[1] : code, fn, inv, state: st ? st[1].trim().split(/\s+/).map(Number) : undefined, sets: sets.length ? sets : undefined });
+  manual.push({ table, cls: passCls.get(name), name, gpu: true, manual: true, code, codeZ: zx ? code + '\n' + zx[1] : code, fn, inv, state: st ? st[1].trim().split(/\s+/).map(Number) : undefined, stateReset: sr ? sr[1].trim().split(/\s+/).map(Number) : undefined, loose: /^\/\/ loose\b/m.test(txt) || undefined, sets: sets.length ? sets : undefined });
 }
 const CHECK = process.env.GPU_CHECK ? new Set(process.env.GPU_CHECK.split(',')) : null; // check these variations only (manual snippets and dump entries; 'all' = every manual snippet), write nothing
 const L0 = srcs.flatMap(f => fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse));

@@ -17,9 +17,9 @@ const cutOffset = (f) => { const hl = (v) => [Math.fround(v), Math.fround(v - Ma
 // draws (setParameter('level') / init()), [N, x0 .. x(N-1), y0 .. y(N-1)]; the GPU code walks it like Turtle.getPoint()
 export function turtlePoints(f) {
   // the curve is drawn by setParameter('level'): an instance nobody set the level on hasn't drawn it yet
-  const has = () => { const t0 = f.turtle || (f.hilbert && f.hilbert.getTurtle && f.hilbert.getTurtle()) || f; return t0 && t0.xpoints && t0.xpoints.f$size > 0; };
+  const has = () => { const t0 = f.turtle || f.rsquares || (f.hilbert && f.hilbert.getTurtle && f.hilbert.getTurtle()) || f; return t0 && t0.xpoints && t0.xpoints.f$size > 0; };
   if (!has() && f.level !== undefined) { try { f.setParameter('level', f.level); } catch (e) { } }
-  const t = f.turtle || (f.hilbert && f.hilbert.getTurtle && f.hilbert.getTurtle()) || f;
+  const t = f.turtle || f.rsquares || (f.hilbert && f.hilbert.getTurtle && f.hilbert.getTurtle()) || f;
   const xp = t.xpoints, yp = t.ypoints, n = xp ? xp.f$size : 0;
   const out = new Float32Array(1 + 2 * n);
   out[0] = n;
@@ -63,9 +63,32 @@ export const GPU_TABLES = {
   dc_crackle_wf(f) { return GPU_TABLES.crackle(f); },
   // the cut_* variations whose GPU code leaves out the Java's seed offset
   cut_bricks(f) { return cutOffset(f); },
-  koch_js: turtlePoints, hilbert_js: turtlePoints, dragon_js: turtlePoints, gosperisland_js: turtlePoints, htree_js: turtlePoints, tree_js: turtlePoints,
+  koch_js: turtlePoints, hilbert_js: turtlePoints, dragon_js: turtlePoints, gosperisland_js: turtlePoints, htree_js: turtlePoints, tree_js: turtlePoints, rsquares_js: turtlePoints,
   hopalong: orbitPoints, macmillan: orbitPoints, threeply: orbitPoints,
   dla_wf(f) { return pointList(f, false); },
+  // mobius3D_with_inverse: the matrix a b c d and its inverse (quaternions n0..n3)
+  mobius3D_with_inverse(f) { const t = []; for (const m of [f.mobius, f.mobius_inverse]) for (const q of m) t.push(q.n0, q.n1, q.n2, q.n3); return Float32Array.from(t); },
+  // brownian_js: its path's moveTo / lineTo list (N, x..., y..., code...)
+  brownian_js(f) {
+    const A = f.canvas.xyPoints, n = A.size(), t = new Float32Array(1 + 3 * n);
+    t[0] = n;
+    for (let i = 0; i < n; i++) { const p = A.get(i); t[1 + i] = p.x; t[1 + n + i] = p.y; t[1 + 2 * n + i] = p.code; }
+    return t;
+  },
+  // neuron3D: its Perlin permutation (p, 512 ints)
+  neuron3D(f) { return Float32Array.from(f.perlin.p); },
+  // dc_triTile: init()'s start triangle (type col x1 y1 x2 y2 x3 y3) and alfa
+  dc_triTile(f) { const o = f.orig; return Float32Array.from([o.type, o.col, o.x1, o.y1, o.x2, o.y2, o.x3, o.y3, f.alfa]); },
+  // nBlur: init()'s derived values
+  nBlur(f) { return Float32Array.from([f._midAngle, f._angStripes, f._angStart, f._tan90_m_2, f._sina, f._cosa, f._hasStripes ? 1 : 0, f._negStripes ? 1 : 0, f._speedCalc1, f._speedCalc2, f._maxStripes, f._arc_tan1, f._arc_tan2, f._nb_ratioComplement, f.numEdges, f.exactCalc, f.ratioHole, f.ratioStripes].map(Number)); },
+  // arctruchet: N, each tile's quarter turns
+  arctruchet(f) { const a = f.tiltArray; const t = new Float32Array(1 + a.length); t[0] = a.length; t.set(a, 1); return t; },
+  // triantruchet: the four blocks' quarter turns (from the "string" resource when seed is 0, as transform does), tile size
+  triantruchet(f) {
+    let n = [f.n1, f.n2, f.n3, f.n4];
+    if (f.seed === 0) { try { const s = String(f.string); const m = [0, 1, 2, 3].map(k => parseInt(s.substring(k, k + 1), 10)); if (m.every(v => Number.isInteger(v))) n = m; } catch (e) { } }
+    return Float32Array.from([...n, Math.fround(f.tileSize)]);
+  },
   // natural_foam: its bubbles (built on the first transform; N, then x y z radius each)
   natural_foam(f) {
     if (!f.bubbles || f.density !== f.lastDensity || f.seed !== f.lastSeed || f.spread !== f.lastSpread) f.initializeBubbles();

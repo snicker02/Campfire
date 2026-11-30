@@ -157,7 +157,7 @@ function build(name, file) {
   if (!decl) skip('parse');
   if (decl.kind !== 'class') skip('kind');
   // inner classes: only the turtle-curve helpers (their point list becomes a table, see TURTLE below)
-  const TURTLE_CLASSES = new Set(['Turtle', 'DoublePoint2D', 'DynamicArray', 'Hilbert']);
+  const TURTLE_CLASSES = new Set(['Turtle', 'DoublePoint2D', 'DynamicArray', 'Hilbert', 'rSquares']);
   valueClasses(decl);
   if (decl.inner && decl.inner.some(c => !TURTLE_CLASSES.has(c.name) && !VALUE.has(c.name))) skip('inner classes');
   const turtle = decl.inner && decl.inner.some(c => c.name === 'DynamicArray');
