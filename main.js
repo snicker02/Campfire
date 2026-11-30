@@ -15,7 +15,7 @@ import { traceContours, contoursSVG } from './engine/relief.js';
 import { COLOR_TYPES } from './engine/colortypes.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.6.11';
+const VERSION = '0.6.12';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -680,8 +680,8 @@ $('bAddVar').onclick = () => addVariation($('varSearch').value);
     const o = list.querySelector(`.opt[data-i="${active}"]`); if (o) { o.classList.add('on'); o.scrollIntoView({ block: 'nearest' }); }
   };
   inp.addEventListener('input', () => { active = -1; if (list.hidden) open(); else render(); });
-  inp.addEventListener('focus', open);
-  inp.addEventListener('pointerdown', () => { if (list.hidden) setTimeout(open, 0); }); // already focused (e.g. right after adding one)
+  inp.addEventListener('focus', () => { if (!useSheet()) open(); });
+  inp.addEventListener('pointerdown', () => { if (!useSheet() && list.hidden) setTimeout(open, 0); }); // already focused (e.g. right after adding one)
   inp.addEventListener('keydown', (e) => {
     // in the big list: up / down a row, left / right a name (the caret moves as usual while nothing is chosen)
     if (e.key === 'ArrowDown') { e.preventDefault(); move(active < 0 ? 1 : cols()); }
@@ -692,9 +692,59 @@ $('bAddVar').onclick = () => addVariation($('varSearch').value);
   });
   // pointerdown keeps the input focused while choosing (and while scrolling the list or clicking between names)
   list.addEventListener('pointerdown', (e) => { e.preventDefault(); const o = e.target.closest('.opt'); if (o) pick(shown[+o.dataset.i]); });
-  addEventListener('resize', close);
-  $('bVarDrop').addEventListener('pointerdown', (e) => { e.preventDefault(); if (list.hidden) { inp.focus(); open(); } else close(); });
+  // (the big list is placed for the window; a phone's keyboard resizes the window too, so only the big one closes)
+  addEventListener('resize', () => { if (list.classList.contains('big')) close(); });
+  $('bVarDrop').addEventListener('pointerdown', (e) => { e.preventDefault(); if (useSheet()) return; if (list.hidden) { inp.focus(); open(); } else close(); });
+  $('bVarDrop').addEventListener('click', () => { if (useSheet()) openSheet(); });
   inp.addEventListener('blur', () => setTimeout(close, 120));
+
+  // phones / touch: the box opens a full-screen list instead (a dropdown under the box sits behind the keyboard).
+  // Its search field is at the top and gets the keyboard only when tapped; the list fills the space above the
+  // keyboard (visualViewport); a tap on a name adds it (a scroll that starts on a name doesn't).
+  const useSheet = () => !big() && (document.body.classList.contains('tabbed') || matchMedia('(pointer: coarse)').matches);
+  const sheet = el('div', { id: 'varSheet', class: 'varsheet', role: 'dialog', 'aria-label': 'Add a variation', hidden: '' });
+  const sq = el('input', { type: 'search', placeholder: `Search ${sorted.length} variations`, spellcheck: 'false', autocomplete: 'off', enterkeyhint: 'search' });
+  const sx = el('button', { class: 'x', title: 'Close', text: '✕' });
+  const scount = el('div', { class: 'count' });
+  const slist = el('div', { class: 'items', role: 'listbox' });
+  sheet.append(el('div', { class: 'top' }, sq, sx), scount, slist);
+  document.body.append(sheet);
+  let sshown = [];
+  const sRender = () => {
+    const q = sq.value.trim().toLowerCase();
+    sshown = q ? [...sorted.filter(n => n.toLowerCase().startsWith(q)), ...sorted.filter(n => !n.toLowerCase().startsWith(q) && n.toLowerCase().includes(q))] : sorted;
+    const xf = app.curXf();
+    scount.textContent = `${sshown.length} of ${sorted.length}${q ? ` matching “${sq.value.trim()}”` : ''} · tap one to add it${xf ? '' : ' (select a transform first)'}`;
+    slist.textContent = '';
+    const frag = document.createDocumentFragment();
+    sshown.forEach((n, i) => frag.append(el('div', { class: 'opt', role: 'option', text: n, 'data-i': String(i) })));
+    if (!sshown.length) frag.append(el('div', { class: 'none', text: 'no match' }));
+    slist.append(frag);
+    slist.scrollTop = 0;
+  };
+  const fit = () => {
+    const v = window.visualViewport;
+    sheet.style.top = (v ? v.offsetTop : 0) + 'px';
+    sheet.style.height = (v ? v.height : innerHeight) + 'px';
+  };
+  const openSheet = () => { inp.blur(); close(); sq.value = ''; sRender(); fit(); sheet.hidden = false; };
+  const closeSheet = () => { sq.blur(); sheet.hidden = true; };
+  if (window.visualViewport) { visualViewport.addEventListener('resize', () => { if (!sheet.hidden) fit(); }); visualViewport.addEventListener('scroll', () => { if (!sheet.hidden) fit(); }); }
+  sq.addEventListener('input', sRender);
+  sq.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeSheet();
+    else if (e.key === 'Enter') { e.preventDefault(); sq.blur(); if (sshown.length === 1) { closeSheet(); addVariation(sshown[0]); } }
+  });
+  sx.addEventListener('click', closeSheet);
+  slist.addEventListener('click', (e) => { const o = e.target.closest('.opt'); if (!o) return; const n = sshown[+o.dataset.i]; closeSheet(); addVariation(n); });
+  // the box: on phones a button for the sheet (read-only, so tapping it doesn't bring up the keyboard)
+  const sheetMode = () => { const m = useSheet(); inp.readOnly = m; inp.placeholder = m ? 'Add variation… (tap for the list)' : 'Add variation… (type to search)'; return m; };
+  sheetMode();
+  addEventListener('resize', () => { if (sheet.hidden) sheetMode(); });
+  // opened on the click: opened on pointerdown, the tap's click would land on the sheet (on a name)
+  inp.addEventListener('pointerdown', (e) => { if (sheetMode()) e.preventDefault(); }, true);
+  inp.addEventListener('click', (e) => { if (sheetMode()) { e.preventDefault(); openSheet(); } }, true);
+  inp.addEventListener('focus', () => { if (useSheet()) { inp.blur(); openSheet(); } }, true);
 }
 $('bRandVar').onclick = () => {
   const xf = app.curXf(); if (!xf) return;
