@@ -76,7 +76,6 @@ export const GENERATORS = ['Classic', 'Symmetric', 'Spiral', 'Blur-lit', 'Exotic
 
 export function randomFlame(style = 'Classic') {
   const f = newFlame();
-  f.width = 800; f.height = 600;
   const L = f.layers[0];
   L.palette = randomPalette();
   const nx = style === 'Spiral' ? 2 + Math.floor(R() * 2) : 2 + Math.floor(R() * 3);

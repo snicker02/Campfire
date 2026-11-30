@@ -3,7 +3,7 @@
 // on top of Campfire's plain flame model. Script objects ARE model objects with Java-style methods
 // on their prototypes; toModel() turns the result back into plain JSON.
 // Ported from JWildfire (C) Andreas Maschke, GNU LGPL 2.1 or later.
-import { newFlame, newLayer, newXForm, defaultPalette, extensionDefaults } from '../flame.js';
+import { newFlame, newLayer, newXForm, defaultPalette, extensionDefaults, jwfDefaultSize } from '../flame.js';
 import { POST_SYMMETRY_TYPES } from '../postsym.js';
 import { createVariation, resolveName, variationNames, variationResources } from '../variations/registry.js';
 import { CLASSES } from '../variations/generated.js';
@@ -343,8 +343,7 @@ const FLAME_PROPS = {
 };
 export class Flame {
   constructor() {
-    Object.assign(this, newFlame());
-    this.pixelsPerUnit = 50;
+    Object.assign(this, jwfDefaultSize(newFlame()));
     this.postSymmetryDistance = 1.25;
     this.layers = listOf([], this);
     def(this, '__editPlane', 'XY');

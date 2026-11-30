@@ -245,5 +245,22 @@ for (const st of GENERATORS) {
   }
 }
 
+// 14) image size defaults: Campfire starts at 1920x1080 (at the framing of JWildfire's 800x600, 50 px/unit); a .flame
+//     without size / scale and a script's new Flame() mean JWildfire's own 800x600 at 50
+{
+  const { newFlame } = await import('../engine/flame.js');
+  const f = newFlame();
+  ok(f.width === 1920 && f.height === 1080 && Math.abs(f.pixelsPerUnit - 50 * 1920 / 800) < 1e-9, 'new flame: 1920x1080 at the 800-wide framing');
+  const g = parseFlames('<flames><flame name="x"><xform weight="1" color="0" linear="1" coefs="1 0 0 1 0 0"/></flame></flames>').flames[0];
+  ok(g.width === 800 && g.height === 600 && g.pixelsPerUnit === 50, 'flame file without size: JWildfire 800x600, scale 50');
+  const h = parseFlames('<flames><flame name="x" size="1280 720" scale="90"><xform weight="1" color="0" linear="1" coefs="1 0 0 1 0 0"/></flame></flames>').flames[0];
+  ok(h.width === 1280 && h.height === 720 && h.pixelsPerUnit === 90, 'flame file size and scale kept');
+  const { Flame } = await import('../engine/scripts/scriptapi.js');
+  const sf = new Flame();
+  ok(sf.width === 800 && sf.height === 600 && sf.pixelsPerUnit === 50, "script new Flame(): JWildfire's 800x600");
+  const r = goodRandomFlame('Classic');
+  ok(r && r.width === 1920 && r.height === 1080, 'random flame: 1920x1080');
+}
+
 console.log(`${checks - fails}/${checks} checks passed`);
 process.exit(fails ? 1 : 0);
