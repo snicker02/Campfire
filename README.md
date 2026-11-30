@@ -258,3 +258,9 @@ The example flames are JWildfire's own. Campfire is © 2026 Brad Stefanov (snick
 ---
 
 Created with help from Claude AI
+
+## UI themes & export file names
+
+- **Theme picker** (the ◐ button, bottom-left; a tab on the view edge on phones): Default, Dark, Grey, Midnight, Light, Sepia, Contrast. The choice is shared by every snicker02 app, so you only pick it once.
+- **Image and video exports** are named `<App> YYMMDDHHmm.<ext>` (png, jpg, webm, mp4…) (e.g. `Campfire 2611292342.png`); a second export in the same minute gets ` 2` added.
+- Both come from the shared `snicker-ui.js`.
