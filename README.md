@@ -4,14 +4,14 @@ A browser flame fractal editor and renderer that reads and writes JWildfire `.fl
 The renderer pipeline and the variations are ported from [JWildfire](https://github.com/thargor6/JWildfire)
 (Andreas Maschke and contributors). No dependencies, no build step: open `index.html` from any static server.
 
-**Version 0.6.13**
+**Version 0.7.0**
 
 Campfire is an independent project and is not affiliated with or endorsed by the JWildfire project.
 
 ## What it does
 
 - **Render**: progressive chaos-game renderer running in Web Workers. Uses JWildfire's transform pipeline (pre / normal / post variations, post affine, final transforms, xaos tables, colour symmetry, opacity), view projection (2D rotate, 3D pitch / yaw / bank / perspective), post symmetry, log-density tone mapping, gamma threshold, vibrancy, white level, saturation and spatial filter kernels.
-- **CPU or GPU**: a Device switch in the Render panel picks the CPU renderer (Web Workers) or the GPU renderer (WebGL2) for both the preview and the final PNG. The GPU renderer runs 779 of the variations (see *GPU* below); a flame that uses any of the others is rendered on the CPU and the status bar shows **CPU (fallback)** with the reason.
+- **CPU or GPU**: a Device switch in the Render panel picks the CPU renderer (Web Workers) or the GPU renderer (WebGL2) for both the preview and the final PNG. The GPU renderer runs 785 of the variations (see *GPU* below); a flame that uses any of the others is rendered on the CPU and the status bar shows **CPU (fallback)** with the reason.
 - **977 variations** from JWildfire, of its 1027 (see [VARIATIONS.md](VARIATIONS.md) for all of them, with CPU / GPU support and why the missing ones are missing). Each one is a mechanical translation of its Java source, and only variations whose output matched the compiled Java code on the same inputs are included (see *Variations* below).
 - **7 more** written for JWildfire that aren't in its repository yet: aperiodic_tiles, friezeGroups, ifs_tile, inversion3D, kleinian3D, polyhedral_sphere and space_group (see *Not in JWildfire yet* below). All but polyhedral_sphere also run on the GPU.
 - **Symmetry, conformal maps and effects** from Brad Stefanov's JWildfire extensions v1.15 (see *JWildfire extensions v1.15* below): dihedral symmetry, the 17 wallpaper groups, the 7 frieze groups, quasiperiodic tilings (5-, 8-, 10- and 12-fold), hyperbolic {p, q} tilings (Poincaré disk, half-plane and band, with Möbius pan), the 230 space groups and the 7 polyhedral groups, with Cut / Gap and random symmetry generators (Symmetry tab); Droste, log, exp, Möbius and inversion maps of the whole picture (Conformal tab); trail mode, relief shading and contour lines with SVG export (Effects tab); and 15 new xform colour types.
@@ -35,10 +35,11 @@ Campfire is an independent project and is not affiliated with or endorsed by the
 | Fit view | **F** | Fit button |
 | Image size / shape | Render panel: Final image Size or Preset (16:9, 16:10, 4:3, 3:2, 1:1, 4:5, 9:16, 21:9, large to small), or the Camera panel's Aspect size: one size, the flame's, which the viewer takes and the PNG is rendered at; new flames start at 1920×1080 | same |
 | Add a variation | Variations panel: the Add box; on a desktop the list opens large over the image, in columns (type to filter, arrows, Enter or click adds, Esc closes) | tap the Add box: a full-screen list with a search field at the top (the keyboard only when you tap it); tap a name to add it |
+| Replace a variation | click its name on its card in the Variations panel: the same list opens (*Replace … with…*); the new variation takes the old one's place, amount and pre / normal / post, with its own parameters at their defaults | tap its name: the full-screen list, same thing |
 | Undo / redo | Ctrl+Z / Ctrl+Shift+Z (or Ctrl+Y) | ↶ ↷ |
 | Open / save | Ctrl+O / Ctrl+S, or drop a `.flame` / `.map` / `.ugr` file on the page | buttons |
 
-On phones the view stays docked and the panels become tabs underneath it.
+On wide screens (1200 px and up) the panels split into two bars beside the image: Transforms, Variations and Xaos on the right, everything else on the left. Narrower windows have one panel on the right; on phones the view stays docked and the panels become tabs underneath it. New transforms (and new flames) start with linear3D, which is linear that also keeps z.
 
 ## Files
 
@@ -223,6 +224,7 @@ node tools/build_scripts.mjs /path/to/JWildfire/resources/org/jwildfire/create/t
 
 ## Changelog
 
+- **0.7.0**: **Two bars** on wide screens: Transforms, Variations and Xaos on the right, Flame, Camera, Coloring, Symmetry, Conformal, Effects, Palette, Render and About on the left (one bar below 1200 px, tabs on phones). **Replace a variation**: click (or tap) its name on its card and pick another; it keeps the place, amount and priority. New transforms start with **linear3D** instead of linear. **crackle, dc_crackle_wf and dc_cracklep_wf run on the GPU** (785 GPU variations): GPU code written for Campfire (JWildfire's uses preprocessor macros) with JWildfire's simplex noise and its permutation and gradient tables, plus the instance's cell-centre cache, in the variation's table; checked against the CPU like the rest. post_benesi_crop, post_bristorbrot_crop and post_bulbtorus_crop also passed the GPU check now. Includes 0.6.13.
 - **0.6.13**: **crackle** (977 JWildfire variations). It was translated all along as the base of dc_crackle_wf / dc_cracklep_wf, but the j2js build never registered it: it read variation names from `getName() { return "..." }` or a `NAME` constant, and crackle returns `VAR_NAME`. The build now follows whatever constant `getName()` returns (no other variation was affected). crackle matches the Java on all its cases; it renders on the CPU (its JWildfire GPU code uses C preprocessor macros, and its cell centres come from JWildfire's 3D simplex noise).
 - **0.6.12**: **Adding a variation on phones.** The Add box opens a full-screen list instead of a dropdown: the search field is at the top and brings up the keyboard only when tapped, the list fills the space above the keyboard, and a tap on a name adds it and closes the list (✕ closes it without adding). Before, the keyboard covered the dropdown, and the window resize the keyboard causes closed the list, so it never showed even with the keyboard hidden. A swipe that starts on a name no longer adds it.
 - **0.6.11**: **One image size.** The Render panel's Final image Size and Preset now set the flame's size, as in JWildfire, so the viewer always has the shape of the image you render (it used to keep the flame's own size, e.g. 4:3 for a JWildfire flame, while the render was set separately; "crop to flame aspect" is gone). The framing is kept when the size changes, and the preview still renders at the screen's size. **Bigger variation picker on desktops:** the Add variation list opens over the image view, left of the side panel and nearly full height, with the names in columns (about 150 at a time on a 1440-wide window); type to filter, arrows move (up/down a row, left/right a name), Enter or a click adds the variation and closes it, Esc or a click elsewhere closes it. On phones it stays a dropdown, now opening upward when there's more room above the box.

@@ -56,8 +56,8 @@ main#app { flex: 1; display: flex; min-height: 0; }
 #tabbar { display: none; }
 aside#panel { width: var(--panelW); flex: none; overflow-y: auto; border-left: 1px solid var(--line); background: var(--bg2); padding: 4px 12px 40px; }
 /* desktop two bars: the flame-wide sections on the left, the transform ones on the right */
-aside#panelL { width: var(--panelW); flex: none; overflow-y: auto; border-right: 1px solid var(--line); background: var(--bg2); padding: 4px 12px 40px; order: -1; }
-body.twobars { --panelW: clamp(300px, 21vw, 400px); }
+aside#panelL { width: var(--panelLW, var(--panelW)); flex: none; overflow-y: auto; border-right: 1px solid var(--line); background: var(--bg2); padding: 4px 12px 40px; order: -1; }
+body.twobars { --panelW: clamp(340px, 23vw, 420px); --panelLW: clamp(280px, 19vw, 380px); }
 .sec { border-bottom: 1px solid var(--line); padding: 8px 0 12px; }
 .sec h2 { font-size: 13px; margin: 6px 0 8px; color: var(--acc2); text-transform: uppercase; letter-spacing: 1px; }
 .sec h3 { font-size: 12px; margin: 12px 0 6px; color: #cbbfd6; font-weight: 600; display: flex; align-items: center; gap: 8px; }
@@ -184,3 +184,9 @@ body.tabbed.land aside#panel { grid-column: 2; grid-row: 2; border-left: 1px sol
 .var textarea.formula { width: 100%; box-sizing: border-box; resize: vertical; min-height: 34px; font: 12px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--bg, #0d0f14); color: #f3d9c0; border: 1px solid var(--line); border-radius: 5px; padding: 4px 6px; }
 .var .ferr { color: #f59e8b; font-size: 12px; margin: 2px 0 4px; }
 @media (pointer: coarse) { .var textarea.formula { font-size: 14px; min-height: 44px; } }
+
+/* a variation card's name: click to replace the variation */
+.var .vh .vname { flex: 1; min-width: 0; text-align: left; background: none; border: 1px solid transparent; padding: 2px 6px; margin-left: -6px; border-radius: 5px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.var .vh .vname:hover { border-color: var(--line); background: var(--bg3); }
+.var .vh .vname .caret { color: var(--mut); font-size: 11px; }
+.varpicklist.big .head.replace { color: var(--acc2); }
