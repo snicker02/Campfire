@@ -205,3 +205,190 @@ export { FormulaError };
 
 // JEP-style constant expressions in the preset files ("2.0 * pi") — same compiler, no variables
 export function evalConst(expr) { return compileFormula(expr, [])([0, 0, 0, 0, 0, 0]); }
+
+// ------------------------------------------------------------------ the same formulas as GLSL (the GPU plots,
+// engine/gpu/plotgpu.js). Same parser and Java typing as compileFormula; the expression reads v_<arg>, v_param_a ..
+// v_param_f and v_pi (declared by the caller) and the pf_ helpers in PF_GLSL; doubles become floats.
+const G_TYPE = { [D]: 'float', [I]: 'int' };
+const glslNum = (v, type) => {
+  if (type === I) return String(v | 0);
+  if (!isFinite(v)) return v > 0 ? '3.4e38' : '-3.4e38';
+  if (v !== 0 && Math.abs(v) < 1e-37) return '0.0';
+  let s = String(v);
+  if (!/[.eE]/.test(s)) s += '.0';
+  return s;
+};
+export function compileFormulaGLSL(expr, vars) {
+  const toks = tokenize(String(expr || '').replace(/;\s*$/, ''));
+  if (!toks.length) fail('empty formula');
+  let p = 0;
+  const peek = (k = 0) => toks[p + k];
+  const isOp = (v, k = 0) => { const t = peek(k); return t && t.k === 'op' && t.v === v; };
+  const expect = (v) => { if (!isOp(v)) fail(`expected "${v}"`); p++; };
+  const LOCALS = new Map(vars.map(v => [v, D]));
+  for (const n of ['param_a', 'param_b', 'param_c', 'param_d', 'param_e', 'param_f', 'pi']) LOCALS.set(n, D);
+  const num = (e) => { if (e.type === 'bool') fail('number expected'); return e; };
+  const toF = (e) => (e.type === I ? `float(${e.code})` : e.code);
+  function ternary() {
+    const c = binary(0);
+    if (!isOp('?')) return c;
+    p++;
+    const a = ternary(); expect(':'); const b = ternary();
+    if (c.type !== 'bool') fail('condition expected');
+    if (a.type === b.type) return { code: `(${c.code} ? ${a.code} : ${b.code})`, type: a.type };
+    if (a.type === 'bool' || b.type === 'bool') fail('mixed ?:');
+    return { code: `(${c.code} ? ${toF(a)} : ${toF(b)})`, type: D };
+  }
+  const PREC = { '||': 1, '&&': 2, '|': 3, '^': 4, '&': 5, '==': 6, '!=': 6, '<': 7, '>': 7, '<=': 7, '>=': 7, '<<': 8, '>>': 8, '>>>': 8, '+': 9, '-': 9, '*': 10, '/': 10, '%': 10 };
+  function binary(min) {
+    let l = unary();
+    for (;;) {
+      const t = peek();
+      if (!t || t.k !== 'op' || PREC[t.v] === undefined || PREC[t.v] < min) return l;
+      p++;
+      const r = binary(PREC[t.v] + 1);
+      l = combine(t.v, l, r);
+    }
+  }
+  function combine(op, a, b) {
+    if (op === '&&' || op === '||') { if (a.type !== 'bool' || b.type !== 'bool') fail(op + ' needs booleans'); return { code: `(${a.code} ${op} ${b.code})`, type: 'bool' }; }
+    if (['==', '!=', '<', '>', '<=', '>='].includes(op)) {
+      if ((a.type === 'bool') !== (b.type === 'bool')) fail('compare mismatch');
+      if (a.type === 'bool' || a.type === b.type) return { code: `(${a.code} ${op} ${b.code})`, type: 'bool' };
+      return { code: `(${toF(a)} ${op} ${toF(b)})`, type: 'bool' };
+    }
+    num(a); num(b);
+    const ints = a.type === I && b.type === I;
+    if (['&', '|', '^', '<<', '>>', '>>>'].includes(op)) {
+      if (!ints) fail('bit operation on double');
+      if (op === '>>>') return { code: `int(uint(${a.code}) >> uint(${b.code} & 31))`, type: I };
+      if (op === '<<' || op === '>>') return { code: `(${a.code} ${op} (${b.code} & 31))`, type: I };
+      return { code: `(${a.code} ${op} ${b.code})`, type: I };
+    }
+    if (!ints) {
+      if (op === '%') return { code: `pf_fmod(${toF(a)}, ${toF(b)})`, type: D };
+      return { code: `(${toF(a)} ${op} ${toF(b)})`, type: D };
+    }
+    if (op === '/') return { code: `j_idiv(${a.code}, ${b.code})`, type: I };
+    if (op === '%') return { code: `j_imod(${a.code}, ${b.code})`, type: I };
+    return { code: `(${a.code} ${op} ${b.code})`, type: I };
+  }
+  function unary() {
+    const t = peek();
+    if (t && t.k === 'op') {
+      if (t.v === '-') { p++; const e = num(unary()); return { code: `(-${e.code})`, type: e.type }; }
+      if (t.v === '+') { p++; return num(unary()); }
+      if (t.v === '!') { p++; const e = unary(); if (e.type !== 'bool') fail('! needs a boolean'); return { code: `(!${e.code})`, type: 'bool' }; }
+      if (t.v === '~') { p++; const e = unary(); if (e.type !== I) fail('~ needs an int'); return { code: `(~${e.code})`, type: I }; }
+      if (t.v === '(' && peek(1) && peek(1).k === 'id' && ['int', 'double', 'float', 'long', 'short'].includes(peek(1).v) && isOp(')', 2)) {
+        const ty = peek(1).v; p += 3;
+        const e = num(unary());
+        if (ty === 'double' || ty === 'float') return { code: toF(e), type: D };
+        return { code: e.type === I ? e.code : `pf_toint(${e.code})`, type: I };
+      }
+    }
+    return primary();
+  }
+  function args() {
+    expect('(');
+    const out = [];
+    if (!isOp(')')) { out.push(ternary()); while (isOp(',')) { p++; out.push(ternary()); } }
+    expect(')');
+    return out;
+  }
+  // GLSL for a java.lang.Math / MathLib double function of float arguments
+  const FN = {
+    sin: 'sin', cos: 'cos', tan: 'tan', asin: 'asin', acos: 'acos', atan: 'atan', sinh: 'sinh', cosh: 'cosh', tanh: 'tanh', acosh: 'pf_acosh',
+    exp: 'exp', log: 'pf_log', log10: 'pf_log10', sqrt: 'pf_sqrt', cbrt: 'pf_cbrt', pow: 'pf_pow', floor: 'floor', ceil: 'ceil', rint: 'pf_rint',
+    hypot: 'pf_hypot', expm1: 'pf_expm1', log1p: 'pf_log1p', atan2: 'atan', fabs: 'abs', fmod: 'pf_fmod', frac: 'pf_frac', trunc: 'pf_trunc',
+    sqr: 'pf_sqr', erf: 'pf_erf', lgamma: 'pf_lgamma',
+  };
+  function call(name, as, qualifier) {
+    as.forEach(num);
+    const n = as.length;
+    const allInt = as.every(a => a.type === I);
+    const fl = as.map(toF).join(', ');
+    if (qualifier === 'Math') {
+      if (name === 'abs') return allInt ? { code: `abs(${as[0].code})`, type: I } : { code: `abs(${fl})`, type: D };
+      if (name === 'max' || name === 'min') return allInt ? { code: `${name}(${as.map(a => a.code).join(', ')})`, type: I } : { code: `${name}(${fl})`, type: D };
+      if (name === 'round') return { code: `pf_toint(floor(${fl} + 0.5))`, type: I };
+      if (name === 'signum') return { code: `sign(${fl})`, type: D };
+      if (name === 'toRadians') return { code: `(${fl} * ${glslNum(Math.PI / 180, D)})`, type: D };
+      if (name === 'toDegrees') return { code: `(${fl} * ${glslNum(180 / Math.PI, D)})`, type: D };
+      if (name === 'random') return { code: 'rnd()', type: D };
+      if (JAVA_MATH[name] && FN[name]) return { code: `${FN[name]}(${fl})`, type: D };
+      fail(`unknown function Math.${name}`);
+    }
+    if (!(name in MATHLIB_FNS)) fail(`unknown function ${name}`);
+    if (n === 0) fail(`${name} needs arguments`);
+    if (name === 'iabs') return { code: `abs(pf_toint(${fl}))`, type: I };
+    if (name === 'sign') return { code: `int(sign(${fl}))`, type: I };
+    if (name === 'iMax' || name === 'iMin') return { code: `${name === 'iMax' ? 'max' : 'min'}(${as.map(a => a.type === I ? a.code : `pf_toint(${a.code})`).join(', ')})`, type: I };
+    if (name === 'round') return { code: `floor(${fl} + 0.5)`, type: D };
+    if (name === 'max' || name === 'min') return { code: `${name}(${fl})`, type: D };
+    if (FN[name]) return { code: `${FN[name]}(${fl})`, type: D };
+    fail(`unknown function ${name}`);
+  }
+  function primary() {
+    const t = peek();
+    if (!t) fail('unexpected end');
+    if (t.k === 'num') { p++; return { code: glslNum(t.v, t.type), type: t.type }; }
+    if (t.k === 'op' && t.v === '(') { p++; const e = ternary(); expect(')'); return { code: `(${e.code})`, type: e.type }; }
+    if (t.k !== 'id') fail(`unexpected "${t.v}"`);
+    p++;
+    let name = t.v, qualifier = null;
+    if (name === 'true' || name === 'false') return { code: name, type: 'bool' };
+    while (isOp('.')) { p++; const n2 = peek(); if (!n2 || n2.k !== 'id') fail('name expected after "."'); p++; qualifier = name; name = n2.v; }
+    if (qualifier === 'MathLib') qualifier = null;
+    if (isOp('(')) return call(name, args(), qualifier);
+    if (qualifier === 'Math') {
+      if (name === 'PI') return { code: glslNum(Math.PI, D), type: D };
+      if (name === 'E') return { code: glslNum(Math.E, D), type: D };
+      fail(`unknown Math.${name}`);
+    }
+    if (LOCALS.has(name)) return { code: `v_${name}`, type: LOCALS.get(name) };
+    if (MATHLIB_CONSTS[name]) { const [ty, v] = MATHLIB_CONSTS[name]; return { code: glslNum(name === 'SMALL_EPSILON' ? 1e-30 : v, ty), type: ty }; }
+    fail(`unknown name ${name}`);
+  }
+  const e = ternary();
+  if (p < toks.length) fail(`unexpected "${peek().v}"`);
+  if (e.type === 'bool') fail('formula gives true / false, not a number');
+  return toF(e);
+}
+// the helpers compileFormulaGLSL's expressions call (Java semantics where GLSL's differ)
+export const PF_GLSL = `
+int pf_toint(float v) { if (isnan(v)) return 0; if (v >= 2147483647.0) return 2147483647; if (v <= -2147483648.0) return -2147483647 - 1; return int(v); }
+float pf_trunc(float v) { return v < 0.0 ? ceil(v) : floor(v); }
+float pf_frac(float v) { return v - pf_trunc(v); }
+float pf_fmod(float a, float b) { return a - b * pf_trunc(a / b); }
+float pf_sqr(float v) { return v * v; }
+float pf_nan() { return intBitsToFloat(0x7fc00000); }
+float pf_sqrt(float v) { return v < 0.0 ? pf_nan() : sqrt(v); }
+float pf_log(float v) { return v < 0.0 ? pf_nan() : v == 0.0 ? -3.4e38 : log(v); }
+float pf_log10(float v) { return pf_log(v) * 0.4342944819032518; }
+float pf_cbrt(float v) { return sign(v) * pow(abs(v), 1.0 / 3.0); }
+float pf_hypot(float a, float b) { return sqrt(a * a + b * b); }
+float pf_expm1(float v) { return abs(v) < 1e-5 ? v + 0.5 * v * v : exp(v) - 1.0; }
+float pf_log1p(float v) { return abs(v) < 1e-5 ? v - 0.5 * v * v : pf_log(1.0 + v); }
+float pf_acosh(float v) { return pf_log(v + sqrt(v * v - 1.0)); }
+float pf_rint(float v) { float f = floor(v), d = v - f; return d < 0.5 ? f : d > 0.5 ? f + 1.0 : (mod(f, 2.0) == 0.0 ? f : f + 1.0); }
+// Math.pow: a negative base only with a whole exponent (sign by its parity), 0^y as Java
+float pf_pow(float x, float y) {
+  if (y == 0.0) return 1.0;
+  if (x == 0.0) return y > 0.0 ? 0.0 : 3.4e38;
+  if (x > 0.0) return pow(x, y);
+  if (y != floor(y)) return pf_nan();
+  float r = pow(-x, y);
+  return mod(y, 2.0) == 1.0 ? -r : r;
+}
+float pf_erf(float x) {
+  float t = 1.0 / (1.0 + 0.5 * abs(x));
+  float ans = 1.0 - t * exp(-x * x - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
+  return x >= 0.0 ? ans : -ans;
+}
+float pf_lgamma(float x) {
+  float tmp = (x - 0.5) * log(x + 4.5) - (x + 4.5);
+  float ser = 1.0 + 76.18009173 / x - 86.50532033 / (x + 1.0) + 24.01409822 / (x + 2.0) - 1.231739516 / (x + 3.0) + 0.00120858003 / (x + 4.0) - 0.00000536382 / (x + 5.0);
+  return tmp + log(ser * sqrt(6.283185307179586));
+}
+`;

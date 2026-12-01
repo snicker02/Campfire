@@ -20,8 +20,7 @@
   "coerce vec3 ->": 1,
   "unknown function hsv2rgb": 1,
   "unknown identifier Mathc": 24,
-  "float %": 1,
-  "helper uses template": 7
+  "float %": 1
  },
  "validate": [
   {
@@ -211,12 +210,20 @@
    "why": "pt0 z=false gpu=0.89785,-0.045794,0.050000,0.45530,-1.0000,-1.0000,-1.0000 cpu=0.86553,0.037126,0.050000,0.45530,-1.0000,-1.0000,-1.0000"
   },
   {
+   "name": "post_depth",
+   "key": "PostDepthFunc",
+   "ok": false,
+   "zAdd": false,
+   "match": 0.046875,
+   "why": "pt1 z=false gpu=-2.5041,1.7999,2.2104,0.85703,-1.0000,-1.0000,-1.0000 cpu=-2.3703,1.7113,2.0790,0.85703,-1.0000,-1.0000,-1.0000"
+  },
+  {
    "name": "post_point_symmetry_wf",
    "key": "PostPointSymmetryWFFunc",
    "ok": false,
    "zAdd": false,
    "match": 0.875,
-   "why": "pt1 z=false gpu=1.2689,1.3718,0.99568,0.85703,-1.0000,-1.0000,-1.0000 cpu=0.49554,-0.81826,0.99568,0.85703,-1.0000,-1.0000,-1.0000"
+   "why": "pt1 z=false gpu=0.69180,1.2161,0.78697,0.85703,-1.0000,-1.0000,-1.0000 cpu=0.64929,-0.24068,0.78697,0.85703,-1.0000,-1.0000,-1.0000"
   },
   {
    "name": "pre_blur",
@@ -575,7 +582,7 @@
    "ok": false,
    "zAdd": false,
    "match": 0,
-   "why": "pt0 z=false gpu=0.88620,-0.33545,0.24923,0.45530,-1.0000,-1.0000,-1.0000 cpu=1.1078,-0.41931,0.31154,0.45530,-1.0000,-1.0000,-1.0000"
+   "why": "pt0 z=false gpu=0.72434,-0.40281,0.24646,0.45530,-1.0000,-1.0000,-1.0000 cpu=0.90543,-0.50352,0.30808,0.45530,-1.0000,-1.0000,-1.0000"
   },
   {
    "name": "pre_prepost_affine",
@@ -692,6 +699,41 @@
    "why": "pt0 z=true gpu=0.62004,-1.1759,0.29923,0.45530,-1.0000,-1.0000,-1.0000 cpu=0.62004,-1.1759,0.24923,0.45530,-1.0000,-1.0000,-1.0000"
   },
   {
+   "name": "post_depth",
+   "key": "auto:PostDepthFunc|auto",
+   "ok": false,
+   "zAdd": false,
+   "match": 0,
+   "why": "pt0 z=false gpu=1.8529,-1.0304,0.63047,0.45530,-1.0000,-1.0000,-1.0000 cpu=2.0148,-0.96306,0.63324,0.45530,-1.0000,-1.0000,-1.0000"
+  },
+  {
+   "name": "dc_randomoctree",
+   "key": "auto:DC_RandomOctreeFunc|auto|j2gpu",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.625,
+   "why": "stat p0c4 D=0.159 n=2048/2048 q10 21.00/14.00 q50 cpu=121.0 gpu=83.00 q90 219.0/219.0 spread=198"
+  },
+  {
+   "name": "dc_turbulence",
+   "key": "auto:DC_TurbulenceFunc|auto|j2gpu",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.625,
+   "why": "stat p0c4 D=0.110 n=2048/2048 q10 27.00/24.00 q50 cpu=47.00 gpu=42.00 q90 88.00/81.00 spread=61.0"
+  },
+  {
+   "name": "dc_voronoise",
+   "key": "auto:DC_VoronoiseFunc|auto|j2gpu",
+   "ok": false,
+   "zAdd": false,
+   "stat": true,
+   "match": 0.625,
+   "why": "stat p0c4 D=0.112 n=2048/2048 q10 32.00/49.00 q50 cpu=118.0 gpu=127.0 q90 212.0/208.0 spread=180"
+  },
+  {
    "name": "glsl_randomoctree",
    "key": "auto:GLSLRandomOctreeFunc|auto|j2gpu",
    "ok": false,
@@ -717,6 +759,14 @@
    "stat": true,
    "match": 0.625,
    "why": "stat p0c4 D=0.454 n=2048/2048 q10 33.00/64.00 q50 cpu=139.0 gpu=255.0 q90 248.0/255.0 spread=215"
+  },
+  {
+   "name": "post_depth",
+   "key": "auto:PostDepthFunc|auto|j2gpu",
+   "ok": false,
+   "zAdd": false,
+   "match": 0,
+   "why": "pt0 z=false gpu=1.8529,-1.0304,0.63047,0.45530,-1.0000,-1.0000,-1.0000 cpu=2.0148,-0.96306,0.63324,0.45530,-1.0000,-1.0000,-1.0000"
   }
  ]
 }
