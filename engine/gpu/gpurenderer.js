@@ -301,7 +301,8 @@ export class GPURenderer {
       gl.uniform1f(u.uDens2, L.density < 1 ? L.density * L.density : 1);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       L.cur ^= 1;
-      // plot
+      // plot (not while every walker is still warming up: the first FUSE + 1 passes can't plot anything)
+      if (this.passCount <= FUSE) continue;
       const Q = this.plotProg, q = Q.u;
       gl.useProgram(Q.pr);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.blendEquation(gl.FUNC_ADD);
