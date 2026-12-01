@@ -218,7 +218,7 @@ export class HashSet extends Set {
 export const Arrays = {
   fill(a, x, y, z) { if (z === undefined) a.fill(x); else a.fill(z, x, y); },
   asList: (...a) => new ArrayList(a.length === 1 && Array.isArray(a[0]) ? a[0] : a),
-  copyOf: (a, n) => { const r = a.slice(0, n); while (r.length < n) r.push(typeof a[0] === 'number' ? 0 : null); return r; },
+  copyOf: (a, n) => { if (ArrayBuffer.isView(a)) { const r = new a.constructor(n); r.set(a.length > n ? a.subarray(0, n) : a); return r; } const r = a.slice(0, n); while (r.length < n) r.push(typeof a[0] === 'number' ? 0 : null); return r; },
   copyOfRange: (a, f, t) => a.slice(f, t),
   sort: (a, x, y) => { if (typeof x === 'number') { const s = a.slice(x, y).sort((p, q) => p - q); for (let i = 0; i < s.length; i++) a[x + i] = s[i]; } else a.sort(typeof x === 'function' ? x : (p, q) => p - q); },
   equals: (a, b) => a.length === b.length && a.every((v, i) => v === b[i]),
