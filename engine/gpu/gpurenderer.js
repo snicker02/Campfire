@@ -112,7 +112,7 @@ export class GPURenderer {
     const gl = this.gl;
     if (!gl) return;
     for (const L of this.layers || []) {
-      [...L.s0, ...L.s1, L.p0, ...L.p1, L.parTex, L.nextTex, L.palTex].forEach(t => t && gl.deleteTexture(t));
+      [...L.s0, ...L.s1, ...(L.s4 || []), L.p0, ...L.p1, L.parTex, L.nextTex, L.palTex].forEach(t => t && gl.deleteTexture(t));
       L.fb.forEach(f => gl.deleteFramebuffer(f));
     }
     for (const T of this.tiles || []) { gl.deleteTexture(T.tex); gl.deleteFramebuffer(T.fb); }
@@ -167,11 +167,17 @@ export class GPURenderer {
         const s1 = [this.tex(SW, SH, gl.RGBA32F, gl.RGBA, init1), this.tex(SW, SH, gl.RGBA32F, gl.RGBA, init1)];
         // p1 = (plot colour, variation state x3); it ping-pongs too, because the state is read back
         const p0 = this.tex(SW, SH, gl.RGBA32F, gl.RGBA), p1 = [this.tex(SW, SH, gl.RGBA32F, gl.RGBA), this.tex(SW, SH, gl.RGBA32F, gl.RGBA)];
-        const fb = [this.fbo([s0[1], s1[1], p0, p1[1]]), this.fbo([s0[0], s1[0], p0, p1[0]])];
+        // state slots 3..6 (variations that remember more): a fifth render target, ping-ponged like p1
+        let s4 = null;
+        if (pk.stateExtra) {
+          if ((gl.getParameter(gl.MAX_DRAW_BUFFERS) | 0) < 5 || (gl.getParameter(gl.MAX_COLOR_ATTACHMENTS) | 0) < 5) throw new Error('this GPU has 4 render targets; the flame needs more variation state than that (CPU)');
+          s4 = [this.tex(SW, SH, gl.RGBA32F, gl.RGBA), this.tex(SW, SH, gl.RGBA32F, gl.RGBA)];
+        }
+        const fb = s4 ? [this.fbo([s0[1], s1[1], p0, p1[1], s4[1]]), this.fbo([s0[0], s1[0], p0, p1[0], s4[0]])] : [this.fbo([s0[1], s1[1], p0, p1[1]]), this.fbo([s0[0], s1[0], p0, p1[0]])];
         const parTex = this.tex(PAR_W, pk.parH, gl.R32F, gl.RED, pk.par);
         const nextTex = this.tex(TABLE, pk.nXf, gl.R32F, gl.RED, pk.next);
         const palTex = this.tex(256, 1, gl.RGBA32F, gl.RGBA, pk.pal);
-        this.layers.push({ prog, s0, s1, p0, p1, fb, cur: 0, parTex, nextTex, palTex, weight: L.weight, density: L.density, key: layerKey(flame, L) });
+        this.layers.push({ prog, s0, s1, s4, p0, p1, fb, cur: 0, parTex, nextTex, palTex, weight: L.weight, density: L.density, key: layerKey(flame, L) });
       }
       if (!this.layers.length) { this.lastError = 'nothing to render'; return false; }
     } catch (e) {
@@ -290,11 +296,13 @@ export class GPURenderer {
       gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, L.palTex);
       gl.uniform1i(u.uS0, 0); gl.uniform1i(u.uS1, 1); gl.uniform1i(u.uPar, 2); gl.uniform1i(u.uNext, 3); gl.uniform1i(u.uS3, 4);
       if (u.uPalI) gl.uniform1i(u.uPalI, 5);
+      if (L.s4) { gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, L.s4[L.cur]); gl.uniform1i(u.uS4, 6); }
       gl.uniform1ui(u.uSeed, seed);
       gl.uniform1f(u.uDens2, L.density < 1 ? L.density * L.density : 1);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       L.cur ^= 1;
-      // plot
+      // plot (not while every walker is still warming up: the first FUSE + 1 passes can't plot anything)
+      if (this.passCount <= FUSE) continue;
       const Q = this.plotProg, q = Q.u;
       gl.useProgram(Q.pr);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.blendEquation(gl.FUNC_ADD);

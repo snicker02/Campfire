@@ -202,6 +202,8 @@ export const GPU_TABLES = {
   cut_fun(f) { return cutOffset(f); },
   cut_spots(f) { return cutOffset(f); },
   dc_cracklep_wf(f) { return GPU_TABLES.crackle(f); },
+  // dc_perlin: the noise tables, laid out as crackle's (its noise reads them at the same offsets)
+  dc_perlin(f) { return GPU_TABLES.crackle({ C: Array.from({ length: 21 }, () => Array.from({ length: 21 }, () => [0, 0])) }); },
   // header (64): rot, m, mi, u, ui (9 each), nOps, nRep, idRep, ref x y z, na nb nc la lb lc, mode;
   // then per operation W (9), w (3), its representative; then per representative A (9), b (3)
   space_group(f) {

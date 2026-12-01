@@ -32,9 +32,11 @@ function quadProblems(v) {
 const EPS = 1e-8;
 export const PAR_W = 4096;
 export const TABLE = 1024;
-export const FUSE = 43;
+export const FUSE = 256;
 
-export const MAX_STATE = 3; // per-walker floats for variations that remember something between iterations
+export const MAX_STATE = 7; // per-walker floats for variations that remember something between iterations: 3 in the
+// plot texture's spare channels, 4 more in a fifth render target that only layers needing them get (STATE_EXTRA)
+export const STATE_BASE = 3;
 
 // variations whose GPU code covers only some of their settings: the rest render on the CPU
 const BUDDHA = { test: (p) => Math.round(Number(p.buddhabrot_mode) || 0) > 0, why: 'buddhabrot mode' };
@@ -53,12 +55,15 @@ const RINGER_HIDE = { test: (p) => Math.round(Number(p.hide_inner) || 0) !== 0, 
 // show a faint fill in some stripe gaps that the CPU doesn't have (cause not found yet): striped nBlur stays on the CPU
 // mandelbrot with max_points > 0 keeps a growing list of start points (one per CPU instance)
 const MANDEL_POINTS = { test: (p) => Math.round(Number(p.max_points) || 0) > 0, why: 'max_points (a growing point list)' };
+// point_mirror_symmetry's side crop puts a cropped point on a random one of its last buffer_size points (up to 48
+// numbers): more than a walker keeps
+const PMS_CROP = { test: (p) => Math.round(Number(p['side crop enable'] === undefined ? 1 : p['side crop enable'])) === 1, why: 'side crop (remembers its last points)' };
 const NBLUR_STRIPES = { test: (p) => Math.round(Number(p.numStripes) || 0) !== 0, why: 'stripes' };
 // a DrawFunc whose primitive table would pass DRAW_MAX numbers (mandala at a large width)
 const DRAWN = { test: (p) => { const n = turtleSize(p.__name, p); return !(n > 0) || n > DRAW_MAX; }, why: 'too many shapes for the GPU' };
 export const CPU_ONLY_WHEN = {
   curliecue: DRAWN, gpattern: DRAWN, mandala: DRAWN, mandala2: DRAWN, pointgrid_wf: DRAWN, pointgrid3d_wf: DRAWN, szubieta: DRAWN, sunflower: DRAWN,
-  ringer: RINGER_HIDE, nBlur: NBLUR_STRIPES, mandelbrot: MANDEL_POINTS,
+  ringer: RINGER_HIDE, nBlur: NBLUR_STRIPES, mandelbrot: MANDEL_POINTS, point_mirror_symmetry: PMS_CROP,
   koch_js: TURTLE, hilbert_js: TURTLE, dragon_js: TURTLE, gosperisland_js: TURTLE, htree_js: TURTLE, tree_js: TURTLE, rsquares_js: TURTLE, brownian_js: TURTLE, dla_wf: TURTLE, snowflake_wf: TURTLE,
   // the fract_* buddhabrot mode follows one orbit per walker (current and start point, count, a flag): more state
   // than a GPU walker carries (MAX_STATE); the normal mode is on the GPU (tools/jwf_more/make_gpu_fract.mjs)
@@ -85,7 +90,7 @@ export function gpuUnsupportedReason(flame) {
       const gs = resolveName(v.name) === QUAD_NAME ? quadSubs(v).map(s => GPU_VARS[resolveName(s.name)]) : [GPU_VARS[resolveName(v.name)]];
       for (const g of gs) if (g && g.state) st += g.state.length;
     }
-    if (st > MAX_STATE) bad.add('more than ' + MAX_STATE + ' state values (dc_dmodulus, ...) in one layer');
+    if (st > MAX_STATE) bad.add('more than ' + MAX_STATE + ' state values (dc_dmodulus, post_point_crop, ...) in one layer');
     for (const xf of [...L.xforms, ...L.finalXForms]) {
       const ct = xf.colorType;
       if (ct && !COLOR_TYPES.includes(ct)) bad.add('color type ' + ct);
@@ -300,7 +305,7 @@ export function packLayer(flame, L) {
     const c = L.palette[i] || [0, 0, 0];
     pal[i * 4] = c[0] * 200.0 / 256.0; pal[i * 4 + 1] = c[1] * 200.0 / 256.0; pal[i * 4 + 2] = c[2] * 200.0 / 256.0; pal[i * 4 + 3] = 1;
   }
-  return { par, parH: h, next, nXf: n, xfs, fin, pal, stateInit: st.init };
+  return { par, parH: h, next, nXf: n, xfs, fin, pal, stateInit: st.init, stateExtra: st.init.length > STATE_BASE };
 }
 
 // ------------------------------------------------------------------ the v1.15 colour types (engine/colortypes.js)
@@ -390,7 +395,7 @@ const fmtF = (v) => { const t = String(Number(v)); return /[.eE]/.test(t) ? t : 
 // @TB@ its table, @XF:..@ the transform's coefficients
 const XFI = { a: 0, b: 2, c: 4, d: 1, e: 3, f: 5 };
 function fillCode(code, b, amt, poff, params, slot, tb) {
-  return code.replace(/@XF:(p?)([a-f])@/g, (m, q, l) => P(b + (q ? 18 : 0) + XFI[l])).replace(/@ST([0-2])@/g, (m, i) => 'W_st' + (slot + +i)).replace(/@TB@/g, String(tb)).replace(/@AMT@/g, amt).replace(/@P:([^@]+)@/g, (m, pn) => P(poff + params.indexOf(pn)));
+  return code.replace(/@XF:(p?)([a-f])@/g, (m, q, l) => P(b + (q ? 18 : 0) + XFI[l])).replace(/@ST([0-6])@/g, (m, i) => 'W_st' + (slot + +i)).replace(/@TB@/g, String(tb)).replace(/@AMT@/g, amt).replace(/@P:([^@]+)@/g, (m, pn) => P(poff + params.indexOf(pn)));
 }
 // quad_cf: each quadrant variation the point is in adds into a fresh S_p (the quadrants' sum in q_s), then the
 // average (or quad's mode 1) goes onto what the transform's earlier variations left (as QuadCFFunc.transform)
@@ -456,7 +461,7 @@ function xformFunc(name, x, preserveZ) {
       if (preserveZ && v.g.zAdd) code += '\nS_pz += @AMT@ * S_z;';
       // xform->a..f = x' = a*x + b*y + c, y' = d*x + e*y + f  (coefs[0..5] = 00 01 10 11 20 21)
       const XFI = { a: 0, b: 2, c: 4, d: 1, e: 3, f: 5 };
-      code = code.replace(/@XF:(p?)([a-f])@/g, (m, q, l) => P(b + (q ? 18 : 0) + XFI[l])).replace(/@ST([0-2])@/g, (m, i) => 'W_st' + (v.slot + +i)).replace(/@TB@/g, String(v.tb)).replace(/@AMT@/g, P(v.off)).replace(/@P:([^@]+)@/g, (m, pn) => P(v.off + 1 + v.g.params.indexOf(pn)));
+      code = code.replace(/@XF:(p?)([a-f])@/g, (m, q, l) => P(b + (q ? 18 : 0) + XFI[l])).replace(/@ST([0-6])@/g, (m, i) => 'W_st' + (v.slot + +i)).replace(/@TB@/g, String(v.tb)).replace(/@AMT@/g, P(v.off)).replace(/@P:([^@]+)@/g, (m, pn) => P(v.off + 1 + v.g.params.indexOf(pn)));
       lines.push('  {', code.split('\n').map(l => '    ' + l).join('\n'), '  }');
       if (gi === 0) lines.push('  precalc(); S_useRgb = false;');
     }
@@ -485,6 +490,7 @@ function xformFunc(name, x, preserveZ) {
 
 export function iterateShader(flame, packed) {
   const preserveZ = !!flame.preserveZ;
+  const xst = !!packed.stateExtra; // a fifth render target for state slots 3..6
   const helpers = new Set();
   const funcs = [];
   const addFn = (v) => { if (v.g.fn) helpers.add(v.g.fn); for (const s of v.subs || []) if (s.g.fn) helpers.add(s.g.fn); };
@@ -495,13 +501,13 @@ export function iterateShader(flame, packed) {
   const opac = packed.xfs.map((x, i) => `${i ? 'else ' : ''}if (k == ${i}) op = ${P(x.base + 39)};`).join(' ');
   return `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
-uniform sampler2D uS0, uS1, uPar, uNext, uS3, uPalI;
+uniform sampler2D uS0, uS1, uPar, uNext, uS3, uPalI${xst ? ', uS4' : ''};
 uniform uint uSeed;
 uniform float uDens2;
 layout(location=0) out vec4 o0;
 layout(location=1) out vec4 o1;
 layout(location=2) out vec4 o2;
-layout(location=3) out vec4 o3;
+layout(location=3) out vec4 o3;${xst ? '\nlayout(location=4) out vec4 o4;' : ''}
 uint g_s;
 float rnd() {
   g_s = g_s * 747796405u + 2891336453u;
@@ -518,7 +524,7 @@ ${RGB_GLSL}
 float S_x, S_y, S_z, S_px, S_py, S_pz, S_pal, S_r2, S_r, S_rinv, S_phi, S_theta, S_x0, S_y0, S_z0;
 bool S_doHide, S_useRgb;
 float S_cR, S_cG, S_cB, S_cA;   // a direct colour, 0..1 (__colorR ...)
-float W_st0, W_st1, W_st2;   // per-walker variation state, kept in o3.yzw
+float W_st0, W_st1, W_st2, W_st3, W_st4, W_st5, W_st6;   // per-walker variation state: o3.yzw, then o4 (layers with more)
 float T_x, T_y, T_z, T_col, T_rgb; bool T_hide;
 void precalc() {
   S_r2 = S_x * S_x + S_y * S_y; S_r = sqrt(S_r2); S_rinv = 1.0 / S_r;
@@ -530,7 +536,7 @@ bool bad(float v) { return isnan(v) || isinf(v); }
 void main() {
   ivec2 id = ivec2(gl_FragCoord.xy);
   vec4 s0 = texelFetch(uS0, id, 0), s1 = texelFetch(uS1, id, 0), s3 = texelFetch(uS3, id, 0);
-  W_st0 = s3.y; W_st1 = s3.z; W_st2 = s3.w;
+  W_st0 = s3.y; W_st1 = s3.z; W_st2 = s3.w;${xst ? ' vec4 s4 = texelFetch(uS4, id, 0); W_st3 = s4.x; W_st4 = s4.y; W_st5 = s4.z; W_st6 = s4.w;' : ' W_st3 = 0.0; W_st4 = 0.0; W_st5 = 0.0; W_st6 = 0.0;'}
   g_s = uint(id.x) | (uint(id.y) << 12);
   g_s = g_s * 747796405u + 2891336453u ^ uSeed; rnd(); g_s ^= uSeed * 2654435761u; rnd();
   float px = s0.x, py = s0.y, pz = s0.z, pcol = s0.w;
@@ -574,7 +580,7 @@ void main() {
   o0 = vec4(px, py, pz, pcol);
   o1 = vec4(float(xf), fuse, prgb, (phide ? 1.0 : 0.0) + 2.0 * nbad);
   o2 = vec4(qx, qy, qz, plot ? 1.0 : 0.0);
-  o3 = vec4(qrgb, W_st0, W_st1, W_st2);
+  o3 = vec4(qrgb, W_st0, W_st1, W_st2);${xst ? '\n  o4 = vec4(W_st3, W_st4, W_st5, W_st6);' : ''}
 }
 `;
 }

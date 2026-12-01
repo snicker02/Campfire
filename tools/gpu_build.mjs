@@ -48,10 +48,14 @@ for (const f of fs.readdirSync(path.join(root, 'tools/gpu_manual')).filter(f => 
   const sets = [...txt.matchAll(/^\/\/ set:([^\n]*)/mg)].map(m => JSON.parse(m[1]));
   // "// table": the code reads TABLE(i), numbers its CPU instance computes (engine/gpu/gputables.js)
   const table = /^\/\/ table\b/m.test(txt) || undefined;
-  manual.push({ table, cls: passCls.get(name), name, gpu: true, manual: true, code, codeZ: zx ? code + '\n' + zx[1] : code, fn, inv, state: st ? st[1].trim().split(/\s+/).map(Number) : undefined, stateReset: sr ? sr[1].trim().split(/\s+/).map(Number) : undefined, loose: /^\/\/ loose\b/m.test(txt) || undefined, reseed: (txt.match(/^\/\/ reseed:\s*(\S+)/m) || [])[1], tableInst: /^\/\/ tableinst\b/m.test(txt) || undefined, sets: sets.length ? sets : undefined });
+  manual.push({ table, cls: passCls.get(name), name, gpu: true, manual: true, code, codeZ: zx ? code + '\n' + zx[1] : code, fn, inv, state: st ? st[1].trim().split(/\s+/).map(Number) : undefined, stateReset: sr ? sr[1].trim().split(/\s+/).map(Number) : undefined, loose: /^\/\/ loose\b/m.test(txt) || undefined, reseed: (txt.match(/^\/\/ reseed:\s*(\S+)/m) || [])[1], tableInst: /^\/\/ tableinst\b/m.test(txt) || undefined, skipDefault: /^\/\/ skipdefault\b/m.test(txt) || undefined, sets: sets.length ? sets : undefined });
 }
 const CHECK = process.env.GPU_CHECK ? new Set(process.env.GPU_CHECK.split(',')) : null; // check these variations only (manual snippets and dump entries; 'all' = every manual snippet), write nothing
 const L0 = srcs.flatMap(f => fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse));
+// hand-written snippets that go before JWildfire's own code (checked on more parameter sets than it): the crops
+// that remember their last point (post_smartcrop's JWildfire code is checked only at its defaults)
+const MANUAL_FIRST = new Set(['post_smartcrop', 'post_point_crop']);
+for (let i = L0.length - 1; i >= 0; i--) if (MANUAL_FIRST.has(L0[i].name) && !L0[i].auto && manual.some(m => m.name === L0[i].name)) L0.splice(i, 1);
 const L = (CHECK ? [...manual, ...L0.filter(x => !x.auto), ...L0.filter(x => x.auto)].filter(x => CHECK.has(x.name) || (CHECK.has('all') && x.manual)) : [...L0.filter(x => !x.auto), ...manual, ...L0.filter(x => x.auto)]).filter(x => x.gpu && x.code && x.name);
 for (const x of L) { x.key = x.cls + (x.auto ? '|auto' : x.manual ? '|manual' : '') + (x.src ? '|' + x.src : ''); x.cls = x.cls.replace(/^auto:/, ''); }
 // hand-written replacements (same C dialect) where JWildfire's own GPU code differs from its Java code;
@@ -104,9 +108,9 @@ for (const x of L) {
     .replace(/(color\s*=\s*\w+_getRGBColor\s*\([^;]*\);)/, '$1{int3 _dcg=dbl2int(color);z=greyscale((float)_dcg.x,(float)_dcg.y,(float)_dcg.z);}');
   x.code = fix(x.code); if (x.codeZ) x.codeZ = fix(x.codeZ);
 }
-// post_smartcrop: more state than a walker carries. dc_butterflies: its j2gpu version passes the per-point check
+// dc_butterflies: its j2gpu version passes the per-point check
 // (92%), but whole renders differ visibly (a larger central flower: escape counts near the boundary)
-const EXCLUDE = new Set(['post_smartcrop', 'dc_butterflies']);
+const EXCLUDE = new Set(['dc_butterflies']);
 const cands = [], fails = {};
 for (const x of L) {
   const info = variationInfo(x.name);
@@ -134,7 +138,7 @@ for (const x of L) {
       cands.push({ ...base, key: x.key + '|inv', pp: 'inv', inv: true, prio: -1, code: iv.body, codeZ: iv.body, uses: iv.uses });
       continue;
     }
-    cands.push({ key: x.key, auto: !!x.auto, manual: !!x.manual, state: x.state, stateReset: x.stateReset, sets: x.sets, loose: x.loose, reseed: x.reseed, tableInst: x.tableInst, table: x.table, tableFields: x.tableFields, name: x.name, cls: x.cls, prio, params, code: a.body, codeZ: b.body, fn: h.glsl, uses: a.uses });
+    cands.push({ key: x.key, auto: !!x.auto, manual: !!x.manual, state: x.state, stateReset: x.stateReset, sets: x.sets, loose: x.loose, reseed: x.reseed, tableInst: x.tableInst, skipDefault: x.skipDefault, table: x.table, tableFields: x.tableFields, name: x.name, cls: x.cls, prio, params, code: a.body, codeZ: b.body, fn: h.glsl, uses: a.uses });
   } catch (e) {
     if (x.manual) console.log('manual: translate', x.name, e.message);
     const k = e instanceof Unsupported ? e.message.split(' ').slice(0, 3).join(' ') : 'CRASH ' + e.message;

@@ -5,8 +5,8 @@ import { FlameIterator } from '../engine/iterator.js';
 import { toneMap, achievedDensity } from '../engine/tonemap.js';
 import { GPURenderer } from '../engine/gpu/gpurenderer.js';
 const W = 320, H = 240; let DENS = 40;
-function cpuRender(flame) {
-  const it = new FlameIterator(flame, W, H, 1234);
+function cpuRender(flame, seed = 1234) {
+  const it = new FlameIterator(flame, W, H, seed);
   const v = it.view, acc = new Float64Array(v.rasterW * v.rasterH * 4);
   const target = DENS * v.rasterW * v.rasterH / v.os;
   while (it.samples < target) it.iterate(20000, acc);
@@ -42,7 +42,9 @@ window.compare = async (files) => {
     const fl = parseFlames(await (await fetch('../examples/' + f)).text()).flames[0]; if (window.MOD) window.MOD(fl);
     try {
       const t0 = performance.now(); const c = cpuRender(fl); const t1 = performance.now();
-      const g = await gpuRender(fl); const t2 = performance.now();
+      // window.CPU2: compare against a second CPU render (another seed) instead: the noise floor of the measures
+      const g = window.CPU2 ? cpuRender(fl, 98765) : await gpuRender(fl); const t2 = performance.now();
+      if (window.CPU2) window.LASTG = window.LASTC;
       const a = lum(c, 40, 30), b = lum(g, 40, 30);
       const k = corr(a, b), kc = corr(chroma(c, 40, 30), chroma(g, 40, 30));
       let mad = 0; for (let i = 0; i < a.length; i++) mad += Math.abs(a[i] - b[i]); mad /= a.length;
