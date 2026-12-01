@@ -32,7 +32,7 @@ function quadProblems(v) {
 const EPS = 1e-8;
 export const PAR_W = 4096;
 export const TABLE = 1024;
-export const FUSE = 43;
+export const FUSE = 256;
 
 export const MAX_STATE = 7; // per-walker floats for variations that remember something between iterations: 3 in the
 // plot texture's spare channels, 4 more in a fifth render target that only layers needing them get (STATE_EXTRA)

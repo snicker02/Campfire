@@ -44,6 +44,7 @@ window.compare = async (files) => {
       const t0 = performance.now(); const c = cpuRender(fl); const t1 = performance.now();
       // window.CPU2: compare against a second CPU render (another seed) instead: the noise floor of the measures
       const g = window.CPU2 ? cpuRender(fl, 98765) : await gpuRender(fl); const t2 = performance.now();
+      if (window.CPU2) window.LASTG = window.LASTC;
       const a = lum(c, 40, 30), b = lum(g, 40, 30);
       const k = corr(a, b), kc = corr(chroma(c, 40, 30), chroma(g, 40, 30));
       let mad = 0; for (let i = 0; i < a.length; i++) mad += Math.abs(a[i] - b[i]); mad /= a.length;
