@@ -121,7 +121,7 @@ void main() {
   float S_phi = atan(S_x, S_y); float S_theta = 0.5 * PI - S_phi; if (S_theta > PI) S_theta -= 2.0 * PI;
   ${(c.state || []).map((v, i) => `float W_st${i} = ${Number(v).toFixed(8)};`).join(' ')}
   {
-${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) => `uX[${(q ? 6 : 0) + 'abcdef'.indexOf(l)}]`).replace(/@TB@/g, '0').replace(/@AMT@/g, 'uP[0]').replace(/@P:([^@]+)@/g, (m, p) => `uP[${1 + pn.indexOf(p)}]`)}
+${body.replace(/@ST([0-6])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) => `uX[${(q ? 6 : 0) + 'abcdef'.indexOf(l)}]`).replace(/@TB@/g, '0').replace(/@AMT@/g, 'uP[0]').replace(/@P:([^@]+)@/g, (m, p) => `uP[${1 + pn.indexOf(p)}]`)}
   }
   o0 = vec4(S_px, S_py, S_pz, S_pal); o1 = vec4(S_x, S_y, S_z, S_doHide ? 1.0 : 0.0);
   o2 = S_useRgb ? vec4(1.0, float(c_dc8(S_cR)), float(c_dc8(S_cG)), float(c_dc8(S_cB))) : vec4(0.0);
@@ -289,7 +289,8 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
     } catch (e) { res.match = 0; res.ok = false; res.why = String(e.message || e).slice(0, 300); }
     return res;
     };
-    const sets = [null, ...(c.sets || [])];
+    // "// skipdefault": the variation's defaults render on the CPU (glslgen.js CPU_ONLY_WHEN), so only its sets are checked
+    const sets = c.skipDefault && c.sets && c.sets.length ? [...c.sets] : [null, ...(c.sets || [])];
     let first = null;
     for (let si = 0; si < sets.length; si++) {
       const r = evalSet(sets[si], first ? first.zAdd : undefined);

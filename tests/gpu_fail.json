@@ -6,10 +6,10 @@
   "unknown identifier varpar": 2,
   "bitwise on non-int": 3,
   "unknown param scatterarea": 1,
-  "helper (": 4,
   "return in variation": 3,
   "expected ) got": 1,
   "unknown param freqx": 1,
+  "helper (": 3,
   "unknown function RANDINT": 1,
   "unknown identifier Jacobi_elliptic_result": 3,
   "helper param type": 7,
@@ -442,24 +442,6 @@
    "zAdd": false,
    "match": 0,
    "why": "hide pt0"
-  },
-  {
-   "name": "dc_butterflies",
-   "key": "DC_ButerfliesFunc|gatan",
-   "ok": false,
-   "zAdd": false,
-   "stat": true,
-   "match": 0.609375,
-   "why": "stat p0c0 D=0.310 n=2048/2048 q10 -0.3262/-0.5539 q50 cpu=-0.004507 gpu=0.1021 q90 0.3112/0.7465 spread=0.637"
-  },
-  {
-   "name": "dc_butterflies",
-   "key": "DC_ButerfliesFunc",
-   "ok": false,
-   "zAdd": false,
-   "stat": true,
-   "match": 0.609375,
-   "why": "stat p0c0 D=0.310 n=2048/2048 q10 -0.3262/-0.5539 q50 cpu=-0.004507 gpu=0.1021 q90 0.3112/0.7465 spread=0.637"
   },
   {
    "name": "dc_circuits",
