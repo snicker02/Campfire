@@ -107,6 +107,8 @@ export const Float = { MAX_VALUE: 3.4028234663852886e38, MIN_VALUE: 1.4012984643
 export const Integer = { MAX_VALUE: 2147483647, MIN_VALUE: -2147483648, hashCode: (x) => x | 0, valueOf: (x) => x | 0, signum: (x) => (x > 0) - (x < 0), bitCount: (x) => { x = x | 0; let c = 0; while (x) { x &= x - 1; c++; } return c; } };
 export const Long = { MAX_VALUE: 9223372036854775807, MIN_VALUE: -9223372036854775808 };
 export const System = {
+  currentTimeMillis: () => Date.now(),   // brownian_js with seed 0
+  nanoTime: () => Math.round(performance.now() * 1e6),
   arraycopy(src, sp, dst, dp, n) {
     if (src === dst && sp < dp) { for (let i = n - 1; i >= 0; i--) dst[dp + i] = src[sp + i]; }
     else for (let i = 0; i < n; i++) dst[dp + i] = src[sp + i];
