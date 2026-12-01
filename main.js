@@ -15,7 +15,7 @@ import { traceContours, contoursSVG } from './engine/relief.js';
 import { COLOR_TYPES } from './engine/colortypes.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.7.7';
+const VERSION = '0.7.8';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -494,10 +494,15 @@ document.querySelectorAll('#triMode button').forEach(b => b.addEventListener('cl
   if (!app.showTriangles) app.toggleTriangles();
 }));
 
+// "Scatter new transforms" (on by default, remembered): a new transform at half size and a random offset, a duplicate
+// shifted by 0.1; off: a new transform is the identity and a duplicate an exact copy in the same place
+try { app.xfScatter = localStorage.getItem('campfire.xfScatter') !== '0'; } catch (e) { app.xfScatter = true; }
+$('cbXfScatter').checked = app.xfScatter;
+$('cbXfScatter').addEventListener('change', () => { app.xfScatter = $('cbXfScatter').checked; try { localStorage.setItem('campfire.xfScatter', app.xfScatter ? '1' : '0'); } catch (e) { } });
 $('bAddXf').onclick = () => {
   const L = app.layer();
   const xf = newXForm({ weight: 0.5, color: Math.random(), variations: [newVariation('linear3D', 1)] });
-  xf.coefs = [0.5, 0, 0, 0.5, +(Math.random() - 0.5).toFixed(3), +(Math.random() - 0.5).toFixed(3)];
+  xf.coefs = app.xfScatter ? [0.5, 0, 0, 0.5, +(Math.random() - 0.5).toFixed(3), +(Math.random() - 0.5).toFixed(3)] : identity6();
   L.xforms.push(xf);
   app.sel = { kind: 'x', i: L.xforms.length - 1 };
   buildAll(); overlay.draw(); changed('render', true);
@@ -506,7 +511,7 @@ $('bDupXf').onclick = () => {
   const L = app.layer(), xf = app.curXf(); if (!xf) return;
   const copy = JSON.parse(JSON.stringify(xf));
   if (app.sel.kind === 'f') { L.finalXForms.push(copy); app.sel = { kind: 'f', i: L.finalXForms.length - 1 }; }
-  else { copy.coefs[4] += 0.1; copy.coefs[5] += 0.1; L.xforms.push(copy); app.sel = { kind: 'x', i: L.xforms.length - 1 }; }
+  else { if (app.xfScatter) { copy.coefs[4] += 0.1; copy.coefs[5] += 0.1; } L.xforms.push(copy); app.sel = { kind: 'x', i: L.xforms.length - 1 }; }
   buildAll(); overlay.draw(); changed('render', true);
 };
 $('bDelXf').onclick = () => {
