@@ -86,4 +86,6 @@ export function download(name, data, type) {
   const a = el('a', { href: url, download: name });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
+  // the name it was saved under (snicker-ui.js renames image downloads to "Campfire YYMMDDHHmm.png")
+  return a.getAttribute('download') || name;
 }

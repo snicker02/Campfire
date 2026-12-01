@@ -1,5 +1,6 @@
 // render-worker.js — runs FlameIterator in a loop and ships histogram deltas to the main thread.
 import { FlameIterator } from './iterator.js';
+import { registerImages } from './variations/images.js';
 
 let gen = -1, it = null, acc = null, running = false, spare = [];
 let lastPost = 0, postEvery = 120, maxPost = 600, chunk = 20000, samplesSincePost = 0;
@@ -41,6 +42,7 @@ self.onmessage = (e) => {
   if (m.type === 'start') {
     gen = m.gen;
     try {
+      registerImages(m.images);
       it = new FlameIterator(m.flame, m.width, m.height, m.seed);
     } catch (err) {
       it = null; running = false;

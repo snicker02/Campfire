@@ -62,7 +62,7 @@ const NBLUR_STRIPES = { test: (p) => Math.round(Number(p.numStripes) || 0) !== 0
 // a DrawFunc whose primitive table would pass DRAW_MAX numbers (mandala at a large width)
 const DRAWN = { test: (p) => { const n = turtleSize(p.__name, p); return !(n > 0) || n > DRAW_MAX; }, why: 'too many shapes for the GPU' };
 export const CPU_ONLY_WHEN = {
-  curliecue: DRAWN, gpattern: DRAWN, mandala: DRAWN, mandala2: DRAWN, pointgrid_wf: DRAWN, pointgrid3d_wf: DRAWN, szubieta: DRAWN, sunflower: DRAWN,
+  curliecue: DRAWN, gpattern: DRAWN, taprats: DRAWN, mandala: DRAWN, mandala2: DRAWN, pointgrid_wf: DRAWN, pointgrid3d_wf: DRAWN, szubieta: DRAWN, sunflower: DRAWN,
   ringer: RINGER_HIDE, nBlur: NBLUR_STRIPES, mandelbrot: MANDEL_POINTS, point_mirror_symmetry: PMS_CROP,
   koch_js: TURTLE, hilbert_js: TURTLE, dragon_js: TURTLE, gosperisland_js: TURTLE, htree_js: TURTLE, tree_js: TURTLE, rsquares_js: TURTLE, brownian_js: TURTLE, dla_wf: TURTLE, snowflake_wf: TURTLE,
   // the fract_* buddhabrot mode follows one orbit per walker (current and start point, count, a flag): more state

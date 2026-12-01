@@ -16,4 +16,6 @@ public class FlameTransformationContext {
   public boolean isPreview() { return false; }
   public int getFrame() { return 1; }
   public int getThreadId() { return 0; }
+  private final org.jwildfire.create.tina.render.FlameRenderer renderer = new org.jwildfire.create.tina.render.FlameRenderer();
+  public org.jwildfire.create.tina.render.FlameRenderer getFlameRenderer() { return renderer; }
 }

@@ -3,6 +3,7 @@
 import { newFlame, newLayer, newXForm, identity6, isIdentity, PALETTE_SIZE, extensionDefaults, jwfDefaultSize } from './flame.js';
 import { POST_SYMMETRY_TYPES, POST_KINDS } from './postsym.js';
 import { hasVariation, resolveName, variationInfo, isKnownUnsupported, createVariation, isDynamicVariation, allParamNames, visibleParams } from './variations/registry.js';
+import { isImageRes } from './variations/images.js';
 
 const unesc = (s) => s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -127,14 +128,18 @@ const XFORM_CORE = new Set(['name', 'weight', 'color', 'symmetry', 'color_speed'
 
 // variation resources (JWildfire's Tools.byteArrayToHexString / hexStringToByteArray on UTF-8 bytes)
 const resNameCache = new Map();
+const binResCache = new Map();
 function resourceNames(name) {
   if (!resNameCache.has(name)) {
     const f = createVariation(name);
     const r = f && f.getRessourceNames ? f.getRessourceNames() : null;
     resNameCache.set(name, r && r.length ? r : null);
+    // a picture (inlined_image) stays the hex text it is in the file (engine/variations/images.js)
+    binResCache.set(name, new Set((r || []).filter(rn => isImageRes(f, rn))));
   }
   return resNameCache.get(name);
 }
+const isBinRes = (name, rn) => { resourceNames(name); const b = binResCache.get(name); return !!(b && b.has(rn)); };
 function hexToText(h) {
   h = String(h || '').trim();
   if (!h || h.length % 2) return '';
@@ -192,7 +197,7 @@ function parseXForm(attrs, isFinal, warnings) {
       const resNames = resourceNames(name);
       if (resNames) {
         vr.res = {};
-        for (const rn of resNames) { const rk = raw + '_' + rn; if (attrs.has(rk)) { vr.res[rn] = hexToText(attrs.get(rk)); used.add(rk); } }
+        for (const rn of resNames) { const rk = raw + '_' + rn; if (attrs.has(rk)) { vr.res[rn] = isBinRes(name, rn) ? String(attrs.get(rk)).trim() : hexToText(attrs.get(rk)); used.add(rk); } }
       }
       const pr = raw + '_fx_priority';
       if (attrs.has(pr)) { vr.priority = parseInt(attrs.get(pr), 10); used.add(pr); }
@@ -335,7 +340,7 @@ function xformXML(xf, tag, isFinal) {
     if (isDynamicVariation(v.name)) for (const p of visibleParams(v.name, v.params)) s += attr(raw + '_' + p.name, fmt(p.value));
     else for (const [pn, pv] of Object.entries(v.params || {})) s += attr(raw + '_' + pn, fmt(pv));
     if (v.priority !== null && v.priority !== undefined) s += attr(raw + '_fx_priority', String(v.priority));
-    for (const [rn, rv] of Object.entries(v.res || {})) s += attr(raw + '_' + rn, textToHex(rv));
+    for (const [rn, rv] of Object.entries(v.res || {})) s += attr(raw + '_' + rn, isBinRes(v.name, rn) ? String(rv) : textToHex(rv));
   }
   for (const u of xf.unsupported || []) for (const [k, v] of Object.entries(u.attrs)) s += attr(k, v);
   s += attr('coefs', xf.coefs.map(fmt).join(' '));
@@ -384,7 +389,7 @@ function flameAttrsXML(f, appVersion) {
   return s;
 }
 
-export function flameToXML(f, appVersion = '0.8.5') {
+export function flameToXML(f, appVersion = '0.8.6') {
   if (f.layers.length === 1) {
     const L = f.layers[0];
     let s = `<flame${flameAttrsXML(f, appVersion)}>\n`;

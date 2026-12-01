@@ -7,6 +7,7 @@ import { execFileSync } from 'child_process';
 import { variationNames } from '../../engine/variations/registry.js';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
+process.env.J2JS_STUB = '1';
 const root = path.resolve(here, '../..');
 const [src, out, only] = process.argv.slice(2);
 const vdir = path.join(src, 'org/jwildfire/create/tina/variation');
@@ -29,18 +30,22 @@ const files = fs.readdirSync(vdir, { withFileTypes: true }).flatMap(e => e.isDir
 const byClass = new Map();
 for (const f of files) byClass.set(path.basename(f, '.java'), path.join(vdir, f));
 const PROVIDED = new Set(['VariationFunc', 'FlameTransformationContext', 'SupportsGPU', 'SupportsBackground', 'NotDesiredForGPURendering', 'PrePostGPUImplementation',
-  'RessourceType', 'VariationFuncType', 'Variation', 'VariationFuncList', 'VariationPriorityComparator', 'RessourceManager', 'PrePostVariation', 'PrePostGPUImplementation',
+  'RessourceType', 'VariationFuncType', 'Variation', 'VariationFuncList', 'VariationPriorityComparator', 'PrePostVariation', 'PrePostGPUImplementation',
   'MathLib', 'Tools', 'FastMath', 'BaseMathLib', 'FastMathLibImpl', 'JavaMathLibImpl', 'BaseMathLibType']);
 for (const f of fs.readdirSync(vdir)) { const c = f.slice(0, -5); if (f.endsWith('.java') && !byClass.has(c)) byClass.set(c, path.join(vdir, f)); }
 for (const c of PROVIDED) byClass.delete(c);
 // packages handled elsewhere: the JDK, Campfire's XYZPoint/XForm/Layer, the js.glsl helpers, image stubs
-const NATIVE_PKG = /^(java|javax|org\.jwildfire\.create\.tina\.base|js\.glsl|org\.jwildfire\.image|org\.jwildfire\.create\.tina\.palette)\./;
+const NATIVE_PKG = /^(java|javax|org\.jwildfire\.create\.tina\.base|js\.glsl|org\.jwildfire\.image|org\.jwildfire\.create\.tina\.palette\.(?!RenderColor\b))/;
 const srcCache = new Map();
 const read = (p) => { if (!srcCache.has(p)) srcCache.set(p, fs.readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ' ')); return srcCache.get(p); };
 // a class in the JWildfire source, or (odk.lang, hehl.gl) in tools/jstub; p.Outer.Inner resolves to Outer's file
+// Campfire's own versions in tools/jwf_more/stub come first (RessourceManager, GradientCreator); tools/jstub's
+// RenderColor is JWildfire's
+const STUB_ROOT = path.join(here, 'stub'), JSTUB = path.join(root, 'tools/jstub');
 const fileOf = (pkg, c) => {
-  for (const r of [src, path.join(root, 'tools/jstub')]) {
-    if (r !== src && !/^(odk|hehl)\./.test(pkg + '.')) continue;
+  for (const r of [STUB_ROOT, src, JSTUB]) {
+    if (r === STUB_ROOT && /^org\.jwildfire\.image\./.test(pkg + '.')) continue;
+    if (r === JSTUB && !/^(odk|hehl)\./.test(pkg + '.') && !(pkg === 'org.jwildfire.create.tina.palette' && c === 'RenderColor')) continue;
     const p = path.join(r, ...pkg.split('.'), c + '.java'); if (fs.existsSync(p)) return p;
     const q = path.join(r, ...pkg.split('.')) + '.java'; if (/^[A-Z]/.test(pkg.split('.').pop()) && fs.existsSync(q)) return q;
   }
@@ -90,7 +95,10 @@ for (const f of files.sort()) {
   if (only && !new RegExp(only).test(f)) continue;
   const cls = path.basename(f, '.java');
   const bases = deps(path.join(vdir, f));
-  const extra = [...new Set([...([s, ...bases.map(b => fs.readFileSync(b, 'utf8'))].some(t => /js\.glsl/.test(t)) ? HELPERS : []), ...bases])];
+  // the js.glsl helpers and Campfire's image classes, when it or a class it needs uses either
+  const texts = [s, ...bases.map(b => fs.readFileSync(b, 'utf8'))];
+  const needHelpers = texts.some(t => /js\.glsl|org\.jwildfire\.image/.test(t));
+  const extra = [...new Set([...(needHelpers ? HELPERS : []), ...bases])];
   let ok = false, err = '';
   try {
     execFileSync('node', [path.join(root, 'tools/j2js.mjs'), '/tmp/try_one.js', ...extra, path.join(vdir, f)], { stdio: 'pipe', timeout: 60000 });

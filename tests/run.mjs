@@ -142,6 +142,51 @@ for (const st of GENERATORS) {
   } catch (e) { ok(false, 'morevars variations: ' + (e.stdout || e.message).split('\n').slice(0, 4).join(' / ')); }
 }
 
+// 7c) the image variations on a real picture (tests/image_java_cases.json, tools/jwf_more/ImageCaseRun.java): the
+//     Java decodes a test PNG from the variation's inlined_image resource; the JavaScript gets the same pixels by the
+//     bytes' hash, as the browser's decoder hands them over (engine/variations/images.js). Then the picture round-trips
+//     through .flame as the same hex text
+{
+  const fs = await import('fs');
+  const IM = await import('../engine/variations/images.js');
+  const { XYZPoint } = await import('../engine/variations/varbase.js');
+  const T = JSON.parse(fs.readFileSync(new URL('./image_java_cases.json', import.meta.url), 'utf8'));
+  const bytes = IM.hexToBytes(T.png);
+  IM.registerImages([{ hash: IM.javaBytesHash(bytes), w: T.w, h: T.h, px: Int32Array.from(T.px) }]);
+  const names = { ColorMapWFFunc: 'colormap_wf', PostColorMapWFFunc: 'post_colormap_wf', DisplacementMapWFFunc: 'displacemap_wf', PostDisplacementMapWFFunc: 'post_displacemap_wf', PostBumpMapWFFunc: 'post_bumpmap_wf', KaleidoImgFunc: 'kaleidoimg' };
+  const pal = Array.from({ length: 256 }, (_, i) => [(i * 37) % 256, (i * 91 + 17) % 256, 255 - (i * 3) % 256]);
+  const layer = { getPalette: () => pal }, xf = { getOwner: () => layer };
+  const byCls = new Map();
+  for (const r of T.cases) { if (!byCls.has(r[0])) byCls.set(r[0], []); byCls.get(r[0]).push(r); }
+  let n = 0, bad = 0, first = '';
+  for (const [cls, rows] of byCls) {
+    const f = createVariation(names[cls]);
+    if (!f) { bad += rows.length; first = first || cls + ' missing'; continue; }
+    f.setRessource('inlined_image', IM.resourceValue(f, 'inlined_image', T.png));
+    let seed = 1;
+    const rnd = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
+    const ctx = { random: (k) => k === undefined ? rnd() : Math.trunc(rnd() * k), isPreserveZCoordinate: () => false, isPreview: () => false, getFrame: () => 1, getThreadId: () => 0 };
+    f.init(ctx, layer, xf, 0.8);
+    for (const r of rows) {
+      const at = new XYZPoint(), vt = new XYZPoint();
+      at.x = ctx.random() * 4 - 2; at.y = ctx.random() * 4 - 2; at.z = ctx.random() - 0.5; at.color = ctx.random();
+      vt.x = at.x * 0.3; vt.y = at.y * 0.3; vt.z = at.z; vt.color = at.color;
+      f.transform(ctx, xf, at, vt, 0.8);
+      const js = [vt.x, vt.y, vt.z, vt.color, vt.rgbColor, vt.redColor, vt.greenColor, vt.blueColor];
+      const same = js.every((v, i) => { const w = r[i + 1]; return typeof v === 'boolean' ? v === w : w === null ? Number.isNaN(v) : Math.abs(v - w) <= 1e-9 + 1e-7 * Math.abs(w); });
+      n++; if (!same) { bad++; first = first || `${cls}: java ${r.slice(1).join(' ')} / js ${js.join(' ')}`; }
+    }
+  }
+  ok(!bad, `image variations on a test picture: ${n - bad} / ${n} match the Java` + (first ? ' (' + first + ')' : ''));
+  console.log(`images: ${n - bad} / ${n} points match the Java`);
+  const { newFlame, newXForm } = await import('../engine/flame.js');
+  const fl = newFlame(); fl.layers[0].xforms.push(newXForm());
+  fl.layers[0].xforms[0].variations = [{ name: 'colormap_wf', amount: 1, params: {}, res: { inlined_image: T.png }, priority: null }];
+  const back = parseFlames(flameToXML(fl)).flames[0].layers[0].xforms[0].variations[0];
+  ok(back.res && back.res.inlined_image === T.png, 'colormap_wf: an inlined picture round-trips through .flame');
+  ok(IM.flameImages(fl).length === 1 && IM.imagePayload(fl).length === 1 && IM.imagePayload(fl)[0].w === T.w, 'a flame\'s pictures go to the render workers');
+}
+
 // 8) variations written for JWildfire that aren't in its repository yet (tools/jwf_extra, translated by
 //    tools/j2js.mjs): same outputs as the Java classes (tests/extra_java_cases.jsonl.gz, tools/build_extra.sh);
 //    dynamic parameter lists and the ifs_tile spec resource round-trip through .flame

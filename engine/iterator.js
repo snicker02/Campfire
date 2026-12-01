@@ -2,7 +2,7 @@
 // Layer.refreshModWeightTables, DefaultRenderIterationState and FlameRendererView.
 // Runs inside workers (and in Node for tests).
 import { XYZPoint } from './variations/varbase.js';
-import { createVariation } from './variations/registry.js';
+import { createVariation, applyResources } from './variations/registry.js';
 import { is3dProjectionRequired, trailPlotsPerIteration } from './flame.js';
 import { filterSize } from './filters.js';
 import { buildChain, javaFlame, needsChain } from './postsym.js';
@@ -80,7 +80,7 @@ function compileXForm(m, isFinal, ctx, layerProxy, warnings) {
     if (!f) { warnings.add('unknown variation ' + v.name); continue; }
     try {
       // text resources (the plot variations' formulas) first, then the parameters, as JWildfire's reader does
-      if (v.res && f.setRessource) for (const [rn, rv] of Object.entries(v.res)) { try { f.setRessource(rn, rv); } catch (e) { } }
+      applyResources(f, v.res);
       for (const [pn, pv] of Object.entries(v.params || {})) { try { f.setParameter(pn, pv); } catch (e) { /* unknown param */ } }
       // second pass for variations whose parameter list depends on other params
       for (const [pn, pv] of Object.entries(v.params || {})) { try { f.setParameter(pn, pv); } catch (e) { } }
@@ -299,6 +299,8 @@ export class FlameIterator {
       isPreserveZCoordinate: () => !!flame.preserveZ,
       isPreview: () => false, getFrame: () => 1, getThreadId: () => 0,
       getRandGen: () => ({ random: (n) => n === undefined ? rnd() : Math.trunc(rnd() * n) }),
+      // what the image variations read from the renderer: the flame's white level
+      getFlameRenderer: () => ({ getFlame: () => ({ getWhiteLevel: () => flame.whiteLevel ?? 200 }) }),
     };
     this.layers = [];
     for (const L of flame.layers) {

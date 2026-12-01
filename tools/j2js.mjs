@@ -160,6 +160,7 @@ class Parser {
   compilationUnit() {
     const classes = [];
     const staticImports = [];
+    const unit = { pkg: '', imports: [] };
     while (this.cur.t !== 'eof') {
       if (this.is('import') && this.toks[this.p + 1] && this.toks[this.p + 1].v === 'static') {
         // import static a.b.Cls.member;  /  import static a.b.Cls.*;
@@ -169,13 +170,19 @@ class Parser {
         staticImports.push({ cls: parts[parts.length - 2], member: parts[parts.length - 1] });
         continue;
       }
-      if (this.is('package') || this.is('import')) { while (!this.is(';')) this.p++; this.p++; continue; }
+      if (this.is('package') || this.is('import')) {
+        const kw = this.cur.v; let full = ''; this.p++;
+        while (!this.is(';')) { full += this.cur.v; this.p++; }
+        this.p++;
+        if (kw === 'package') unit.pkg = full; else unit.imports.push(full);
+        continue;
+      }
       if (this.accept(';')) continue;
       const mods = this.modifiers();
       if (this.is('class') || this.is('interface') || this.is('enum')) classes.push(this.classDecl(mods, null));
       else fail('expected class', this.cur);
     }
-    for (const c of classes) c.staticImports = staticImports;
+    for (const c of classes) { c.staticImports = staticImports; c.unit = unit; }
     return classes;
   }
 
@@ -571,12 +578,16 @@ const LIB_INSTANCE = {
     replaceFirst: STRING, contains: BOOL, isEmpty: BOOL, hashCode: INT, compareTo: INT, toCharArray: T('char', 1), matches: BOOL, concat: STRING,
     getBytes: T('byte', 1), toString: STRING, intern: STRING },
   StringBuilder: { append: T('StringBuilder'), toString: STRING, length: INT, setLength: VOID, charAt: CHAR, insert: T('StringBuilder'), reverse: T('StringBuilder'), deleteCharAt: T('StringBuilder'), setCharAt: VOID, indexOf: INT },
-  ArrayList: { add: BOOL, get: OBJECT, set: OBJECT, size: INT, remove: OBJECT, clear: VOID, isEmpty: BOOL, contains: BOOL, indexOf: INT, addAll: BOOL, toArray: T('Object', 1), iterator: T('Iterator'), equals: BOOL, hashCode: INT },
+  ArrayList: { add: BOOL, get: OBJECT, set: OBJECT, size: INT, remove: OBJECT, clear: VOID, isEmpty: BOOL, contains: BOOL, indexOf: INT, addAll: BOOL, toArray: T('Object', 1), iterator: T('Iterator'), equals: BOOL, hashCode: INT,
+    // java.util.Vector's own methods (csk.taprats)
+    elements: T('Enumeration'), addElement: VOID, elementAt: OBJECT, removeElement: BOOL, removeElementAt: VOID, setElementAt: VOID, insertElementAt: VOID,
+    setSize: VOID, firstElement: OBJECT, lastElement: OBJECT, removeAllElements: VOID },
   HashMap: { put: OBJECT, get: OBJECT, containsKey: BOOL, remove: OBJECT, size: INT, keySet: T('Set'), values: T('Collection'), clear: VOID, isEmpty: BOOL },
   HashSet: { add: BOOL, contains: BOOL, remove: BOOL, size: INT, iterator: T('Iterator'), clear: VOID, isEmpty: BOOL, addAll: BOOL, toArray: T('Object', 1) },
   Set: { iterator: T('Iterator'), size: INT, contains: BOOL, toArray: T('Object', 1), isEmpty: BOOL, add: BOOL, remove: BOOL, clear: VOID, addAll: BOOL },
   Collection: { iterator: T('Iterator'), size: INT, toArray: T('Object', 1), isEmpty: BOOL, contains: BOOL },
   Iterator: { hasNext: BOOL, next: OBJECT },
+  Enumeration: { hasMoreElements: BOOL, nextElement: OBJECT },
   Random: { nextDouble: DOUBLE, nextInt: INT, nextLong: LONG, nextBoolean: BOOL, nextGaussian: DOUBLE, nextFloat: FLOAT, setSeed: VOID },
   Pattern: { matcher: T('Matcher'), pattern: STRING },
   Matcher: { find: BOOL, group: STRING, start: INT, end: INT, matches: BOOL, lookingAt: BOOL, groupCount: INT },
@@ -600,18 +611,24 @@ LIB_INSTANCE.StringBuffer = LIB_INSTANCE.StringBuilder;
 LIB_INSTANCE.LinkedList = LIB_INSTANCE.ArrayList; LIB_INSTANCE.Vector = LIB_INSTANCE.ArrayList; LIB_INSTANCE.List = LIB_INSTANCE.ArrayList;
 LIB_INSTANCE.Map = LIB_INSTANCE.HashMap; LIB_INSTANCE.LinkedHashMap = LIB_INSTANCE.HashMap; LIB_INSTANCE.TreeMap = LIB_INSTANCE.HashMap;
 LIB_INSTANCE.LinkedHashSet = LIB_INSTANCE.HashSet;
-for (const e of ['Exception', 'RuntimeException', 'IllegalArgumentException', 'IllegalStateException', 'NumberFormatException', 'ArithmeticException', 'Error'])
+LIB_INSTANCE.ConcurrentHashMap = LIB_INSTANCE.HashMap;
+LIB_INSTANCE.Hashtable = { ...LIB_INSTANCE.HashMap, keys: T('Enumeration'), elements: T('Enumeration'), contains: BOOL };
+LIB_INSTANCE.Stack = { ...LIB_INSTANCE.ArrayList, push: OBJECT, pop: OBJECT, peek: OBJECT, empty: BOOL };
+for (const e of ['InternalError', 'NoSuchElementException', 'Exception', 'RuntimeException', 'IllegalArgumentException', 'IllegalStateException', 'NumberFormatException', 'ArithmeticException', 'Error'])
   LIB_INSTANCE[e] = LIB_INSTANCE.Throwable;
-const EXCEPTIONS = new Set(['Throwable', 'Exception', 'RuntimeException', 'IllegalArgumentException', 'IllegalStateException', 'NumberFormatException',
+const EXCEPTIONS = new Set(['Throwable', 'InternalError', 'NoSuchElementException', 'Exception', 'RuntimeException', 'IllegalArgumentException', 'IllegalStateException', 'NumberFormatException',
   'ArithmeticException', 'ArrayIndexOutOfBoundsException', 'IndexOutOfBoundsException', 'NullPointerException', 'UnsupportedOperationException', 'Error']);
 const LIB_CLASSES = new Set(['String', 'StringBuilder', 'StringBuffer', 'ArrayList', 'LinkedList', 'Vector', 'List', 'HashMap', 'LinkedHashMap', 'TreeMap', 'Map',
-  'HashSet', 'LinkedHashSet', 'Set', 'Collection', 'Iterator', 'Random', 'Pattern', 'Matcher', 'Integer', 'Long', 'Double', 'Float', 'Boolean', 'Character',
-  'Short', 'Byte', 'Object', 'Base64', 'Locale', 'GZIPInputStream', 'ByteArrayInputStream', 'ByteArrayOutputStream', 'Math', 'StrictMath', 'FastMath', 'System', 'Arrays', 'Collections', 'Comparator', 'Number', ...EXCEPTIONS,
+  'HashSet', 'LinkedHashSet', 'Set', 'Collection', 'Iterator', 'Enumeration', 'Hashtable', 'ConcurrentHashMap', 'Stack', 'PrintStream', 'Dimension', 'Random', 'Pattern', 'Matcher', 'Integer', 'Long', 'Double', 'Float', 'Boolean', 'Character',
+  'Short', 'Byte', 'Object', 'Base64', 'Locale', 'GZIPInputStream', 'ByteArrayInputStream', 'ByteArrayOutputStream', 'Math', 'StrictMath', 'FastMath', 'System', 'LocalTime', 'ZoneId', 'Arrays', 'Collections', 'Comparator', 'Number', ...EXCEPTIONS,
   // JWildfire
-  'MathLib', 'Tools', 'XYZPoint', 'XForm', 'Layer', 'RGBPalette', 'RGBColor', 'BigInteger', 'Color', 'FlameTransformationContext', 'VariationFunc', 'VariationFuncType', 'RessourceType', 'SupportsGPU']);
+  'MathLib', 'Tools', 'XYZPoint', 'XForm', 'Layer', 'RGBPalette', 'RGBColor', 'BigInteger', 'Color', 'FlameTransformationContext', 'FlameRenderer', 'Flame', 'VariationFunc', 'VariationFuncType', 'RessourceType', 'SupportsGPU']);
 // JWildfire objects passed to variations
 const JWF_INSTANCE = {
-  FlameTransformationContext: { random: (a) => a.length ? INT : DOUBLE, isPreserveZCoordinate: BOOL, isPreview: BOOL, getFrame: INT, getThreadId: INT },
+  FlameTransformationContext: { random: (a) => a.length ? INT : DOUBLE, isPreserveZCoordinate: BOOL, isPreview: BOOL, getFrame: INT, getThreadId: INT, getFlameRenderer: T('FlameRenderer') },
+  // pContext.getFlameRenderer().getFlame().getWhiteLevel() (the image variations' render palette)
+  FlameRenderer: { getFlame: T('Flame') },
+  Flame: { getWhiteLevel: DOUBLE },
   XForm: new Proxy({}, { get: (o, k) => (/^isHas/.test(k) ? BOOL : /^get\w+Coeff\d\d$/.test(k) ? DOUBLE : ({ getOwner: T('Layer'), getColor: DOUBLE, getColorSymmetry: DOUBLE, getWeight: DOUBLE, getOpacity: DOUBLE })[k]) }),
   Layer: {},
   RGBPalette: { getSize: INT },
@@ -632,7 +649,8 @@ const BASE_METHODS = {
 // (getPreFuncType / getPostFuncType: PrePostVariation's GPU split, classes as values)
 const DROP_METHODS = new Set(['getVariationTypes', 'getGPUCode', 'getGPUFunctions', 'makeCopy', 'getPreFuncType', 'getPostFuncType']);
 // library interfaces a translated class may implement (no effect on the translation)
-const LIB_IFACES = new Set(['Serializable', 'java.io.Serializable', 'Cloneable', 'SupportsGPU', 'Comparable', 'Runnable', 'SupportsBackground', 'NotDesiredForGPURendering', 'PrePostGPUImplementation', 'PrePostVariation']);
+const LIB_IFACES = new Set(['Enumeration', 'Serializable', 'java.io.Serializable', 'Cloneable', 'SupportsGPU', 'Comparable', 'Runnable', 'SupportsBackground', 'NotDesiredForGPURendering', 'PrePostGPUImplementation', 'PrePostVariation']);
+const IO_TYPES = new Set(['Reader', 'Writer', 'StreamTokenizer', 'PrintStream', 'PrintWriter', 'InputStream', 'OutputStream', 'File', 'BufferedReader', 'InputStreamReader']);
 const JS_RESERVED = new Set(('arguments await break case catch class const continue debugger default delete do else enum eval export extends false finally for ' +
   'function if implements import in instanceof interface let new null package private protected public return static super switch this throw true try ' +
   'typeof var void while with yield undefined NaN Infinity Object Array Math Number String Boolean BigInt Map Set Error JSON Date RegExp Symbol ' +
@@ -660,7 +678,9 @@ class Translator {
     for (const d of decls) this.register(d, null);
   }
   register(decl, outer) {
-    const js = outer ? outer.js + '$' + decl.name : decl.name;
+    // a top-level class named like a library class (csk.taprats.geometry.Map): its own JS name, and visible only
+    // where its package is (see visibleLibShadow)
+    const js = outer ? outer.js + '$' + decl.name : LIB_CLASSES.has(decl.name) ? decl.name + '$c' : decl.name;
     const ci = new ClassInfo(decl, js, outer);
     if (outer) outer.inner.set(decl.name, ci);
     this.classes.set(js, ci);
@@ -688,8 +708,39 @@ class Translator {
     return null;
   }
   // resolve a class name used inside class ctx -> ClassInfo | null
+  // a class of the source that shadows a library name (AbstractFractWFFunc.Iterator): only when visible from ctx
+  resolveInScope(name, ctx) {
+    for (let c = ctx; c; c = c.outer) {
+      if (c.inner.has(name)) return c.inner.get(name);
+      for (let s = c.superInfo; s; s = s.superInfo) if (s.inner.has(name)) return s.inner.get(name);
+    }
+    return null;
+  }
+
+  // a source class named like a library class is meant where the file is in its package or imports it
+  visibleLibShadow(c, ctx) {
+    if (c.outer || !LIB_CLASSES.has(c.name) || !ctx) return true;
+    let top = ctx; while (top.outer) top = top.outer;
+    const u = top.decl.unit || { pkg: '', imports: [] }, cu = c.decl.unit || { pkg: '' };
+    if (u.imports.includes('java.util.' + c.name)) return false;
+    return u.pkg === cu.pkg || u.imports.includes(cu.pkg + '.' + c.name) || u.imports.includes(cu.pkg + '.*');
+  }
+  isLibName(name, ctx) {
+    if (!LIB_CLASSES.has(name)) return false;
+    const c = this.classes.get(name + '$c');
+    return !(c && this.visibleLibShadow(c, ctx));
+  }
+
   resolveClass(name, ctx) {
     name = normType({ name, dims: 0 }).name;
+    if (LIB_CLASSES.has(name) && !name.includes('.')) {
+      for (let c = ctx; c; c = c.outer) {
+        if (c.inner.has(name)) return c.inner.get(name);
+        for (let s = c.superInfo; s; s = s.superInfo) if (s.inner.has(name)) return s.inner.get(name);
+      }
+      const c = this.classes.get(name + '$c');
+      return c && this.visibleLibShadow(c, ctx) ? c : null;
+    }
     for (let c = ctx; c; c = c.outer) {
       if (c.name === name && !c.decl.anon) return c;
       if (c.inner.has(name)) return c.inner.get(name);
@@ -723,6 +774,8 @@ class Translator {
       for (const f of ci.decl.fields) ci.fields.set(f.name, { name: f.name, type: this.qualify(normType(f.type), ci), static: f.mods.has('static'), decl: f, js: f.name });
       for (const m of ci.decl.methods) {
         if (DROP_METHODS.has(m.name)) continue;
+        // a program's entry point (csk.taprats test classes): never reached by a variation
+        if (m.name === 'main' && m.mods.has('static') && m.params.length === 1 && /String/.test(m.params[0].type.name)) continue;
         if (!ci.methods.has(m.name)) ci.methods.set(m.name, []);
         ci.methods.get(m.name).push({ name: m.name, params: m.params.map(p => this.qualify(normType(p.type), ci)), ret: this.qualify(normType(m.ret), ci), static: m.mods.has('static'), decl: m });
       }
@@ -760,7 +813,7 @@ class Translator {
   // a type named in class ci's signatures, with translated classes named by their unique JS name (two nested
   // classes may share a simple name: SpaceGroupSymmetry.Cut, PolyhedralSymmetry.Cut)
   qualify(t, ci) {
-    if (PRIM.has(t.name) || LIB_CLASSES.has(t.name)) return t.args ? { ...t, args: t.args.map(a => this.qualify(a, ci)) } : t;
+    if (PRIM.has(t.name) || this.isLibName(t.name, ci)) return t.args ? { ...t, args: t.args.map(a => this.qualify(a, ci)) } : t;
     const c = this.resolveClass(t.name, ci);
     const r = c ? { ...t, name: c.js } : { ...t };
     if (t.args) r.args = t.args.map(a => this.qualify(a, ci));
@@ -854,7 +907,17 @@ class Translator {
       const ctx = this.newCtx(ci, m.static);
       ctx.ret = m.ret;
       const ps = m.decl.params.map((p, i) => this.declLocal(ctx, p.name, m.params[i]));
-      L.push(`  ${m.static ? 'static ' : ''}${m.js}(${ps.join(', ')}) ${this.block(m.decl.body, ctx)}`);
+      // reading or writing a stream (csk.taprats Tiling.readTiling): never reached by a variation
+      if (m.params.some(p => IO_TYPES.has(p.name))) { L.push(`  ${m.static ? 'static ' : ''}${m.js}(${ps.join(', ')}) { throw new J.UnsupportedOperationException('${name}: no I/O'); }`); continue; }
+      let body;
+      try { body = this.block(m.decl.body, ctx); } catch (err) {
+        // J2JS_STUB=1: a helper class's method that can't be translated (csk.taprats' java.awt drawing) becomes one
+        // that throws; tools/jwf_more checks every kept variation against the Java, so a reached stub drops it
+        if (!(process.env.J2JS_STUB && err instanceof JErr && !this.isVariation(ci))) throw err;
+        this.stubbed = (this.stubbed || 0) + 1;
+        body = `{ throw new J.UnsupportedOperationException(${JSON.stringify(ci.name + '.' + name + ': ' + err.message)}); }`;
+      }
+      L.push(`  ${m.static ? 'static ' : ''}${m.js}(${ps.join(', ')}) ${body}`);
     }
     for (const dp of (ci.dispatch || [])) L.push(`  ${jsName(dp.name)}(...a) { ${dp.cases.map(([n, m]) => `if (a.length === ${n}) return this.${m.js}(...a);`).join(' ')} return super.${jsName(dp.name)}(...a); }`);
     L.push('}');
@@ -1209,6 +1272,8 @@ class Translator {
     if (tgt.lib) return this.libStaticField(tgt.lib, e.name, e);
     const t = tgt.t;
     if (isArray(t)) { if (e.name !== 'length') fail('array field ' + e.name, e); return { c: tgt.c + '.length', t: INT }; }
+    // java.awt.Dimension (csk.taprats' GeoView): a plain { width, height }
+    if (t.name === 'Dimension' && (e.name === 'width' || e.name === 'height')) return { c: `${tgt.c}.${e.name}`, t: INT, lv: true };
     if (t.name === 'XYZPoint') { const ft = XYZ_FIELDS[e.name]; if (!ft) fail('XYZPoint.' + e.name, e); return { c: `${tgt.c}.${e.name}`, t: ft, lv: true }; }
     const ci = this.resolveClass(t.name, ctx.ci);
     if (!ci) fail('field ' + e.name + ' of ' + tstr(t), e);
@@ -1243,7 +1308,7 @@ class Translator {
       Boolean: { TRUE: ['true', T('Boolean')], FALSE: ['false', T('Boolean')] },
       Locale: { US: ['null', T('Locale')], ROOT: ['null', T('Locale')], ENGLISH: ['null', T('Locale')] },
       System: { err: ['J.nullStream', T('#stream')], out: ['J.nullStream', T('#stream')] },
-      RessourceType: Object.fromEntries(['BYTEARRAY', 'JAVA_CODE', 'IMAGE_FILENAME', 'REFERENCE', 'SVG_FILENAME', 'OBJ_FILENAME', 'FLAME_FILENAME', 'IMAGE_FILE', 'HOLDER_ONLY', 'FONT_NAME'].map(k => [k, ['"' + k + '"', T('RessourceType')]])),
+      RessourceType: Object.fromEntries(['BYTEARRAY', 'HREF', 'JAVA_CODE', 'IMAGE_FILENAME', 'REFERENCE', 'SVG_FILE', 'SVG_FILENAME', 'OBJ_MESH', 'OBJ_FILENAME', 'FLAME_FILENAME', 'IMAGE_FILE', 'HOLDER_ONLY', 'FONT_NAME'].map(k => [k, ['"' + k + '"', T('RessourceType')]])),
       // java.awt.Color constants
       Color: Object.fromEntries(Object.entries({ BLACK: [0, 0, 0], WHITE: [255, 255, 255], RED: [255, 0, 0], GREEN: [0, 255, 0], BLUE: [0, 0, 255], GRAY: [128, 128, 128], gray: [128, 128, 128],
         LIGHT_GRAY: [192, 192, 192], DARK_GRAY: [64, 64, 64], YELLOW: [255, 255, 0], ORANGE: [255, 200, 0], PINK: [255, 175, 175], MAGENTA: [255, 0, 255], CYAN: [0, 255, 255],
@@ -1295,6 +1360,11 @@ class Translator {
   callArgs(args, params, ctx) { return args.map((a, i) => this.conv(a, params[i], ctx, a.node)).join(', '); }
 
   call(e, ctx) {
+    // getClass(): the object's class (its constructor), for equals()' getClass() != obj.getClass() (RenderColor)
+    if (e.name === 'getClass' && !e.args.length && (e.target === null || e.target.k !== 'super')) {
+      if (e.target === null) { if (!ctx.isStatic && !this.findMethods(ctx.ci, 'getClass').length) return { c: `${ctx.thisRef || 'this'}.constructor`, t: T('#jclass') }; }
+      else { const tg = this.expr(e.target, ctx); if (!isArray(tg.t) && !PRIM.has(tg.t.name) && tg.t.name[0] !== '#') return { c: `${tg.c}.constructor`, t: T('#jclass') }; }
+    }
     if (e.target === null) {
       // unqualified: methods of this class / superclasses / enclosing classes, then VariationFunc's
       for (let c = ctx.ci, depth = 0; c; c = c.outer, depth++) {
@@ -1352,7 +1422,7 @@ class Translator {
       if (e.name === 'equals') return { c: `(${tgt.c} === ${args[0].c})`, t: BOOL };
       fail('array method ' + e.name, e);
     }
-    const ci = (t.dims === 0 && !LIB_CLASSES.has(t.name)) ? this.resolveClass(t.name, ctx.ci) : null;
+    const ci = t.dims === 0 ? (!LIB_CLASSES.has(t.name) ? this.resolveClass(t.name, ctx.ci) : this.resolveInScope(t.name, ctx.ci) || (this.isLibName(t.name, ctx.ci) ? null : this.resolveClass(t.name, ctx.ci))) : null;
     if (ci) {
       const cands = this.findMethods(ci, e.name);
       if (cands.length) {
@@ -1549,6 +1619,9 @@ class Translator {
       }
       fail('String.' + name, e);
     }
+    // java.time: dc_fractcolor reads the time of day (its time parameter, set after the seed, replaces it)
+    if (lib === 'ZoneId' && name === 'systemDefault' && !n) return { c: 'null', t: T('ZoneId') };
+    if (lib === 'LocalTime' && name === 'now') return { c: 'J.secondOfDay()', t: T('LocalTime') };
     if (lib === 'System') {
       if (name === 'arraycopy') return { c: `J.arraycopy(${A(0).c}, ${iv(1)}, ${A(2).c}, ${iv(3)}, ${iv(4)})`, t: VOID };
       if (name === 'currentTimeMillis') return { c: 'BigInt(Date.now())', t: LONG };
@@ -1590,6 +1663,7 @@ class Translator {
   }
 
   libInstance(cls, tgt, name, args, ctx, e) {
+    const n0 = (a) => a.length;
     cls = normType({ name: cls, dims: 0 }).name;
     if (cls === 'Number' || (cls === 'Object' && /Value$/.test(name))) {
       const map = { intValue: ['J.numI', INT], longValue: ['J.numL', LONG], doubleValue: ['J.numD', DOUBLE], floatValue: ['J.numF', FLOAT] };
@@ -1613,7 +1687,18 @@ class Translator {
     }
     if (cls === 'Layer' && name === 'getPalette' && !args.length) return { c: `J.rgbPalette(${tgt.c})`, t: T('RGBPalette') };
     if (cls === 'RGBColor' && /^set(Red|Green|Blue)$/.test(name)) return { c: `${tgt.c}.${name}(${this.as(args[0], 'int', ctx, e)})`, t: VOID };
+    // RGBPalette.createRenderPalette: the palette as RenderColors (tools/jstub's RenderColor, translated with the variation)
+    // the renderer, for its flame's white level (J.flameRenderer: the context's own, or JWildfire's default 200)
+    if (cls === 'FlameTransformationContext' && name === 'getFlameRenderer' && !args.length) return { c: `J.flameRenderer(${tgt.c})`, t: T('FlameRenderer') };
+    if (cls === 'RGBPalette' && name === 'createRenderPalette') {
+      const rc = this.resolveClass('RenderColor', ctx.ci);
+      if (!rc) fail('createRenderPalette needs RenderColor', e);
+      return { c: `J.renderPalette(${tgt.c}, ${rc.js}, ${this.as(args[0], 'double', ctx, e)})`, t: T(rc.js, 1) };
+    }
     if (cls === 'RGBPalette' && name === 'getColor') return { c: `${tgt.c}.getColor(${this.as(args[0], 'int', ctx, e)})`, t: T('RGBColor') };
+    // a debugging dump to a PrintStream (csk.taprats Map.dump): dropped, as System.err.println is
+    if (cls === 'PrintStream' && ['println', 'print', 'flush'].includes(name)) return { c: 'void 0', t: VOID };
+    if (cls === 'LocalTime' && name === 'toSecondOfDay' && !n0(args)) return { c: tgt.c, t: INT };
     const table = LIB_INSTANCE[cls] || JWF_INSTANCE[cls];
     if (!table) fail('method ' + name + ' on ' + cls, e);
     let rt = table[name];
@@ -1682,8 +1767,10 @@ class Translator {
     }
     if (cls === 'Matcher' && name === 'group' && n === 1) return { c: `${r}.group(${iv(0)})`, t: STRING };
     if (cls === 'Matcher' && (name === 'start' || name === 'end') && n === 1) return { c: `${r}.${name}(${iv(0)})`, t: INT };
-    if (['ArrayList', 'HashMap', 'HashSet', 'Set', 'Collection', 'List', 'Map', 'LinkedList', 'Vector', 'LinkedHashMap', 'TreeMap', 'LinkedHashSet'].includes(cls)) {
-      if (cls === 'ArrayList' || cls === 'List' || cls === 'LinkedList' || cls === 'Vector') {
+    if (['ArrayList', 'HashMap', 'HashSet', 'Set', 'Collection', 'List', 'Map', 'LinkedList', 'Vector', 'Stack', 'Hashtable', 'ConcurrentHashMap', 'LinkedHashMap', 'TreeMap', 'LinkedHashSet'].includes(cls)) {
+      if (cls === 'ArrayList' || cls === 'List' || cls === 'LinkedList' || cls === 'Vector' || cls === 'Stack') {
+        if (['elementAt', 'removeElementAt', 'setSize'].includes(name)) return { c: `${r}.${name}(${iv(0)})`, t: rt };
+        if (name === 'setElementAt' || name === 'insertElementAt') return { c: `${r}.${name}(${args[0].c}, ${iv(1)})`, t: VOID };
         if (name === 'remove') { if (isIntLike(args[0].t)) return { c: `${r}.removeAt(${iv(0)})`, t: OBJECT }; return { c: `${r}.removeObj(${args[0].c})`, t: BOOL }; }
         if (name === 'add' && n === 2) return { c: `${r}.insert(${iv(0)}, ${args[1].c})`, t: VOID };
         if (name === 'get' || name === 'set') return { c: `${r}.${name}(${[iv(0), ...args.slice(1).map(a => a.c)].join(', ')})`, t: rt };
@@ -1697,7 +1784,7 @@ class Translator {
 
   // library return types with the receiver's type arguments (List<double[]>.get -> double[])
   genericRet(cls, name, t, args, rt) {
-    const listy = ['ArrayList', 'List', 'LinkedList', 'Vector'].includes(cls), mappy = ['HashMap', 'Map', 'LinkedHashMap', 'TreeMap'].includes(cls);
+    const listy = ['ArrayList', 'List', 'LinkedList', 'Vector', 'Stack'].includes(cls), mappy = ['HashMap', 'Map', 'LinkedHashMap', 'TreeMap', 'Hashtable', 'ConcurrentHashMap'].includes(cls);
     const setty = ['HashSet', 'Set', 'LinkedHashSet', 'Collection'].includes(cls);
     if (name === 'toArray' && args.length === 1 && isArray(args[0].t)) return args[0].t;
     if (!t.args) return rt;
@@ -1746,7 +1833,9 @@ class Translator {
         if (isArray(args[0].t) && args[0].t.name === 'byte') return { c: `J.bytesToString(${args[0].c})`, t: STRING };
         return { c: `String(${args[0].c})`, t: STRING };
       case 'ArrayList': case 'LinkedList': case 'Vector': return { c: `new J.ArrayList(${args.map(a => isIntLike(a.t) ? '' : a.c).join('')})`, t: { name: 'ArrayList', dims: 0, args: (e.targs || []).map(normType) } };
-      case 'HashMap': case 'LinkedHashMap': case 'TreeMap':
+      case 'Dimension': return { c: n ? `{ width: ${this.as(args[0], 'int', ctx, e)}, height: ${this.as(args[1], 'int', ctx, e)} }` : '{ width: 0, height: 0 }', t: T('Dimension') };
+      case 'Stack': return { c: 'new J.Stack()', t: { name: 'Stack', dims: 0, args: (e.targs || []).map(normType) } };
+      case 'HashMap': case 'LinkedHashMap': case 'TreeMap': case 'Hashtable': case 'ConcurrentHashMap':
         if (name === 'TreeMap') fail('TreeMap is not supported', e);
         return { c: `new J.HashMap(${args.map(a => isIntLike(a.t) || isDoubleLike(a.t) ? '' : a.c).filter(Boolean).join(', ')})`, t: T('HashMap') };
       case 'HashSet': case 'LinkedHashSet': return { c: `new J.HashSet(${args.map(a => isIntLike(a.t) || isDoubleLike(a.t) ? '' : a.c).filter(Boolean).join(', ')})`, t: T('HashSet') };

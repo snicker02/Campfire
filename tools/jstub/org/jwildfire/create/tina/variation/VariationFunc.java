@@ -79,6 +79,11 @@ public abstract class VariationFunc implements Serializable {
 
   public abstract void setParameter(String pName, double pValue);
 
+  // newer JWildfire: a reason shown for a deprecated variation (fract_formula_*)
+  public String getDeprecationReason() {
+    return null;
+  }
+
   public String[] getRessourceNames() {
     return null;
   }

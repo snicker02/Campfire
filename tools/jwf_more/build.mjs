@@ -17,6 +17,8 @@ import zlib from 'zlib';
 import { execFileSync, spawnSync } from 'child_process';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
+// helper classes' untranslatable methods (java.awt drawing) become throwing stubs; every kept class is checked
+process.env.J2JS_STUB = '1';
 const root = path.resolve(here, '../..');
 const [src, workArg] = process.argv.slice(2);
 if (!src) { console.error('usage: node tools/jwf_more/build.mjs <JWildfire>/src [workdir]'); process.exit(1); }
@@ -55,6 +57,11 @@ const javaCopy = (f) => {
     let t = fs.readFileSync(f, 'utf8').replace(/\b(java\.lang\.)?Math\.random\(\)/g, 'org.jwildfire.base.Tools.harnessRandom()');
     // an unseeded new Random(): seeded from the same sequence (j2jsrt's Random() seeds itself from Math.random())
     t = t.replace(/\bnew\s+(java\.util\.)?Random\s*\(\s*\)/g, 'new java.util.Random(org.jwildfire.base.Tools.harnessRandomSeed())');
+    // a Hashtable enumerates in insertion order, as j2jsrt's does (see tools/jstub/org/jwildfire/base/InsertionHashtable.java)
+    t = t.replace(/\bnew\s+(java\.util\.)?Hashtable\s*\(/g, 'new org.jwildfire.base.InsertionHashtable(');
+    // an unused import of a nested class of another variation (gingerbread_man, gumowski_mira import
+    // DC_CodeFunc.randomizeCode and never use it): dropped, so the class compiles without DC_CodeFunc
+    t = t.replace(/^\s*import\s+[\w.]+\.(\w+Func)\.(\w+)\s*;\s*$/gm, (m, outer, inner) => new RegExp('\\b' + inner + '\\b').test(t.replace(m, '')) ? m : '');
     // a bare random() from `import static java.lang.Math.*` / `.random`
     if (/import\s+static\s+java\.lang\.(Strict)?Math\.(\*|random)\s*;/.test(t)) t = t.replace(/(?<![\w.])random\(\)/g, 'org.jwildfire.base.Tools.harnessRandom()');
     fs.writeFileSync(out, t);
