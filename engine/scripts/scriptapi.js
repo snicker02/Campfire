@@ -5,7 +5,7 @@
 // Ported from JWildfire (C) Andreas Maschke, GNU LGPL 2.1 or later.
 import { newFlame, newLayer, newXForm, defaultPalette, extensionDefaults, jwfDefaultSize } from '../flame.js';
 import { POST_SYMMETRY_TYPES } from '../postsym.js';
-import { createVariation, resolveName, variationNames, variationResources } from '../variations/registry.js';
+import { createVariation, resolveName, variationNames, variationResources, applyResources } from '../variations/registry.js';
 import { CLASSES } from '../variations/generated.js';
 import { randomPalette } from '../random.js';
 import { MathLib, JMath } from '../variations/varbase.js';
@@ -399,7 +399,7 @@ function reviveXForm(o, layer) {
   o.modWeights = mw;
   o.variations = o.variations.map(v => {
     const f = createVariation(v.name);
-    if (f && v.res && f.setRessource) for (const [rn, rv] of Object.entries(v.res)) { try { f.setRessource(rn, rv); } catch (e) { } }
+    if (f && v.res) applyResources(f, v.res);
     if (f) for (const [pn, pv] of Object.entries(v.params || {})) { try { f.setParameter(pn, pv); } catch (e) { } }
     const vv = Object.setPrototypeOf(v, Variation.prototype);
     if (f) def(vv, '__func', f);

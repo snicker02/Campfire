@@ -7,6 +7,7 @@ import { toModel, reviveFlame } from '../scripts/scriptapi.js';
 import { SYMMETRY_GROUP_GENERATORS } from './symmetrygroups.js';
 import { randomScriptFlame } from '../scripts/runscript.js';
 import { GENERATOR_LIST } from './list.js';
+import { ensureFlameImages, flameUsesImages } from '../variations/images.js';
 
 // "RunRandomScript" inside the batch: the same script runner as the Random Style list
 RT.__setScriptRunner(() => reviveFlame(randomScriptFlame(null, 1)));
@@ -43,15 +44,21 @@ export const symmetryNames = () => [...SYMMETRY.keys()];
 export const gradientNames = () => [...GRADIENTS.keys()];
 
 // one sample, like RandomFlameGeneratorSampler.createSample(); returns a plain model flame plus its coverage preview
-export function createSample({ generator = '(All)', symmetry = 'None', gradient = '(All)', quality = 'NORMAL', w = 96, h = 72 } = {}) {
+export function createSample(opts) { return finish(sampler(opts).createSample()); }
+// the same, fetching the pictures a flame needs (Painterly's brushes) before its preview render: the batch worker's way
+export async function createSampleAsync(opts) {
+  return finish(await sampler(opts).createSampleAsync(async (flame) => { const m = toModel(flame); if (flameUsesImages(m)) await ensureFlameImages(m); }));
+}
+function sampler({ generator = '(All)', symmetry = 'None', gradient = '(All)', quality = 'NORMAL', w = 96, h = 72 } = {}) {
   const G = GENERATORS.get(generator) || GENERATORS.get('(All)');
   const S = SYMMETRY.get(symmetry);
   const P = GRADIENTS.get(gradient) || GRADIENTS.get('(All)');
   const gradGen = new P();
   const keyFrames = 3 + Math.floor(Math.random() * 56);
   const fade = Math.random() > 0.33, uniform = Math.random() > 0.75;
-  const sampler = new RT.RandomFlameGeneratorSampler(w, h, null, new G(), S ? new S() : null, gradGen, null, keyFrames, fade, uniform, RT.RandomBatchQuality[quality] || RT.RandomBatchQuality.NORMAL);
-  const s = sampler.createSample();
+  return new RT.RandomFlameGeneratorSampler(w, h, null, new G(), S ? new S() : null, gradGen, null, keyFrames, fade, uniform, RT.RandomBatchQuality[quality] || RT.RandomBatchQuality.NORMAL);
+}
+function finish(s) {
   const f = s.getFlame();
   if (!f) throw new Error('no flame');
   const m = toModel(f);

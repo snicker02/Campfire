@@ -29,6 +29,7 @@
   "Mandelbrot",
   "Orchids",
   "Outlines",
+  "Painterly",
   "Phoenix",
   "Raster",
   "Rays",
@@ -58,16 +59,12 @@
    "why": "bokeh is not available"
   },
   {
-   "name": "Painterly",
-   "why": "brush-stroke variations are not available"
-  },
-  {
    "name": "Solid (shadows)",
    "why": "index 0"
   },
   {
    "name": "Solid Labyrinth",
-   "why": "variation not available: dc_crackle_wf; variation not available: dc_perlin; variation not available: metaballs3d_wf"
+   "why": "SolidLabyrinthRandomFlameGenerator; variation not available: metaballs3d_wf"
   }
  ]
 }

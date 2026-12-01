@@ -278,6 +278,13 @@ for (const st of GENERATORS) {
   const { computeView } = await import('../engine/iterator.js');
   const { COLOR_TYPES } = await import('../engine/colortypes.js');
   const { createSample } = await import('../engine/randgen/batch.js');
+  // the Painterly generator: brush strokes in a final transform, 1..5 different brushes
+  {
+    const s = createSample({ generator: 'Painterly', w: 32, h: 24, quality: 'LOW' });
+    const bv = s.flame.layers.flatMap(L => L.finalXForms).flatMap(x => x.variations).find(v => /^(post_)?brush_stroke_wf$/.test(v.name));
+    const ids = bv && bv.res && String(bv.res.brush_list || '').split(',').map(t => t.trim());
+    ok(bv && ids.length >= 1 && ids.length <= 5 && new Set(ids).size === ids.length && ids.every(t => /^\d{3}$/.test(t)) && bv.params.grid_size >= 0.015 && bv.params.grid_size <= 0.035, 'Painterly: a brush-stroke final transform with 1..5 different brushes');
+  }
   // a JWildfire v1.15 flame's attributes are read, and written back the same way
   const jx = `<flame name="ext" size="320 240" center="0 0" scale="40" post_symmetry_type="HYPERBOLIC_M" post_symmetry_order="5" post_symmetry_centre_x="0.1" post_symmetry_centre_y="0" post_symmetry_distance="2.2" post_symmetry_rotation="0" post_symmetry_aspect="1.0" post_symmetry_angle="75.0" post_symmetry_hyper_view="BAND" post_symmetry_pan="0.3" post_symmetry_pan_angle="40" post_symmetry_hyper_p="5" post_symmetry_hyper_q="4" post_symmetry_cut="1" post_symmetry_cut_angle="33" post_symmetry_cut_offset="0.25" post_symmetry_gap="0.02" relief="1" relief_depth="12" conformal_type="DROSTE" conformal_twist="2" conformal_cut="0" conformal_ratio="3.5" contour_mode="OVERLAY" contour_levels="9" trail_mode="ARCS" trail_samples="5" trail_points="0" trail_param1="0.4"><xform weight="1" color="0.3" symmetry="0.2" color_type="VORONOI" coefs="0.5 0 0 0.5 0 0" linear="1"/><xform weight="1" color="0.6" symmetry="0" coefs="0.5 0 0 0.5 1 0" linear="1"/><xform weight="1" color="0.9" symmetry="0" coefs="0.5 0 0 0.5 0 1" linear="1"/><palette count="1" format="RGB">FF0000</palette></flame>`;
   const jf = parseFlames(jx).flames[0];

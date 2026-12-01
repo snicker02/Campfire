@@ -1,7 +1,7 @@
 // batch-worker.js — makes JWildfire random-batch samples off the main thread.
 // in:  { id, count, opts: { generator, symmetry, gradient, quality, w, h } }
 // out: { id, i, flame, image, w, h, coverage } per sample, { id, done: true } at the end, { id, i, error } on failure
-import { createSample } from './batch.js';
+import { createSampleAsync } from './batch.js';
 
 let current = 0;
 self.onmessage = async (e) => {
@@ -11,7 +11,7 @@ self.onmessage = async (e) => {
   for (let i = 0; i < count; i++) {
     if (current !== id) return;
     try {
-      const s = createSample(opts);
+      const s = await createSampleAsync(opts);
       const img = s.image ? new Uint8ClampedArray(s.image) : null;
       self.postMessage({ id, i, flame: s.flame, image: img, w: s.w, h: s.h, coverage: s.coverage }, img ? [img.buffer] : []);
     } catch (err) {

@@ -1,15 +1,18 @@
 // build_randgen.mjs — regenerate engine/randgen/generated.js from JWildfire's sources and list the random
 // flame generators that work in Campfire (engine/randgen/list.js).
 // Usage: node tools/build_randgen.mjs <JWildfire>/src/org/jwildfire/create/tina
+//        node tools/build_randgen.mjs --list-only   (only re-check which generators run)
 import fs from 'fs';
 import path from 'path';
 import { execFileSync } from 'child_process';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const tina = process.argv[2];
-if (!tina) { console.error('usage: node tools/build_randgen.mjs <JWildfire>/src/org/jwildfire/create/tina'); process.exit(1); }
+if (!tina) { console.error('usage: node tools/build_randgen.mjs <JWildfire>/src/org/jwildfire/create/tina | --list-only'); process.exit(1); }
+if (tina !== '--list-only') {
 const files = ['randomflame', 'randomsymmetry', 'randomgradient'].flatMap(d => fs.readdirSync(path.join(tina, d)).filter(f => f.endsWith('.java')).map(f => path.join(tina, d, f)));
 execFileSync('node', [path.join(root, 'tools/randgen2js.mjs'), path.join(root, 'engine/randgen/generated.js'), ...files], { stdio: 'inherit' });
+}
 
 const B = await import(path.join(root, 'engine/randgen/batch.js'));
 const N = 6, ok = [], bad = [];
