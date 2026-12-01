@@ -1,7 +1,7 @@
 // gputables.js — tables for GPU variations that need more than their parameters: numbers the CPU instance
 // computes in init() from the parameters (space_group's symmetry operations, ...). The GPU code reads them
 // with TABLE(i) (tools/gpu_manual/*.cu with a "// table" line); glslgen.js packs them after the parameters.
-import { createVariation } from '../variations/registry.js';
+import { createVariation, applyResources } from '../variations/registry.js';
 import { XYZPoint } from '../variations/varbase.js';
 import { RGBtoHSB } from '../variations/j2jsrt.js';
 import { EXTRA_CLASSES } from '../variations/extra.js';
@@ -104,6 +104,9 @@ export const GPU_TABLES = {
   curliecue(f) { return drawPrimitives(f, [f.scale, 0, 0]); },
   gpattern(f) { return drawPrimitives(f, [0, 0, 0]); },
   nsudoku(f) { return drawPrimitives(f, [0, 0, 0]); },
+  taprats(f) { return drawPrimitives(f, [0, 0, 0]); },
+  // gumowski_mira: m and a, as its setParameter leaves them
+  gumowski_mira(f) { return Float32Array.from([f.m, f.a]); },
   mandala(f) { return drawPrimitives(f, [f.size, Math.trunc(f.width / 2), f.colorid]); },
   szubieta(f) { return drawPrimitives(f, [0, 0, 0]); },
   sunflower(f) { return drawPrimitives(f, [0, 0, 0]); },
@@ -334,7 +337,7 @@ export function tableFor(name, v, fields) {
 export function instanceTable(name, params, res, inst, fields) {
   const f = inst || createVariation(name);
   if (!inst) {
-    if (res && f.setRessource) for (const [rn, rv] of Object.entries(res)) { try { f.setRessource(rn, rv); } catch (e) { } }
+    applyResources(f, res);
     for (let p = 0; p < 2; p++) for (const [pn, pv] of Object.entries(params || {})) { try { f.setParameter(pn, pv); } catch (e) { } }
   }
   f.init(CTX, null, XF, 1);

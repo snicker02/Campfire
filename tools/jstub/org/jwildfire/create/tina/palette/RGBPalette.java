@@ -10,4 +10,11 @@ public class RGBPalette {
   public RGBColor getColor(int i) {
     return new RGBColor((i * 37) % 256, (i * 91 + 17) % 256, (255 - (i * 3) % 256));
   }
+
+  // JWildfire's createRenderPalette (every colour of this palette is set, so no interpolation)
+  public RenderColor[] createRenderPalette(double pWhiteLevel) {
+    RenderColor[] res = new RenderColor[PALETTE_SIZE];
+    for (int i = 0; i < res.length; i++) res[i] = new RenderColor(pWhiteLevel, getColor(i));
+    return res;
+  }
 }

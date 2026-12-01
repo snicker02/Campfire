@@ -2,6 +2,7 @@
 // tone mapping and progress. Used for both the live preview and final renders.
 import { computeView } from './iterator.js';
 import { toneMap, achievedDensity } from './tonemap.js';
+import { imagePayload } from './variations/images.js';
 
 const WORKER_URL = new URL('./render-worker.js', import.meta.url);
 
@@ -59,7 +60,8 @@ export class Renderer {
     this.startTime = performance.now();
     this.warnings = new Set();
     const plain = JSON.parse(JSON.stringify(flame));
-    this.workers.forEach((w, i) => w.postMessage({ type: 'start', gen: this.gen, flame: plain, width, height, seed: this.seedBase + this.gen * 101 + i * 7919, postEvery: this.postEvery + i * 15 }));
+    const images = imagePayload(flame); // the image variations' pictures (engine/variations/images.js)
+    this.workers.forEach((w, i) => w.postMessage({ type: 'start', gen: this.gen, flame: plain, images, width, height, seed: this.seedBase + this.gen * 101 + i * 7919, postEvery: this.postEvery + i * 15 }));
   }
 
   // change the pool size; the next start() uses it

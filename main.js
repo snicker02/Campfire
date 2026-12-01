@@ -4,7 +4,8 @@ import { parseFlames, flameToXML, parseGradientFile } from './engine/flamexml.js
 import { Renderer } from './engine/renderer.js';
 import { GPURenderer, gpuSupport, gpuFlameProblems } from './engine/gpu/gpurenderer.js';
 import { QUADS, QUAD_LABELS, QUAD_NAME, parseSub, subText, QUAD_COLOR_DEFAULTS } from './engine/variations/quadcf.js';
-import { variationNames, variationInfo, defaultParams, variationCount, hasVariation, resolveName, createVariation, newVariationState, variationResources, isDynamicVariation } from './engine/variations/registry.js';
+import { variationNames, variationInfo, defaultParams, variationCount, hasVariation, resolveName, createVariation, newVariationState, variationResources, applyResources, isDynamicVariation } from './engine/variations/registry.js';
+import { ensureFlameImages, flameUsesImages, imageInfo, fileToHex, resType, loadNamedImage, namedImageInfo, IMAGE_RES, IMAGE_NAME_RES } from './engine/variations/images.js';
 import { SCRIPT_LIST } from './engine/scripts/list.js';
 import { GENERATOR_LIST, SYMMETRY_LIST, GRADIENT_LIST } from './engine/randgen/list.js';
 import { GENERATORS, goodRandomFlame, mutateFlame, fitView, randomPalette, PALETTE_PRESETS, presetPalette, NICE, randomVariation } from './engine/random.js';
@@ -16,7 +17,7 @@ import { traceContours, contoursSVG } from './engine/relief.js';
 import { COLOR_TYPES } from './engine/colortypes.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.8.5';
+const VERSION = '0.8.6';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -111,9 +112,16 @@ function restart(draft = false) {
   restartPending = requestAnimationFrame(() => {
     restartPending = null;
     if (!app.flame) return;
-    const [w, h] = renderSize(draft);
-    startPreview(w, h, draft ? Math.min(10, app.previewQ) : app.previewQ);
-    if (app.paused) setPaused(false);
+    const go = () => {
+      const [w, h] = renderSize(draft);
+      startPreview(w, h, draft ? Math.min(10, app.previewQ) : app.previewQ);
+      if (app.paused) setPaused(false);
+    };
+    // a flame with pictures (the image variations, wangtiles, the brushes): decoded / fetched first, so the render
+    // workers get them with the flame
+    if (!flameUsesImages(app.flame)) { go(); return; }
+    const fl = app.flame;
+    ensureFlameImages(fl).catch(() => false).then(any => { if (app.flame !== fl) return; if (any) buildVars(); go(); });
   });
 }
 function retone() { preview.retone(app.flame); }
@@ -579,8 +587,12 @@ function buildVars() {
       showErr();
       card.append(err);
     } else if (inst && inst.getRessourceNames && inst.getRessourceNames()) {
-      // text resources (ifs_tile's spec: an IFStile name, a pasted .aifs file or IFStile flames)
-      for (const rn of inst.getRessourceNames()) {
+      // text resources (ifs_tile's spec: an IFStile name, a pasted .aifs file or IFStile flames); pictures (the image
+      // variations) get a picture row instead
+      const rnames = inst.getRessourceNames();
+      if (rnames.some(rn => [IMAGE_RES, IMAGE_NAME_RES].includes(resType(inst, rn)))) { buildImageRows(card, v, inst); }
+      for (const rn of rnames) {
+        if ([IMAGE_RES, IMAGE_NAME_RES, 'HREF', 'REFERENCE'].includes(resType(inst, rn))) continue;
         const ta = el('textarea', { class: 'formula', rows: 3, spellcheck: false, title: RES_HELP[v.name] || rn });
         ta.value = (v.res && v.res[rn]) || '';
         ta.addEventListener('change', () => {
@@ -674,13 +686,54 @@ function buildQuadCard(card, v) {
     card.append(qb);
   }
 }
+// the picture of an image variation (colormap_wf, displacemap_wf, post_bumpmap_wf, kaleidoimg, plane_wf, ...).
+// "inlined_image" keeps the picture file in the flame, as JWildfire does when it inlines one; Load puts the picked
+// file there. A variation with only a file-name resource (plane_wf), or a JWildfire flame that names a file on its
+// author's disk instead of inlining it, gets the picture by that name for this session (the flame keeps the name).
+function buildImageRows(card, v, inst) {
+  const rnames = inst.getRessourceNames();
+  const inl = rnames.find(rn => resType(inst, rn) === IMAGE_RES);
+  const nameRes = rnames.filter(rn => resType(inst, rn) === IMAGE_NAME_RES);
+  const pick = (accept, cb) => { const fi = el('input', { type: 'file', accept }); fi.addEventListener('change', () => { if (fi.files[0]) cb(fi.files[0]); }); fi.click(); };
+  const done = () => { syncVariation(v); buildVars(); changed('render', true); };
+  if (inl) {
+    const hex = v.res && v.res[inl];
+    const ii = hex ? imageInfo(hex) : null;
+    const fname = nameRes.map(rn => v.res && v.res[rn]).find(Boolean);
+    const what = !hex ? (fname ? `file ${fname} (not in the flame: load it)` : 'none: the default gradient') : ii && ii.w ? `${ii.w} × ${ii.h}, in the flame (${Math.round(hex.length / 2048)} KB)` : ii && ii.error ? 'can\'t read this picture: the default gradient' : 'decoding…';
+    const load = el('button', { text: 'Load…', title: 'Pick a picture (PNG, JPEG, GIF, WebP); it is saved inside the flame, as JWildfire inlines it', onclick: () => pick('image/*', async (file) => {
+      // JWildfire's setRessource: a file name clears the inlined picture, so the name goes
+      const res = { ...(v.res || {}) };
+      for (const rn of nameRes) delete res[rn];
+      res[inl] = await fileToHex(file);
+      v.res = res;
+      done();
+    }) });
+    const clear = el('button', { text: 'Clear', title: 'Use the default gradient', disabled: hex ? null : true, onclick: () => { v.res = { ...(v.res || {}), [inl]: '' }; done(); } });
+    card.append(el('div', { class: 'row' }, el('label', { text: 'image' }), el('span', { class: 'muted', text: what }), load, clear));
+    return;
+  }
+  // file names only (plane_wf): the picture for this session
+  for (const rn of nameRes) {
+    const name = v.res && v.res[rn];
+    const ni = name ? namedImageInfo(name) : null;
+    const what = !name ? 'none' : ni ? `${name}, ${ni.w} × ${ni.h} (this session only: the flame keeps the name)` : `${name} (not loaded: load it)`;
+    const load = el('button', { text: 'Load…', title: 'Pick a picture; the flame keeps only its file name, as in JWildfire', onclick: () => pick('image/*', async (file) => {
+      try { await loadNamedImage(file.name, file); } catch (e) { toast('Can\'t read ' + file.name); return; }
+      v.res = { ...(v.res || {}), [rn]: file.name };
+      done();
+    }) });
+    const clear = el('button', { text: 'Clear', disabled: name ? null : true, onclick: () => { v.res = { ...(v.res || {}), [rn]: '' }; done(); } });
+    card.append(el('div', { class: 'row' }, el('label', { text: rn.replace(/_filename$/, '') }), el('span', { class: 'muted', text: what }), load, clear));
+  }
+}
 const RES_HELP = { ifs_tile: 'preset 0: an IFStile name such as [a2.b2-b.2a.b2]B4[x^4+x^2-2x+1] (searched for tiles), a pasted .aifs file, or pasted IFStile flames' };
 function syncVariation(v, formulaEdited = false) {
   const f = createVariation(v.name);
   if (!f) return null;
   const hasRes = !!(f.getRessourceNames && f.getRessourceNames());
   if (!hasRes && !isDynamicVariation(v.name)) return f;
-  const setRes = () => { if (v.res) for (const [rn, rv] of Object.entries(v.res)) { try { f.setRessource(rn, rv); } catch (e) { } } };
+  const setRes = () => applyResources(f, v.res);
   if (!formulaEdited) setRes();
   for (const [pn, pv] of Object.entries(v.params || {})) { try { f.setParameter(pn, pv); } catch (e) { } }
   if (formulaEdited) setRes();
@@ -996,7 +1049,7 @@ function buildColoring() {
 }
 
 // ------------------------------------------------------------------ panels: Symmetry, Conformal, Effects (JWildfire extensions v1.15)
-const extCtx = { flame: () => app.flame, changed: (kind, fin) => changed(kind, fin), exportContours: () => startFinalRender(true) };
+const extCtx = { flame: () => app.flame, changed: (kind, fin) => changed(kind, fin), exportContours: () => { ensureFlameImages(app.flame).catch(() => false).then(() => startFinalRender(true)); } };
 function buildExtPanels() {
   buildSymmetry($('symProps'), extCtx);
   buildConformal($('confProps'), extCtx);
@@ -1157,7 +1210,7 @@ $('selSize').addEventListener('change', () => {
 });
 
 let finalR = null, finalSize = null, finalSvg = false;
-$('bRender').onclick = () => startFinalRender(false);
+$('bRender').onclick = async () => { await ensureFlameImages(app.flame).catch(() => false); startFinalRender(false); };
 // svg: render, then save the contour lines as SVG instead of the PNG
 function startFinalRender(svg) {
   const w = Math.round(+$('rW').value), h = Math.round(+$('rH').value), q = Math.max(1, +$('rQ').value || app.flame.sampleDensity);
@@ -1202,12 +1255,21 @@ function endRender() {
   if (!app.paused) preview.resume();
 }
 let lastRender = null, renderXml = ''; // { blob, xml } of the last finished PNG render (xml as at its start), for the shelf
+// "Also save the .flame file": a saved render (PNG or contour SVG) gets the flame it was rendered from, same base name
+try { $('cbSaveFlame').checked = localStorage.getItem('campfire.saveFlame') !== '0'; } catch (e) { $('cbSaveFlame').checked = true; }
+$('cbSaveFlame').addEventListener('change', () => { try { localStorage.setItem('campfire.saveFlame', $('cbSaveFlame').checked ? '1' : '0'); } catch (e) { } });
+function saveFlameWith(imageName, xml) {
+  if (!$('cbSaveFlame').checked || !xml) return;
+  // a moment after the image: some browsers drop a second download started in the same tick
+  setTimeout(() => download(imageName.replace(/\.[^.]+$/, '') + '.flame', xml, 'application/xml'), 400);
+}
+$('rDl').addEventListener('click', () => { if (lastRender) saveFlameWith($('rDl').download, lastRender.xml); });
 function finishRender(rgba, w, h) {
   if (finalSvg && finalR) {
     // the contour lines of the finished render (ContourRenderer.trace + writeSVG)
     const lines = traceContours(app.flame, finalR.acc, finalR.view);
     const name = (app.flame.name || 'campfire').replace(/[^\w\-.]+/g, '_') + `_${w}x${h}_contours.svg`;
-    download(name, contoursSVG(app.flame, lines, w, h), 'image/svg+xml');
+    saveFlameWith(download(name, contoursSVG(app.flame, lines, w, h), 'image/svg+xml'), renderXml);
     toast(`Contours saved: ${lines.length} lines`);
     finalR.destroy(); finalR = null; finalSvg = false;
     endRender();
@@ -1221,7 +1283,7 @@ function finishRender(rgba, w, h) {
     const name = (app.flame.name || 'campfire').replace(/[^\w\-.]+/g, '_') + `_${w}x${h}.png`;
     $('rImg').src = url; $('rDl').href = url; $('rDl').download = name;
     $('rResult').hidden = false;
-    download(name, blob);
+    saveFlameWith(download(name, blob), renderXml);
     toast('Render finished');
   }, 'image/png');
   if (finalR) { finalR.destroy(); finalR = null; }

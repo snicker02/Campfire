@@ -90,8 +90,9 @@ export function trailPlotsPerIteration(f) {
 }
 
 export function defaultPalette() {
-  // warm fire gradient
-  const keys = [[0, [0, 0, 0]], [0.25, [120, 10, 30]], [0.5, [230, 80, 10]], [0.75, [255, 200, 60]], [1, [255, 255, 230]]];
+  // warm fire gradient, bright end first: a new transform (colour 0) draws in near-white, so a new flame shows at
+  // once (before 0.8.6 the gradient started at black and a fresh flame looked empty); no black anywhere
+  const keys = [[0, [255, 255, 230]], [0.25, [255, 200, 60]], [0.5, [235, 90, 15]], [0.75, [170, 25, 50]], [1, [90, 20, 110]]];
   return gradientPalette(keys);
 }
 

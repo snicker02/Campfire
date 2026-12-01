@@ -4,7 +4,7 @@
 // (formula.js compileFormulaGLSL) inside the transform below, written from engine/variations/plots.js. The numeric
 // parameters come from the parameter texture like any variation's ([off] amount, then getParameterValues()), so
 // changing one doesn't rebuild the shader; the formulas are part of the shader's key (glslgen.js layerKey).
-import { createVariation } from '../variations/registry.js';
+import { createVariation, applyResources } from '../variations/registry.js';
 import { compileFormulaGLSL, compileFormula } from '../variations/formula.js';
 
 const ARGS = {
@@ -22,7 +22,7 @@ export function plotInstance(name, v) {
   const key = name + '|' + JSON.stringify(v.params || {}) + '|' + JSON.stringify(v.res || {});
   if (cache.has(key)) return cache.get(key);
   const f = createVariation(name);
-  if (v.res && f.setRessource) for (const [rn, rv] of Object.entries(v.res)) { try { f.setRessource(rn, rv); } catch (e) { } }
+  applyResources(f, v.res);
   for (let k = 0; k < 2; k++) for (const [pn, pv] of Object.entries(v.params || {})) { try { f.setParameter(pn, pv); } catch (e) { } }
   const names = f.getParameterNames(), values = f.getParameterValues().map(Number);
   const fn = FORMULAS[name] || ['formula'];

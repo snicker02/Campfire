@@ -19,6 +19,7 @@
 //
 // The four variations are text resources (<q>_variation, JSON {"name", "params", "res"}), so flame files keep them
 // (hex-encoded like JWildfire's formula resources).
+import { resourceValue } from './images.js';
 import { VariationFunc, XYZPoint } from './varbase.js';
 
 export const QUADS = ['ul', 'ur', 'll', 'lr'];
@@ -96,7 +97,7 @@ export class QuadCFFunc extends VariationFunc {
       const f = s.name !== QUAD_NAME && factory ? factory(s.name) : null;
       if (!f) { this.kids.push(null); continue; }
       try {
-        if (s.res && f.setRessource) for (const [rn, rv] of Object.entries(s.res)) { try { f.setRessource(rn, rv); } catch (e) { } }
+        if (s.res && f.setRessource) for (const [rn, rv] of Object.entries(s.res)) { try { f.setRessource(rn, resourceValue(f, rn, rv)); } catch (e) { } }
         for (const [pn, pv] of Object.entries(s.params)) { try { f.setParameter(pn, pv); } catch (e) { } }
         for (const [pn, pv] of Object.entries(s.params)) { try { f.setParameter(pn, pv); } catch (e) { } }
         const a = this[s.q + '_amount'];

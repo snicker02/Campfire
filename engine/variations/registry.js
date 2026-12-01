@@ -4,6 +4,7 @@ import { PLOT_CLASSES } from './plots.js';
 import { EXTRA_CLASSES } from './extra.js';
 import { QuadCFFunc, setQuadFactory } from './quadcf.js';
 import { EXTRA_CLASSES as MORE_ALL, MORE_VALIDATED } from './morevars.js';
+import { resourceValue, resourceText } from './images.js';
 // morevars.js: the JWildfire variations tools/j2js.mjs translates (with the js.glsl helpers), checked against the
 // compiled Java by tools/jwf_more/build.mjs; only the validated classes are registered
 const MORE = Object.fromEntries(MORE_VALIDATED.map(c => [c, MORE_ALL[c]]));
@@ -65,8 +66,13 @@ export function variationResources(inst) {
   const vals = typeof inst.getRessourceValues === 'function' ? inst.getRessourceValues() : null;
   if (!vals) return null;
   const out = {};
-  names.forEach((n, i) => { if (vals[i] !== null && vals[i] !== undefined) out[n] = String(vals[i]); });
+  names.forEach((n, i) => { if (vals[i] !== null && vals[i] !== undefined) out[n] = resourceText(inst, n, vals[i]); });
   return out;
+}
+// hand a model variation's resources to an instance (a picture resource as its bytes, see images.js)
+export function applyResources(inst, res) {
+  if (!res || !inst || !inst.setRessource) return;
+  for (const [rn, rv] of Object.entries(res)) { try { inst.setRessource(rn, resourceValue(inst, rn, rv)); } catch (e) { } }
 }
 // a fresh variation as model data: { params, res } (res only for variations with resources)
 export function newVariationState(name) {
