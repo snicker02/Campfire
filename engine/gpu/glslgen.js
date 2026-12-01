@@ -6,7 +6,7 @@
 import { GPU_VARS } from './gpuvars.js';
 import { GLSL_PRELUDE } from './prelude.js';
 import { createVariation, resolveName } from '../variations/registry.js';
-import { tableFor, instanceTable, TURTLE_MAX } from './gputables.js';
+import { tableFor, instanceTable, TURTLE_MAX, DRAW_MAX } from './gputables.js';
 import { javaFlame, PostSymmetryGroupWFFunc, ConformalMapWFFunc, ConformalMap, POST_SYMMETRY_TYPES, POST_KINDS } from '../postsym.js';
 import { COLOR_TYPES, isDiffusionVariant, isPattern } from '../colortypes.js';
 
@@ -33,7 +33,10 @@ const RINGER_HIDE = { test: (p) => Math.round(Number(p.hide_inner) || 0) !== 0, 
 // nBlur with stripes: the GPU code gives the CPU's points on the validator's random sequences, but whole renders
 // show a faint fill in some stripe gaps that the CPU doesn't have (cause not found yet): striped nBlur stays on the CPU
 const NBLUR_STRIPES = { test: (p) => Math.round(Number(p.numStripes) || 0) !== 0, why: 'stripes' };
+// a DrawFunc whose primitive table would pass DRAW_MAX numbers (mandala at a large width)
+const DRAWN = { test: (p) => { const n = turtleSize(p.__name, p); return !(n > 0) || n > DRAW_MAX; }, why: 'too many shapes for the GPU' };
 export const CPU_ONLY_WHEN = {
+  curliecue: DRAWN, gpattern: DRAWN, mandala: DRAWN, szubieta: DRAWN, sunflower: DRAWN,
   ringer: RINGER_HIDE, nBlur: NBLUR_STRIPES,
   koch_js: TURTLE, hilbert_js: TURTLE, dragon_js: TURTLE, gosperisland_js: TURTLE, htree_js: TURTLE, tree_js: TURTLE, rsquares_js: TURTLE, brownian_js: TURTLE, dla_wf: TURTLE, snowflake_wf: TURTLE,
   // the fract_* buddhabrot mode follows one orbit per walker (current and start point, count, a flag): more state

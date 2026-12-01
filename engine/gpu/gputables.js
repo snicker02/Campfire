@@ -48,6 +48,26 @@ function orbitPoints(f) {
   }
   return t;
 }
+// a DrawFunc's primitives: N, line thickness, three values of the variation's own, then 10 numbers each: type,
+// colour, and point x y / line x1 y1 x2 y2 / triangle x1 y1 x2 y2 x3 y3 / polygon sides fill scale cos sin x y,
+// with the polygon's direct colour packed as r * 65536 + g * 256 + b at the end
+export const DRAW_MAX = 1 << 22;
+function drawPrimitives(f, extra) {
+  const P = f.primitives, n = P.size(), t = new Float32Array(5 + 10 * n);
+  t[0] = n; t[1] = f.line_thickness || 0; t[2] = extra[0]; t[3] = extra[1]; t[4] = extra[2];
+  for (let i = 0; i < n; i++) {
+    const p = P.get(i), b = 5 + 10 * i;
+    t[b] = p.type; t[b + 1] = p.color || 0;
+    if (p.type === 1) { t[b + 2] = p.x; t[b + 3] = p.y; }
+    else if (p.type === 2) { t[b + 2] = p.x; t[b + 3] = p.y; t[b + 4] = p.x2; t[b + 5] = p.y2; }
+    else if (p.type === 3) { const q = [p.p1, p.p2, p.p3]; q.forEach((v, k) => { t[b + 2 + 2 * k] = v.x; t[b + 3 + 2 * k] = v.y; }); }
+    else if (p.type === 4) {
+      t[b + 2] = p.sides; t[b + 3] = p.fill; t[b + 4] = p.scale; t[b + 5] = p.rcosa; t[b + 6] = p.rsina; t[b + 7] = p.pos.x; t[b + 8] = p.pos.y;
+      const c = p.rgbColor || { r: 0, g: 0, b: 0 }; t[b + 9] = (c.r & 255) * 65536 + (c.g & 255) * 256 + (c.b & 255);
+    }
+  }
+  return t;
+}
 export const TURTLE_MAX = 1 << 20; // floats: larger curves render on the CPU (glslgen.js CPU_ONLY_WHEN)
 export const GPU_TABLES = {
   // crackle: its cell-centre cache (21 x 21 cells around the origin, x y; what init() computes), then JWildfire's
@@ -79,6 +99,12 @@ export const GPU_TABLES = {
   neuron3D(f) { return Float32Array.from(f.perlin.p); },
   // dc_triTile: init()'s start triangle (type col x1 y1 x2 y2 x3 y3) and alfa
   dc_triTile(f) { const o = f.orig; return Float32Array.from([o.type, o.col, o.x1, o.y1, o.x2, o.y2, o.x3, o.y3, f.alfa]); },
+  // the DrawFunc variations: their primitives (see drawPrimitives)
+  curliecue(f) { return drawPrimitives(f, [f.scale, 0, 0]); },
+  gpattern(f) { return drawPrimitives(f, [0, 0, 0]); },
+  mandala(f) { return drawPrimitives(f, [f.size, Math.trunc(f.width / 2), f.colorid]); },
+  szubieta(f) { return drawPrimitives(f, [0, 0, 0]); },
+  sunflower(f) { return drawPrimitives(f, [0, 0, 0]); },
   // nBlur: init()'s derived values
   nBlur(f) { return Float32Array.from([f._midAngle, f._angStripes, f._angStart, f._tan90_m_2, f._sina, f._cosa, f._hasStripes ? 1 : 0, f._negStripes ? 1 : 0, f._speedCalc1, f._speedCalc2, f._maxStripes, f._arc_tan1, f._arc_tan2, f._nb_ratioComplement, f.numEdges, f.exactCalc, f.ratioHole, f.ratioStripes].map(Number)); },
   // arctruchet: N, each tile's quarter turns

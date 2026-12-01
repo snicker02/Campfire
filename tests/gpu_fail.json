@@ -20,7 +20,8 @@
   "coerce vec3 ->": 1,
   "unknown function hsv2rgb": 1,
   "unknown identifier Mathc": 24,
-  "float %": 1
+  "float %": 1,
+  "helper uses template": 7
  },
  "validate": [
   {

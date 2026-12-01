@@ -103,6 +103,8 @@ function jtype(t) {
   else if (t.name === 'MarsagliaRandomGenerator') base = 'mrng';
   else if (t.name === 'DoublePoint2D') base = 'vec2';   // the turtle curves' point class: x y
   else if (VALUE.has(t.name)) base = VALUE.get(t.name).t;
+  else if (t.name === 'Layer' || t.name === 'RGBPalette') base = 'pal';   // the flame's gradient (the dc_ variations' findKey)
+  else if (t.name === 'RGBColor') base = 'int3';   // a gradient colour as 0..255 integers
   else if (t.name === 'List' || t.name === 'ArrayList') base = 'list';   // a local List<double[]>: fixed-capacity arrays   // JWildfire's seeded generator: two int states
   else base = 'obj:' + t.name;
   if (t.dims > 1) skip('array dims');
@@ -203,17 +205,28 @@ function build(name, file) {
         else if (c.args[0].k === 'name' && c.args[0].name === pn && c.target) pname = strConst(c.target);
       }
       if (pname) {
-        const body = st.then.k === 'block' ? st.then.stmts : [st.then];
-        for (const s of body) {
-          if (s.k !== 'expr' || s.e.k !== 'assign' || s.e.op !== '=') continue;
-          const l = s.e.lhs;
-          const fname = l.k === 'name' ? l.name : (l.k === 'field' && l.target.k === 'this') ? l.name : null;
-          if (fname && fields.has(fname) && JSON.stringify(s.e.rhs).includes(`"name":"${pv}"`)) {
-            const real = pnames.find(p => p.toLowerCase() === pname.toLowerCase());
-            if (real && !paramField.has(fname)) paramField.set(fname, real);
-            break;
+        // the field assigned from the value: directly, or through a local computed from it (double v = max(1e-9,
+        // pValue); if (...) { cellsize = v; ... }), at any depth of blocks and ifs
+        const from = new Set([pv]);
+        const reads = (x) => [...from].some(n => JSON.stringify(x).includes(`"name":"${n}"`));
+        let found = false;
+        const visit = (list) => {
+          for (const s of list) {
+            if (found || !s) return;
+            if (s.k === 'local') { for (const d of s.decls) if (d.init && reads(d.init)) from.add(d.name); continue; }
+            if (s.k === 'block') { visit(s.stmts); continue; }
+            if (s.k === 'if') { visit(s.then.k === 'block' ? s.then.stmts : [s.then]); if (s.els) visit(s.els.k === 'block' ? s.els.stmts : [s.els]); continue; }
+            if (s.k !== 'expr' || s.e.k !== 'assign' || s.e.op !== '=') continue;
+            const l = s.e.lhs;
+            const fname = l.k === 'name' ? l.name : (l.k === 'field' && l.target.k === 'this') ? l.name : null;
+            if (fname && fields.has(fname) && reads(s.e.rhs)) {
+              const real = pnames.find(p => p.toLowerCase() === pname.toLowerCase());
+              if (real && !paramField.has(fname)) paramField.set(fname, real);
+              found = true;
+            }
           }
-        }
+        };
+        visit(st.then.k === 'block' ? st.then.stmts : [st.then]);
       }
       scanSet(st.els, pn, pv);
     }
@@ -283,6 +296,7 @@ function build(name, file) {
     if (lt && lt.ptr) return { c: `(*${e.name})`, t: lt.t, ptr: true, name: e.name };
     if (lt) return { c: e.name, t: lt.t || lt, n: lt.n, local: e.name };
     if (ctx.tr && e.name === ctx.tr.amount) return { c: `__${N}`, t: 'float' };
+    if (ctx.tr && e.name === ctx.tr.xform) return { c: '', t: 'xform' };
     if (fields.has(e.name)) return fieldExpr(e.name, ctx);
     if (MATHC[e.name]) return { c: MATHC[e.name], t: 'float' };
     skip('name ' + e.name);
@@ -326,6 +340,23 @@ function build(name, file) {
     return `c_dfmul(c_dfsin(${dfExpr(s.args[0], ctx)}), c_dfk(${fnum(m.num).c}))`;
   }
   function call(e, ctx) {
+    // the dc_ variations' "nearest gradient colour": pXForm.getOwner().getPalette(), findKey(palette, r, g, b) (the
+    // closest of the 256 gradient entries as 0..255 integers, first on ties), col.getRed() ...
+    if (e.name === 'getOwner' && e.args.length === 0 && e.target && expr(e.target, ctx).t === 'xform') return { c: '', t: 'pal' };
+    if (e.name === 'getPalette' && e.args.length === 0 && e.target && expr(e.target, ctx).t === 'pal') return { c: '', t: 'pal' };
+    if (e.name === 'findKey' && e.args.length === 4 && !e.target && expr(e.args[0], ctx).t === 'pal') {
+      const f0 = findMethod('findKey', 4);
+      if (!f0 || !/"name":"distance"/.test(JSON.stringify(f0.md.body))) skip('findKey');
+      const dm = findMethod('distance', 6);
+      if (!dm || !/dist_3d_sqd|\*/.test(JSON.stringify(dm.md.body))) skip('findKey distance');
+      usesFindKey.v = true;
+      const as = e.args.slice(1).map(a => conv(expr(a, ctx), 'int'));
+      return { c: `j_findKey(${as.join(', ')})`, t: 'int3' };
+    }
+    if (/^get(Red|Green|Blue)$/.test(e.name) && e.args.length === 0 && e.target) {
+      const r = expr(e.target, ctx);
+      if (r.t === 'int3') return { c: `(${r.c}).${{ getRed: 'x', getGreen: 'y', getBlue: 'z' }[e.name]}`, t: 'int' };
+    }
     // the turtle curves: turtle.getPoint(p) / hilbert.getTurtle().getPoint(p) / getPointT(p): the next point of the
     // drawn curve (a table, see engine/gpu/gputables.js turtlePoints), its index kept per walker (__st0)
     if (turtle && ((e.name === 'getPoint' && e.target) || (e.name === 'getPointT' && !e.target)) && e.args.length === 1) {
@@ -358,7 +389,7 @@ function build(name, file) {
       if (tgt.name === ctx.tr.xform) skip('xform');
     }
     if (e.name === 'frac' && e.args.length === 1 && (!tgt || tname === 'MathLib') && !findMethod('frac', 1)) { const h = hashCall(e.args[0], ctx); if (h) return { c: `c_dftfrac(${h})`, t: 'float' }; }
-    if (tname && /^(Math|MathLib|FastMath|StrictMath)$/.test(tname) || (!tgt && !findMethod(e.name, e.args.length) && (MATHF[e.name] || ['sqr', 'iabs', 'min', 'max', 'round', 'fmod', 'atan2', 'sin', 'cos', 'toRadians', 'toDegrees', 'frac'].includes(e.name)))) {
+    if (tname && /^(Math|MathLib|FastMath|StrictMath)$/.test(tname) || (!tgt && !findMethod(e.name, e.args.length) && (MATHF[e.name] || (e.name === 'random' && !e.args.length) || ['sqr', 'iabs', 'min', 'max', 'round', 'fmod', 'atan2', 'sin', 'cos', 'toRadians', 'toDegrees', 'frac'].includes(e.name)))) {
       const as = args();
       const nm = e.name;
       if (nm === 'sqr') { const a = conv(as[0], 'float'); return { c: `((${a})*(${a}))`, t: 'float' }; }
@@ -581,6 +612,7 @@ function build(name, file) {
       if (as.length === 4) return { c: `make_float4(${as.map(a => conv(a, 'float')).join(', ')})`, t: 'mat2' };
       if (as.length === 2 && as.every(a => a.t === 'vec2')) return { c: `make_float4((${as[0].c}).x, (${as[0].c}).y, (${as[1].c}).x, (${as[1].c}).y)`, t: 'mat2' };
       if (as.length === 1 && isNum(as[0].t)) { const v = conv(as[0], 'float'); return { c: `make_float4(${v}, 0.0, 0.0, ${v})`, t: 'mat2' }; }
+      if (as.length === 1 && as[0].t === 'vec4') return { c: as[0].c, t: 'mat2' };   // mat2(vec4): a00 a10 a01 a11 = x y z w
       skip('mat2 ctor');
     }
     skip('new ' + t);
@@ -786,6 +818,7 @@ function build(name, file) {
             }
             skip('array local');
           }
+          if (t === 'pal') { ctx.scopes[ctx.scopes.length - 1].set(d.name, 'pal'); continue; }
           if (!CT[t] || t === 'void') skip('local type ' + t);
           let init = d.init ? conv(expr(d.init, ctx), t) : null;
           ctx.scopes[ctx.scopes.length - 1].set(d.name, t);
@@ -830,27 +863,36 @@ function build(name, file) {
       case 'switch': {
         const sel = expr(st.sel, ctx);
         if (sel.t !== 'int') skip('switch type');
-        const parts = [];
+        // the cases with their bodies; a body that doesn't end in break / return / continue falls through into the
+        // next one: its code is followed by the next bodies, up to the first that ends (or the switch's end)
+        const cases = [];
         let pendingLabels = [];
-        let def = null;
-        for (const cs of st.cases) {
+        st.cases.forEach((cs, ci) => {
           pendingLabels.push(...cs.labels);
-          if (!cs.body.length) continue;
+          if (!cs.body.length && ci < st.cases.length - 1) return;
           let body = cs.body.slice();
           if (body.length === 1 && body[0].k === 'block') body = body[0].stmts.slice();
           const last = body[body.length - 1];
+          let falls = false;
           if (last && last.k === 'break') body.pop();
-          else if (!last || (last.k !== 'return' && last.k !== 'continue')) skip('switch fall-through');
+          else if (!last || (last.k !== 'return' && last.k !== 'continue')) falls = ci < st.cases.length - 1;
           const ownBreak = (x) => !x || typeof x !== 'object' ? false : Array.isArray(x) ? x.some(ownBreak) : x.k === 'break' ? true : ['for', 'while', 'do', 'switch', 'foreach'].includes(x.k) ? false : Object.values(x).some(ownBreak);
           if (body.some(ownBreak)) skip('break inside a switch case');
-          const conds = pendingLabels.filter(l => l !== null).map(l => `(${sel.c} == ${conv(expr(l, ctx), 'int')})`);
-          ctx.scopes.push(new Map());
-          const code = body.map(s => stmt(s, ctx)).join('\n');
-          ctx.scopes.pop();
-          if (pendingLabels.includes(null)) def = code;
-          else parts.push({ cond: conds.join(' || '), code });
+          cases.push({ labels: pendingLabels, body, falls });
           pendingLabels = [];
-        }
+        });
+        const parts = [];
+        let def = null;
+        cases.forEach((c, i) => {
+          let stmts = c.body.slice();
+          for (let j = i; cases[j].falls && j + 1 < cases.length; j++) stmts = stmts.concat(cases[j + 1].body);
+          const conds = c.labels.filter(l => l !== null).map(l => `(${sel.c} == ${conv(expr(l, ctx), 'int')})`);
+          ctx.scopes.push(new Map());
+          const code = stmts.map(q => stmt(q, ctx)).join('\n');
+          ctx.scopes.pop();
+          if (c.labels.includes(null)) def = code;
+          else if (conds.length) parts.push({ cond: conds.join(' || '), code });
+        });
         let s = parts.map((p, i) => `${i ? 'else ' : ''}if (${p.cond}) {\n${p.code}\n}`).join(' ');
         if (def !== null) s += parts.length ? ` else {\n${def}\n}` : `{\n${def}\n}`;
         return s;
@@ -870,15 +912,21 @@ function build(name, file) {
   // r g b reads and in-place vec3 / vec4 component writes, found while emitting: together they may diverge
   const track = { rgbRead: false, compWrite: false };
   const usesMars = { v: false };
-  const usesTurtle = { v: false };
-  const trF = findMethod('transform', 5);
+  const usesTurtle = { v: false }, usesFindKey = { v: false };
+  let trF = findMethod('transform', 5);
   if (!trF) skip('no transform');
+  // a transform that only hands its five arguments to another method (juliascopePlus: transformFunction): that one
+  {
+    const b = trF.md.body.stmts, ps = trF.md.params.map(p => p.name);
+    const c = b.length === 1 && b[0].k === 'expr' && b[0].e.k === 'call' && !b[0].e.target ? b[0].e : null;
+    if (c && c.args.length === 5 && c.args.every((a, i) => a.k === 'name' && a.name === ps[i])) { const t2 = findMethod(c.name, 5); if (t2) trF = t2; }
+  }
   const tp = trF.md.params.map(p => p.name);
   const tr = { ctx: tp[0], xform: tp[1], aff: tp[2], var: tp[3], amount: tp[4] };
   const initF = findMethod('init', 4);
   const stateVals = { v: [] };
   const make = (z) => {
-    helpers.clear(); fieldUse.clear(); constArrays.clear(); usesMars.v = false;
+    helpers.clear(); fieldUse.clear(); constArrays.clear(); usesMars.v = false; usesFindKey.v = false;
     const topArrays = new Set();
     const ctx = { scopes: [new Map()], helper: null, z, tr, topArrays, loops: 0, written: new Set(), methodBody: trF.md.body };
     let body = block(trF.md.body, ctx);
@@ -957,7 +1005,8 @@ function build(name, file) {
     }).join('\n');
     // MarsagliaRandomGenerator (randomize / random, 32-bit int arithmetic as the Java)
     const mars = usesMars.v ? `__device__ void j_mars_seed(int *u, int *v, int s) {\n  *u = s << 16;\n  *v = (s << 16) >> 16;\n}\n__device__ float j_mars_rand(int *u, int *v) {\n  *v = 36969 * (*v & 65535) + (*v >> 16);\n  *u = 18000 * (*u & 65535) + (*u >> 16);\n  int rnd = (*v << 16) + *u;\n  float res = (float)rnd * (1.0 / 2147483647.0);\n  return res < 0.0 ? -res : res;\n}\n` : '';
-    return { code, fn: mars + fn };
+    const fk = usesFindKey.v ? `__device__ int3 j_findKey(int r, int g, int b) {\n  int diff = 1000000000;\n  int3 ret = make_int3(0, 0, 0);\n  for (int i = 0; i < 256; i++) {\n    float4 c = read_imageStepMode(palette, numColors, (float)i / (float)numColors);\n    int cr = (int)floorf(c.x * 256.0 + 0.5), cg = (int)floorf(c.y * 256.0 + 0.5), cb = (int)floorf(c.z * 256.0 + 0.5);\n    int dv = (r - cr) * (r - cr) + (g - cg) * (g - cg) + (b - cb) * (b - cb);\n    if (diff > dv) { diff = dv; ret = make_int3(cr, cg, cb); }\n  }\n  return ret;\n}\n` : '';
+    return { code, fn: mars + fk + fn };
   };
   let a, b;
   for (let tries = 0; ; tries++) { try { a = make(false); b = make(true); break; } catch (e) { if (!(e instanceof Retry) || tries > 8) throw e; } }
