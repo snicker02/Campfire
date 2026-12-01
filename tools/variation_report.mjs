@@ -95,7 +95,9 @@ for (const r of rows) {
 const moreFail = fs.existsSync(path.join(root, 'tests/more_fail.json')) ? new Map(JSON.parse(fs.readFileSync(path.join(root, 'tests/more_fail.json'), 'utf8'))) : new Map();
 for (const r of rows) if (!r.cpu && r.why.startsWith('translator') && moreFail.has(r.cls)) r.why = 'translator: ' + moreFail.get(r.cls).slice(0, 70);
 // names Campfire knows that the file scan missed (e.g. two names in one file)
-for (const n of campfire) if (!EXTRA.has(n) && !rows.some(r => r.name === n)) rows.push({ name: n, cpu: true, gpu: !!GPU_VARS[n], jwfGpu: false, why: '' });
+// Campfire's own variations (not JWildfire's): listed apart, below the counts
+const CAMPFIRE_OWN = new Set(['quad_cf']);
+for (const n of campfire) if (!EXTRA.has(n) && !CAMPFIRE_OWN.has(n) && !rows.some(r => r.name === n)) rows.push({ name: n, cpu: true, gpu: !!GPU_VARS[n], jwfGpu: false, why: '' });
 rows.sort((a, b) => a.name.localeCompare(b.name));
 
 const yes = (b) => b ? '✓' : '';
@@ -129,7 +131,7 @@ Every JWildfire variation and what Campfire does with it, for Campfire **v${vers
 | &nbsp;&nbsp;CPU only | ${cpuOnly.length} |
 | Not in Campfire yet | ${nMiss} |
 
-Every variation in Campfire gave the same output as JWildfire's compiled Java on the same inputs: most are translated from the Java automatically; the six formula plots (parplot2d_wf, yplot2d_wf, yplot3d_wf, polarplot2d_wf, polarplot3d_wf, isosfplot3d_wf) are ported by hand. Every GPU version was checked against the CPU version. A flame that uses a CPU-only variation renders on the CPU (the status bar says **CPU (fallback)**).
+Every variation in Campfire gave the same output as JWildfire's compiled Java on the same inputs: most are translated from the Java automatically; the six formula plots (parplot2d_wf, yplot2d_wf, yplot3d_wf, polarplot2d_wf, polarplot3d_wf, isosfplot3d_wf) are ported by hand. Every GPU version was checked against the CPU version. A flame that uses a CPU-only variation renders on the CPU (the status bar says **CPU (fallback)**).\n\nCampfire's own (not counted above): **quad_cf**, a variation per quadrant (any of the ones above, with its own parameters); it runs on the GPU when its four quadrant variations do.
 
 Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire yet](#not-in-campfire-yet) · [Not in JWildfire yet](#not-in-jwildfire-yet)
 

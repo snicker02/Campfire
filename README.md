@@ -4,7 +4,7 @@ A browser flame fractal editor and renderer that reads and writes JWildfire `.fl
 The renderer pipeline and the variations are ported from [JWildfire](https://github.com/thargor6/JWildfire)
 (Andreas Maschke and contributors). No dependencies, no build step: open `index.html` from any static server.
 
-**Version 0.8.0**
+**Version 0.8.1**
 
 Campfire is an independent project and is not affiliated with or endorsed by the JWildfire project.
 
@@ -97,6 +97,8 @@ tests/run.mjs       Node test suite (node tests/run.mjs)
 ```
 
 ## Variations
+
+**quad_cf** (`engine/variations/quadcf.js`) is Campfire's own: a variation per quadrant, each any variation with its own parameters (kept as JSON text resources `ul_variation` … `lr_variation`, so flame files carry them). On the GPU, `glslgen.js` inlines the four variations' GPU code behind the quadrant tests (`quadCode`), with their parameters, tables and state packed after quad_cf's own.
 
 `engine/variations/generated.js` is produced by `tools/build_variations.sh`:
 
@@ -234,6 +236,7 @@ node tools/build_scripts.mjs /path/to/JWildfire/resources/org/jwildfire/create/t
 
 ## Changelog
 
+- **0.8.1**: **quad_cf**, Campfire's own take on Brad Stefanov's quad: the plane is split into four quadrants (upper left, upper right, lower left, lower right, each with its own split point), and each quadrant holds **any** variation Campfire has, with its own amount and parameters. Click a quadrant's variation name to pick another. Where quadrants overlap their outputs are averaged; in a gap the point passes through as linear. Mode 1 is quad's inverted form. It runs on the GPU when all four quadrant variations do (the status bar names any that doesn't), and flame files keep the four variations (as text resources).
 - **0.8.0**: **7 more variations on the GPU** (934; CPU-only JWildfire variations down from 56 to 49), all of Brad Stefanov's: attractor_flow, cactusGlobe, cell3D and shape_warp from the Java translator, and camouflage, dc_gnarly and drunken_tiles written for the GPU from their Java. The translator learned small double[] arrays as vectors (returned from and passed to helper methods, and changed there: cactusGlobe, cell3D), the input point handed to a helper, a variation whose name is a constant (shape_warp), and parameters that only load others (attractor_flow's preset). drunken_tiles and camouflage use java.util.Random / Java's 32-bit integer hashes exactly; camouflage's Perlin noise keeps the Java's lerp argument order. dc_gnarly's blur sums two fresh random numbers and four that stay fixed after init() (its buffer index (n + 1) & 5 never reaches them): per CPU thread there, per walker here. Fix: changing a parameter that sets others (attractor_flow's preset) now updates them in the panel and in saved flames; before, the other values overrode it.
 - **0.7.9**: **Mouse triangle editing**: on a triangle, the left button selects it and drags it (as the Move / Rotate / Scale buttons say, Move by default; corners still reshape), the right button rotates it about its O corner, and the wheel over the selected triangle scales it about O. Off the triangles the mouse pans and zooms the view as before. Touch is unchanged.
 - **0.7.8**: **Scatter new transforms** (Transforms panel, on by default, remembered): on, a new transform is half size at a random offset and Duplicate shifts the copy a little, as before; off, a new transform is the identity (full size, centred) and Duplicate puts an exact copy on top of the original. Also brings 0.7.5–0.7.7 to the live site (they had been merged into their stacked branches, not into main). **8 more variations on the GPU** (927; CPU-only JWildfire variations down from 64 to 56): the DrawFunc family curliecue, gpattern, mandala (including its direct colours; very large widths stay on the CPU), sunflower and szubieta, whose primitives are built once on the CPU and read from a table; and from the Java translator glynnspiro (switch cases that fall through), juliascopePlus (a transform that hands off to another method) and tess_shape (MathLib.random). The translator also learned the dc_ variations' nearest-gradient-colour lookup (findKey); the dc_ variations it now translates (dc_apollonian, dc_hoshi, dc_portal, dc_randomoctree, dc_rotations, dc_turbulence, dc_voronoise) still differ from the CPU, so they stay CPU-only. Fix: brownian_js with seed 0 stopped with an error on the CPU (System.currentTimeMillis was missing).

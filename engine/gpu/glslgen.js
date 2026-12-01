@@ -9,6 +9,23 @@ import { createVariation, resolveName } from '../variations/registry.js';
 import { tableFor, instanceTable, TURTLE_MAX, DRAW_MAX } from './gputables.js';
 import { javaFlame, PostSymmetryGroupWFFunc, ConformalMapWFFunc, ConformalMap, POST_SYMMETRY_TYPES, POST_KINDS } from '../postsym.js';
 import { COLOR_TYPES, isDiffusionVariant, isPattern } from '../colortypes.js';
+import { QUADS, QUAD_NAME, parseSub } from '../variations/quadcf.js';
+
+// quad_cf: its four quadrants' variations ({q, name, params, res}) from the model variation's resources
+function quadSubs(v) { return QUADS.map(q => ({ q, ...parseSub(v.res && v.res[q + '_variation'], q) })); }
+// why a quad_cf can't run on the GPU (a quadrant variation without GPU code, CPU-only settings, a pre / post one)
+function quadProblems(v) {
+  const bad = [];
+  for (const s of quadSubs(v)) {
+    const n = resolveName(s.name), g = GPU_VARS[n];
+    if (n === QUAD_NAME) continue;
+    if (!g) { bad.push(`${v.name} ${s.q}: ${s.name}`); continue; }
+    const cw = CPU_ONLY_WHEN[n];
+    if (cw && cw.test({ ...s.params, __name: n })) { bad.push(`${v.name} ${s.q}: ${s.name} (${cw.why})`); continue; }
+    if (g.prio !== 0) bad.push(`${v.name} ${s.q}: ${s.name} (pre / post variation)`);
+  }
+  return bad;
+}
 
 const EPS = 1e-8;
 export const PAR_W = 4096;
@@ -59,7 +76,11 @@ export function gpuUnsupportedReason(flame) {
     if (!L.visible || !L.xforms.length) continue;
     // variations that keep state between iterations share MAX_STATE floats per walker
     let st = 0;
-    for (const xf of [...L.xforms, ...L.finalXForms]) for (const v of xf.variations) { const g = (v.amount || v.amount === 0) && GPU_VARS[resolveName(v.name)]; if (g && g.state) st += g.state.length; }
+    for (const xf of [...L.xforms, ...L.finalXForms]) for (const v of xf.variations) {
+      if (!v.amount && v.amount !== 0) continue;
+      const gs = resolveName(v.name) === QUAD_NAME ? quadSubs(v).map(s => GPU_VARS[resolveName(s.name)]) : [GPU_VARS[resolveName(v.name)]];
+      for (const g of gs) if (g && g.state) st += g.state.length;
+    }
     if (st > MAX_STATE) bad.add('more than ' + MAX_STATE + ' state values (dc_dmodulus, ...) in one layer');
     for (const xf of [...L.xforms, ...L.finalXForms]) {
       const ct = xf.colorType;
@@ -67,6 +88,12 @@ export function gpuUnsupportedReason(flame) {
       for (const v of xf.variations) {
         if (!v.amount && v.amount !== 0) continue;
         const n = resolveName(v.name);
+        if (n === QUAD_NAME) {
+          for (const p of quadProblems(v)) bad.add(p);
+          const up = v.priority === null || v.priority === undefined ? 0 : v.priority;
+          if (up !== 0) bad.add(v.name + ' (priority override)');
+          continue;
+        }
         const g = GPU_VARS[n];
         if (!g) { bad.add(v.name); continue; }
         // settings the GPU code doesn't cover (CPU_ONLY_WHEN)
@@ -150,7 +177,8 @@ function paramValues(v, g) {
 
 // structure key: changes only when the shader has to change
 export function layerKey(flame, L) {
-  const xk = (xf, fin) => [xf.colorType || (fin ? 'NONE' : 'DIFFUSION'), xf.variations.filter(v => v.amount || v.amount === 0).map(v => resolveName(v.name))];
+  const vk = (v) => resolveName(v.name) === QUAD_NAME ? QUAD_NAME + ':' + quadSubs(v).map(s => resolveName(s.name)).join(',') : resolveName(v.name);
+  const xk = (xf, fin) => [xf.colorType || (fin ? 'NONE' : 'DIFFUSION'), xf.variations.filter(v => v.amount || v.amount === 0).map(vk)];
   return JSON.stringify([!!flame.preserveZ, L.xforms.map(x => xk(x, false)), L.finalXForms.map(x => xk(x, true))]);
 }
 
@@ -175,6 +203,7 @@ function packXForm(xf, fin, arr, st) {
   const vars = [];
   for (const v of xf.variations) {
     if (!v.amount && v.amount !== 0) continue;
+    if (resolveName(v.name) === QUAD_NAME) { vars.push(packQuad(v, arr, st)); continue; }
     const g = GPU_VARS[resolveName(v.name)];
     const off = arr.length;
     arr.push(v.amount, ...paramValues(v, g));
@@ -186,6 +215,30 @@ function packXForm(xf, fin, arr, st) {
     vars.push({ g, off, slot, tb });
   }
   return { base, colorType, vars };
+}
+
+// quad_cf: [off] amount, [off + 1] mode, then amount shiftx shifty per quadrant (ul ur ll lr), then each quadrant
+// variation's parameters (and its table); its state slots follow the others'
+function packQuad(v, arr, st) {
+  const off = arr.length;
+  const f = createVariation(QUAD_NAME);
+  for (const [pn, pv] of Object.entries(v.params || {})) { try { f.setParameter(pn, pv); } catch (e) { } }
+  arr.push(v.amount, ...f.getParameterValues().map(Number));
+  const subs = [];
+  quadSubs(v).forEach((s, i) => {
+    const n = resolveName(s.name), g = GPU_VARS[n];
+    if (!g || n === QUAD_NAME) return;
+    const sv = { name: n, params: s.params, res: s.res };
+    const poff = arr.length;
+    arr.push(...paramValues(sv, g));
+    let tb = -1;
+    if (g.table) { tb = arr.length; const t = tableFor(n, sv); for (let k = 0; k < t.length; k++) arr.push(t[k]); }
+    const slot = st.init.length;
+    if (g.state) st.init.push(...(g.stateReset || g.state));
+    subs.push({ q: s.q, g, poff, amt: off + 2 + 3 * i, sx: off + 3 + 3 * i, sy: off + 4 + 3 * i, tb, slot });
+  });
+  const g = { prio: 0, quad: true, rgb: subs.some(s => s.g.rgb) };
+  return { g, off, slot: -1, tb: -1, subs };
 }
 
 export function packLayer(flame, L) {
@@ -309,6 +362,42 @@ float c_rgbpack(float r, float g, float b) { return -1.0 - float(c_dc8(r) * 6553
 const P = (k) => `PAR(${k})`;
 const fmtF = (v) => { const t = String(Number(v)); return /[.eE]/.test(t) ? t : t + '.0'; };
 
+// a variation's code with its placeholders filled: @AMT@ its amount, @P:name@ its parameters, @ST0..2@ its state,
+// @TB@ its table, @XF:..@ the transform's coefficients
+const XFI = { a: 0, b: 2, c: 4, d: 1, e: 3, f: 5 };
+function fillCode(code, b, amt, poff, params, slot, tb) {
+  return code.replace(/@XF:(p?)([a-f])@/g, (m, q, l) => P(b + (q ? 18 : 0) + XFI[l])).replace(/@ST([0-2])@/g, (m, i) => 'W_st' + (slot + +i)).replace(/@TB@/g, String(tb)).replace(/@AMT@/g, amt).replace(/@P:([^@]+)@/g, (m, pn) => P(poff + params.indexOf(pn)));
+}
+// quad_cf: each quadrant variation the point is in adds into a fresh S_p (the quadrants' sum in q_s), then the
+// average (or quad's mode 1) goes onto what the transform's earlier variations left (as QuadCFFunc.transform)
+function quadCode(v, b, preserveZ) {
+  const o = v.off, A = P(o);
+  const L = [];
+  L.push('  {');
+  L.push('    vec3 q_keep = vec3(S_px, S_py, S_pz), q_s = vec3(0.0); float q_n = 0.0;');
+  const test = { ul: (sx, sy) => `S_x < ${sx} && S_y < ${sy}`, ur: (sx, sy) => `S_x > ${sx} && S_y < ${sy}`, ll: (sx, sy) => `S_x < ${sx} && S_y > ${sy}`, lr: (sx, sy) => `S_x > ${sx} && S_y > ${sy}` };
+  for (const s of v.subs) {
+    let code = preserveZ ? (s.g.codeZ || s.g.code) : s.g.code;
+    if (preserveZ && s.g.zAdd) code += '\nS_pz += @AMT@ * S_z;';
+    code = fillCode(code, b, P(s.amt), s.poff, s.g.params, s.slot, s.tb);
+    L.push(`    if (${test[s.q](P(s.sx), P(s.sy))}) {`);
+    L.push('      S_px = 0.0; S_py = 0.0; S_pz = 0.0;');
+    L.push('      {', code.split('\n').map(l => '        ' + l).join('\n'), '      }');
+    L.push('      q_s += vec3(S_px, S_py, S_pz); q_n += 1.0;');
+    L.push('    }');
+  }
+  L.push('    S_px = q_keep.x; S_py = q_keep.y; S_pz = q_keep.z;');
+  L.push(`    if (${P(o + 1)} < 0.5) {`);
+  L.push(`      if (q_n == 0.0) { S_px += ${A} * S_x; S_py += ${A} * S_y;${preserveZ ? ` S_pz += ${A} * S_z;` : ''} }`);
+  L.push(`      else { S_px += ${A} * q_s.x / q_n; S_py += ${A} * q_s.y / q_n; S_pz += ${A} * q_s.z / q_n; }`);
+  L.push('    } else {');
+  L.push(`      if (q_n == 0.0) { S_px += ${A} / S_y; S_py += ${A} / S_x;${preserveZ ? ` S_pz += ${A} * S_z;` : ''} }`);
+  L.push(`      else { S_px += ${A} / (q_s.y / q_n); S_py += ${A} / (q_s.x / q_n); S_pz += ${A} * q_s.z / q_n; }`);
+  L.push('    }');
+  L.push('  }');
+  return L.join('\n');
+}
+
 function xformFunc(name, x, preserveZ) {
   const b = x.base;
   const lines = [];
@@ -334,6 +423,7 @@ function xformFunc(name, x, preserveZ) {
   const groups = [x.vars.filter(v => v.g.prio < 0 || v.g.prio === 2), x.vars.filter(v => v.g.prio === 0), x.vars.filter(v => v.g.prio > 0)];
   groups.forEach((grp, gi) => {
     for (const v of grp) {
+      if (v.g.quad) { lines.push(quadCode(v, b, preserveZ)); continue; }
       let code = gi === 0 && v.g.prio === 2 ? v.g.inv : preserveZ ? (v.g.codeZ || v.g.code) : v.g.code;
       if (preserveZ && v.g.zAdd) code += '\nS_pz += @AMT@ * S_z;';
       // xform->a..f = x' = a*x + b*y + c, y' = d*x + e*y + f  (coefs[0..5] = 00 01 10 11 20 21)
@@ -369,8 +459,9 @@ export function iterateShader(flame, packed) {
   const preserveZ = !!flame.preserveZ;
   const helpers = new Set();
   const funcs = [];
-  packed.xfs.forEach((x, i) => { x.vars.forEach(v => v.g.fn && helpers.add(v.g.fn)); funcs.push(xformFunc('XF' + i, x, preserveZ)); });
-  packed.fin.forEach((x, i) => { x.vars.forEach(v => v.g.fn && helpers.add(v.g.fn)); funcs.push(xformFunc('FIN' + i, x, preserveZ)); });
+  const addFn = (v) => { if (v.g.fn) helpers.add(v.g.fn); for (const s of v.subs || []) if (s.g.fn) helpers.add(s.g.fn); };
+  packed.xfs.forEach((x, i) => { x.vars.forEach(addFn); funcs.push(xformFunc('XF' + i, x, preserveZ)); });
+  packed.fin.forEach((x, i) => { x.vars.forEach(addFn); funcs.push(xformFunc('FIN' + i, x, preserveZ)); });
   const dispatch = packed.xfs.map((x, i) => `${i ? 'else ' : ''}if (k == ${i}) XF${i}();`).join('\n    ');
   const finals = packed.fin.map((x, i) => `FIN${i}();`).join(' ');
   const opac = packed.xfs.map((x, i) => `${i ? 'else ' : ''}if (k == ${i}) op = ${P(x.base + 39)};`).join(' ');

@@ -90,6 +90,11 @@ label.inline { display: inline-flex; align-items: center; gap: 4px; color: var(-
 .var .vh b { flex: 1; overflow: hidden; text-overflow: ellipsis; color: #f3d9c0; }
 .var .vh select { flex: none; width: 70px; padding: 2px; }
 .var .vh button { padding: 1px 7px; }
+/* quad_cf: one box per quadrant */
+.var .quad { border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; margin: 6px 0 2px; }
+.var .quad .qlab { flex: none; min-width: 78px; color: var(--muted, #9a9a9a); font-size: 12px; }
+.var .quad .vname { flex: 1; text-align: left; }
+.var .qhelp { font-size: 11px; margin: 2px 0 4px; }
 .var .row > label:first-child { width: 110px; }
 .var .row { margin: 3px 0; }
 .addvar input { flex: 1; }

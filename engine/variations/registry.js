@@ -2,13 +2,15 @@
 import { CLASSES as GENERATED } from './generated.js';
 import { PLOT_CLASSES } from './plots.js';
 import { EXTRA_CLASSES } from './extra.js';
+import { QuadCFFunc, setQuadFactory } from './quadcf.js';
 import { EXTRA_CLASSES as MORE_ALL, MORE_VALIDATED } from './morevars.js';
 // morevars.js: the JWildfire variations tools/j2js.mjs translates (with the js.glsl helpers), checked against the
 // compiled Java by tools/jwf_more/build.mjs; only the validated classes are registered
 const MORE = Object.fromEntries(MORE_VALIDATED.map(c => [c, MORE_ALL[c]]));
 // JWildfire's own variations first; extra.js holds variations written for JWildfire that aren't in its
 // repository yet (tools/jwf_extra), so a later JWildfire release of the same name takes precedence
-const CLASSES = { ...GENERATED, ...PLOT_CLASSES, ...MORE, ...EXTRA_CLASSES };
+// quad_cf (quadcf.js): Campfire's own, a variation per quadrant
+const CLASSES = { ...GENERATED, ...PLOT_CLASSES, ...MORE, ...EXTRA_CLASSES, QuadCFFunc };
 import { JWF_ALIASES, JWF_VARIATION_NAMES } from './jwfnames.js';
 import { EXTRA_CLASSES as POSTSYM } from './postsym_gen.js';
 // internal variations (JWildfire's FAFlameWriter adds them to a final transform for the GPU renderer): known by
@@ -38,6 +40,7 @@ export function createVariation(name) {
   const C = byName.get(resolveName(name));
   return C ? new C() : null;
 }
+setQuadFactory(createVariation);
 
 const infoCache = new Map();
 // {name, priority, params:[{name, kind:'i'|'d', value}]}
