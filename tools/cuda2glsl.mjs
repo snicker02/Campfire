@@ -758,6 +758,8 @@ export function compileHelpers(fnSrc, varName, lib = false) {
     }
     f.h.written = f.params.map(q => q.ptr && c.ptrWrites.has(q.name));
     if (c.uses.random) { f.h.random = true; c.uses.random = false; }
+    // the gradient (read_imageStepMode -> c_palrgb, a global function of the shader) is fine in a helper too
+    if (c.uses.palette) c.uses.palette = false;
     if (Object.values(c.uses).some(Boolean)) fail('helper uses template symbols');
     const h = f.h;
     out.push(`${f.ret} ${h.glslName}(${f.params.map((q, i) => `${q.ptr && h.written[i] ? 'inout ' : ''}${q.type} ${LN(q.name)}`).join(', ')}) {\n${body}\n}`);

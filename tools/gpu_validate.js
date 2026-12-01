@@ -80,11 +80,11 @@ export async function validate(cands) {
       const pn = c.params || inst0.getParameterNames() || [];
       const pv = pn.map(n => n.endsWith('__lo') ? (vals[n.slice(0, -4)] || 0) - Math.fround(vals[n.slice(0, -4)] || 0) : vals[n] === undefined ? 0 : vals[n]);
       // a variation with a table: the numbers its CPU instance computes, in a texture
-      let tabTex = null;
+      let tabTex = null, tabInst = null;
       if (c.table) {
         // an instance with every parameter set (some build their table in setParameter, e.g. the turtle curves' level)
         const tf = new C(); pn.forEach((n, i) => { if (!n.endsWith('__lo')) tf.setParameter(n, pv[i]); });
-        const t = instanceTable(c.name, null, null, tf);
+        const t = instanceTable(c.name, null, null, tf, c.tableFields); tabInst = tf;
         const h = Math.max(1, Math.ceil(t.length / 4096)), data = new Float32Array(4096 * h); data.set(t);
         tabTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tabTex);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, 4096, h, 0, gl.RED, gl.FLOAT, data);
@@ -92,7 +92,10 @@ export async function validate(cands) {
       }
       const amount = 0.8;
       // the direct colour a forward variation sets (the dc_ variations): R G B as 0..255 integers, -1 when there is none
-      const cRgb = (V) => V.rgbColor ? [V.redColor, V.greenColor, V.blueColor] : [-1, -1, -1];
+      // (rounded, as the GPU carries them: c_rgbpack; a variation that sets fractional values, like maurer_lines, loses
+      // less than half a step)
+      const r8 = (v) => v === v ? Math.max(0, Math.min(255, Math.floor(v + 0.5))) : v;
+      const cRgb = (V) => V.rgbColor ? [r8(V.redColor), r8(V.greenColor), r8(V.blueColor)] : [-1, -1, -1];
       const gRgb = (g2, o) => g2[o] > 0.5 ? [g2[o + 1], g2[o + 2], g2[o + 3]] : [-1, -1, -1];
       const fragFor = (body, stat) => `#version 300 es
 precision highp float; precision highp int;
@@ -111,7 +114,7 @@ void main() {
   g_pi = int(gl_FragCoord.x); g_ri = 0; g_s = uint(g_pi + int(gl_FragCoord.y) * 4096); g_s = g_s * 747796405u + 2891336453u; g_s = (((g_s >> ((g_s >> 28u) + 4u)) ^ g_s) * 277803737u); g_s = (g_s >> 22u) ^ g_s;
   vec4 a = texelFetch(uIn, ivec2(${stat ? 'int(gl_FragCoord.y)' : 'g_pi'}, 0), 0);
   float S_x = a.x, S_y = a.y, S_z = a.z, S_pal = a.w;
-  ${c.prio > 0 ? 'float S_px = a.x, S_py = a.y, S_pz = a.z;' : 'float S_px = 0.1, S_py = 0.2, S_pz = 0.05;'} bool S_doHide = false;
+  ${c.prio > 0 ? 'float S_px = 0.7 * a.x + 0.13, S_py = 0.7 * a.y - 0.21, S_pz = 0.7 * a.z + 0.09;' : 'float S_px = 0.1, S_py = 0.2, S_pz = 0.05;'} bool S_doHide = false;
   bool S_useRgb = false; float S_cR = 0.0, S_cG = 0.0, S_cB = 0.0, S_cA = 0.0;
   float S_x0 = S_x, S_y0 = S_y, S_z0 = S_z;
   float S_r2 = S_x * S_x + S_y * S_y; float S_r = sqrt(S_r2); float S_rinv = 1.0 / S_r;
@@ -149,19 +152,21 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
       const xf = { getXYCoeff00: () => XC[0], getXYCoeff01: () => XC[1], getXYCoeff10: () => XC[2], getXYCoeff11: () => XC[3], getXYCoeff20: () => XC[4], getXYCoeff21: () => XC[5], getXYPostCoeff00: () => XP[0], getXYPostCoeff01: () => XP[1], getXYPostCoeff10: () => XP[2], getXYPostCoeff11: () => XP[3], getXYPostCoeff20: () => XP[4], getXYPostCoeff21: () => XP[5], getColor: () => 0.4, getColorSymmetry: () => 0.2, getWeight: () => 0.5, getOpacity: () => 1, getOwner: () => owner };
       const score = (preserveZ, body) => {
         const [g0, g1, g2] = runGPU(body);
-        let f = new C();
-        pn.forEach((n, i) => { if (!n.endsWith('__lo')) f.setParameter(n, pv[i]); });
+        // "// tableinst": a variation whose init() draws something random of its own (nsudoku's puzzle) is compared
+        // against the instance its table came from, not re-initialised (which would draw another)
+        let f = c.tableInst && tabInst ? tabInst : new C();
+        if (f !== tabInst) pn.forEach((n, i) => { if (!n.endsWith('__lo')) f.setParameter(n, pv[i]); });
         let seq = null, k = 0;
         // past the point's 64 numbers (retry loops): a generator of its own, so a loop can't run out
         const ctx = { random: (n) => { const v = k < seq.length ? seq[k++] : R2(); return n === undefined ? v : Math.trunc(v * n); }, isPreserveZCoordinate: () => preserveZ, isPreview: () => false, getFrame: () => 1, getThreadId: () => 0 };
         seq = rnd.subarray(0, NR); k = 0;
-        f.init(ctx, null, xf, amount);
+        if (f !== tabInst) { f.initOnce(ctx, null, xf, amount); f.init(ctx, null, xf, amount); }
         let matched = 0, total = 0, firstBad = null;
         for (let i = 0; i < N; i++) {
           const A = new XYZPoint(), V = new XYZPoint();
           A.x = inp[i * 4]; A.y = inp[i * 4 + 1]; A.z = inp[i * 4 + 2]; A.color = inp[i * 4 + 3];
-          if (c.prio > 0) { V.x = A.x; V.y = A.y; V.z = A.z; } else { V.x = 0.1; V.y = 0.2; V.z = 0.05; } V.color = A.color;
-          if (c.state) { f = new C(); pn.forEach((n, i) => { if (!n.endsWith('__lo')) f.setParameter(n, pv[i]); }); seq = rnd.subarray(0, NR); k = 0; f.init(ctx, null, xf, amount); }
+          if (c.prio > 0) { V.x = 0.7 * A.x + 0.13; V.y = 0.7 * A.y - 0.21; V.z = 0.7 * A.z + 0.09; } else { V.x = 0.1; V.y = 0.2; V.z = 0.05; } V.color = A.color;
+          if (c.state) { f = new C(); pn.forEach((n, i) => { if (!n.endsWith('__lo')) f.setParameter(n, pv[i]); }); if (c.reseed) f.setParameter(c.reseed, 7919 * i + 13); seq = rnd.subarray(0, NR); k = 0; f.initOnce(ctx, null, xf, amount); f.init(ctx, null, xf, amount); }
           seq = rnd.subarray(i * NR, i * NR + NR); k = 0;
           // the inverse part of a pre/post-inverse variation: invtransform, which may write either point (ringtile
           // adds to the variation sum), so both are compared
@@ -195,10 +200,12 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
       // compare output distributions instead of individual points
       const stat = (preserveZ, body) => {
         const [g0, g1, g2] = runGPU(body, true);
-        let f = new C();
-        pn.forEach((n, i) => { if (!n.endsWith('__lo')) f.setParameter(n, pv[i]); });
+        // "// tableinst": a variation whose init() draws something random of its own (nsudoku's puzzle) is compared
+        // against the instance its table came from, not re-initialised (which would draw another)
+        let f = c.tableInst && tabInst ? tabInst : new C();
+        if (f !== tabInst) pn.forEach((n, i) => { if (!n.endsWith('__lo')) f.setParameter(n, pv[i]); });
         const ctx = { random: (n) => { let v = R2(); if (n !== undefined && n > 16777216) v += R2() / 16777216; return n === undefined ? v : Math.trunc(v * n); }, isPreserveZCoordinate: () => preserveZ, isPreview: () => false, getFrame: () => 1, getThreadId: () => 0 };
-        f.init(ctx, null, xf, amount);
+        if (f !== tabInst) { f.initOnce(ctx, null, xf, amount); f.init(ctx, null, xf, amount); }
         // the colour columns only for variations whose GPU code sets a direct colour (always-equal columns would
         // inflate the pass ratio of the rest); a CPU direct colour the GPU code doesn't set fails outright
         const rgbCols = !!(c.uses && c.uses.rgb), nc = c.inv ? 6 : c.prio < 0 ? 3 : rgbCols ? 7 : 4;
@@ -210,8 +217,13 @@ ${body.replace(/@ST([0-2])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
           for (let k = 0; k < SW; k++) {
             const A = new XYZPoint(), V = new XYZPoint();
             A.x = inp[j * 4]; A.y = inp[j * 4 + 1]; A.z = inp[j * 4 + 2]; A.color = inp[j * 4 + 3];
-            if (c.prio > 0) { V.x = A.x; V.y = A.y; V.z = A.z; } else { V.x = 0.1; V.y = 0.2; V.z = 0.05; } V.color = A.color;
-            if (c.state) { f = new C(); pn.forEach((n, i) => { if (!n.endsWith('__lo')) f.setParameter(n, pv[i]); }); f.init(ctx, null, xf, amount); }
+            if (c.prio > 0) { V.x = 0.7 * A.x + 0.13; V.y = 0.7 * A.y - 0.21; V.z = 0.7 * A.z + 0.09; } else { V.x = 0.1; V.y = 0.2; V.z = 0.05; } V.color = A.color;
+            if (c.state) {
+              f = new C(); pn.forEach((n, i) => { if (!n.endsWith('__lo')) f.setParameter(n, pv[i]); });
+              // "// reseed: p": a seed that only orders the variation's own random numbers (the GPU doesn't read it); a
+              // fresh instance with the same seed would draw the same numbers every time, so each gets its own
+              if (c.reseed) f.setParameter(c.reseed, 7919 * (j * SW + k) + 13);
+              if (f !== tabInst) { f.initOnce(ctx, null, xf, amount); f.init(ctx, null, xf, amount); } }
             if (c.inv) f.invtransform(ctx, xf, A, V, amount); else f.transform(ctx, xf, A, V, amount);
             if (V.rgbColor) cpuRgb++;
             const cv = c.inv ? [A.x, A.y, A.z, V.x, V.y, V.z] : c.prio < 0 ? [A.x, A.y, A.z] : [V.x, V.y, V.z, V.color, ...cRgb(V)];

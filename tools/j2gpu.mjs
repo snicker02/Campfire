@@ -168,6 +168,27 @@ function build(name, file) {
   // fields and methods, the subclass's first
   const fields = new Map();
   for (let i = chain.length - 1; i >= 0; i--) for (const f of chain[i].fields) fields.set(f.name, { ...f, owner: i });
+  // a java.util.Random used only to draw fixed values in init() / setParameter() (the cut_* and dc_ offsets: x0 =
+  // seed * randomize.nextDouble()): those fields ("seeded") come from the CPU instance as the variation's table
+  // (engine/gpu/gputables.js instanceTable, tableFields), TABLE(k) in the order of seededList; the statements that
+  // draw them are left out of the GPU's init()
+  const randFields = new Set([...fields].filter(([, f]) => f.type && f.type.name === 'Random' && !f.mods.has('static')).map(([n]) => n));
+  const seededList = [];
+  {
+    const reads = (x) => [...randFields].some(n => JSON.stringify(x).includes(`"name":"${n}"`));
+    const walk = (x) => {
+      if (!x || typeof x !== 'object') return;
+      if (Array.isArray(x)) { x.forEach(walk); return; }
+      if (x.k === 'assign' && x.lhs && reads(x.rhs)) {
+        const l = x.lhs, fname = l.k === 'name' ? l.name : (l.k === 'field' && l.target && l.target.k === 'this') ? l.name : null;
+        if (fname && fields.has(fname) && !randFields.has(fname) && !seededList.includes(fname)) seededList.push(fname);
+      }
+      for (const v of Object.values(x)) if (v && typeof v === 'object') walk(v);
+    };
+    for (const c of chain) for (const md of c.methods) if (md.body && md.name !== 'transform') walk(md.body);
+  }
+  const seeded = new Set(seededList);
+  const usesSeeded = { v: false };
   const methodsOf = (i) => { const m = new Map(); for (const md of chain[i].methods) { if (!md.body) continue; if (!m.has(md.name)) m.set(md.name, []); m.get(md.name).push(md); } return m; };
   const levels = chain.map((c, i) => methodsOf(i));
   // a method by name and arity, from level `from` up
@@ -256,7 +277,7 @@ function build(name, file) {
   const point = (nm, ctx) => {
     const tr = ctx.tr;
     if (!tr) return null;
-    if (nm === tr.aff) return prio > 0 ? 'p' : '';
+    if (nm === tr.aff) return ''; // the affine point, in post variations too (the CPU passes the affine point)
     if (nm === tr.var) return 'p';
     return null;
   };
@@ -294,6 +315,13 @@ function build(name, file) {
       if (f.init) { const r = expr(f.init, { ...ctx, scopes: [new Map()], helper: null }); if (r.lit !== undefined || /^[-0-9.eE()]+$/.test(r.c)) return { c: conv(r, ft), t: ft }; if (isNum(r.t) && !/__|\bf_|ca_|RANDFLOAT|\bh_/.test(r.c)) return { c: `(${conv(r, ft)})`, t: ft }; }
     }
     if (f.mods.has('static')) skip('static field ' + fname);
+    // a seeded field: a local set from the table (see the declarations in make()), passed to helpers like any field
+    if (seeded.has(fname) && (ft === 'float' || ft === 'int')) {
+      usesSeeded.v = true;
+      fieldUse.add(fname);
+      if (ctx.helper) ctx.helper.uses.add('f:' + fname);
+      return { c: `f_${fname}`, t: ft, field: fname };
+    }
     if (ft === 'mrng') { if (ctx.helper) skip('seeded generator in a helper'); fieldUse.add(fname); return { c: fname, t: 'mrng', field: fname }; }
     if (!CT[ft]) skip('field type ' + fname + ' ' + ft);
     fieldUse.add(fname);
@@ -1011,7 +1039,7 @@ function build(name, file) {
   const initF = findMethod('init', 4);
   const stateVals = { v: [] };
   const make = (z) => {
-    helpers.clear(); fieldUse.clear(); constArrays.clear(); usesMars.v = false; usesFindKey.v = false;
+    helpers.clear(); fieldUse.clear(); constArrays.clear(); usesMars.v = false; usesFindKey.v = false; usesSeeded.v = false;
     const topArrays = new Set();
     const ctx = { scopes: [new Map()], helper: null, z, tr, topArrays, loops: 0, written: new Set(), methodBody: trF.md.body, methodName: trF.md.name };
     let body = block(trF.md.body, ctx);
@@ -1024,7 +1052,8 @@ function build(name, file) {
       const inits = [];
       for (let lv = initF.level; lv < chain.length; lv++) { const f = (levels[lv].get('init') || []).find(m => m.params.length === 4); if (f) inits.push(f); }
       for (const f of inits.reverse()) {
-        const sbody = { ...f.body, stmts: f.body.stmts.filter(s => !(s.k === 'expr' && s.e.k === 'call' && s.e.target && s.e.target.k === 'super')) };
+        const drawsSeeded = (st) => st.k === 'expr' && st.e.k === 'assign' && (() => { const l = st.e.lhs; const n = l.k === 'name' ? l.name : (l.k === 'field' && l.target && l.target.k === 'this') ? l.name : null; return n && (randFields.has(n) || seeded.has(n)); })();
+        const sbody = { ...f.body, stmts: f.body.stmts.filter(s => !(s.k === 'expr' && s.e.k === 'call' && s.e.target && s.e.target.k === 'super') && !drawsSeeded(s)) };
         initCode += block(sbody, ictx) + '\n';
       }
       if (/RANDFLOAT/.test(initCode)) skip('random in init');
@@ -1032,10 +1061,19 @@ function build(name, file) {
     // fields kept between iterations: written in transform and read before being written there are state; the
     // locals start from the initialiser / init() every iteration
     const decls = [];
-    for (const fname of [...fieldUse]) {
+    // the fields' initialisers can read other fields (K3 = sqrt(2) * .5 - K2): collect them all, then declare them in
+    // the class's order, as Java runs field initialisers
+    for (let seen = -1; seen !== fieldUse.size;) {
+      seen = fieldUse.size;
+      for (const fname of [...fieldUse]) { const f = fields.get(fname); if (f.init && !paramWritten.has(fname) && !seeded.has(fname)) { try { expr(f.init, { scopes: [new Map()], helper: null, z, tr: null, topArrays, loops: 0 }); } catch (e) { if (!(e instanceof Skip)) throw e; } } }
+    }
+    const fieldOrder = [...fields.keys()];
+    const declOrder = [...fieldUse].sort((x, y) => fieldOrder.indexOf(x) - fieldOrder.indexOf(y));
+    for (const fname of declOrder) {
       const f = fields.get(fname);
       const t = jtype(f.type);
       if (t === 'mrng') { decls.push(`int f_${fname}_u = 12244355;`, `int f_${fname}_v = 34384;`); continue; }
+      if (seeded.has(fname)) { decls.push(`${ctype(t)} f_${fname} = ${t === 'int' ? 'TABLEI' : 'TABLE'}(${seededList.indexOf(fname)});`); continue; }
       let v = paramWritten.has(fname) ? (() => { const pn = paramField.get(fname).replace(/[^A-Za-z0-9_]/g, '_'); return t === 'int' ? `((int)__${N}_${pn})` : t === 'bool' ? `(__${N}_${pn} != 0.0)` : `__${N}_${pn}`; })() : f.init ? conv(expr(f.init, { scopes: [new Map()], helper: null, z, tr: null, topArrays, loops: 0 }), t) : (t === 'float' ? '0.0' : t === 'int' ? '0' : t === 'bool' ? 'false' : (t === 'mat3' ? 'make_mat3(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)' : `make_${ctype(t)}(${Array(t === 'mat2' ? 4 : VN[t]).fill('0.0').join(', ')})`));
       decls.push(`${ctype(t)} f_${fname} = ${v};`);
     }
@@ -1046,6 +1084,7 @@ function build(name, file) {
     for (const fname of [...fieldUse]) {
       const t = jtype(fields.get(fname).type);
       if (t !== 'float' && t !== 'int' && t !== 'bool') continue;
+      if (seeded.has(fname)) continue;
       const id = `f_${fname}`, re = new RegExp(`\\b${id}\\b`, 'g');
       const writes = new RegExp(`\\(${id} [-+*/%]?= |&${id}\\b|\\(\\+\\+${id}\\)|\\(--${id}\\)|\\(${id}\\+\\+\\)|\\(${id}--\\)`).test(body);
       if (!writes) continue;
@@ -1127,6 +1166,7 @@ function build(name, file) {
     return { cls: 'auto:' + decl.name, src: 'j2gpu', name, gpu: true, code, codeZ: b.code === a.code ? code : code + `\n__pz += __${N} * __z;`, fn: '', auto: true, sets: sets.length ? sets : undefined, loose: sets.length ? true : undefined, table: true, orbit: true, state: [0], stateReset: [-1] };
   }
   const extra = usesTurtle.v ? { table: true, state: [0, ...stateVals.v], stateReset: [-1, ...stateVals.v] } : stateVals.v.length ? { state: stateVals.v } : {};
+  if (usesSeeded.v) { if (usesTurtle.v) skip('seeded fields with a turtle table'); extra.table = true; extra.tableFields = seededList.slice(); }
   return { cls: 'auto:' + decl.name, src: 'j2gpu', name, gpu: true, code: a.code, codeZ: b.code, fn: a.fn, auto: true, sets: sets.length ? sets : undefined, loose: sets.length ? true : undefined, ...extra };
 }
 

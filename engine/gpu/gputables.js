@@ -3,6 +3,7 @@
 // with TABLE(i) (tools/gpu_manual/*.cu with a "// table" line); glslgen.js packs them after the parameters.
 import { createVariation } from '../variations/registry.js';
 import { XYZPoint } from '../variations/varbase.js';
+import { RGBtoHSB } from '../variations/j2jsrt.js';
 import { EXTRA_CLASSES } from '../variations/extra.js';
 const { IfsTileFunc } = EXTRA_CLASSES;
 import { EXTRA_CLASSES as MORE_CLASSES } from '../variations/morevars.js';
@@ -102,9 +103,81 @@ export const GPU_TABLES = {
   // the DrawFunc variations: their primitives (see drawPrimitives)
   curliecue(f) { return drawPrimitives(f, [f.scale, 0, 0]); },
   gpattern(f) { return drawPrimitives(f, [0, 0, 0]); },
+  nsudoku(f) { return drawPrimitives(f, [0, 0, 0]); },
   mandala(f) { return drawPrimitives(f, [f.size, Math.trunc(f.width / 2), f.colorid]); },
   szubieta(f) { return drawPrimitives(f, [0, 0, 0]); },
   sunflower(f) { return drawPrimitives(f, [0, 0, 0]); },
+  // maurer_lines: init()'s derived values, the filters (mode measure operator low high each) and the five sorted
+  // samples of 1000 lines (line lengths, line angles, point angles, speeds, thetas) the percentile thresholds read
+  maurer_lines(f) {
+    const n = (v) => { v = Number(v); return v === v ? v : 0; };
+    const fc = Math.max(0, Math.min(f.filter_count | 0, f.filters ? f.filters.size() : 0));
+    const sb = 16 + 5 * fc;
+    const out = new Float32Array(sb + 5000);
+    out.set([f.theta_step_radians, f.initial_theta_radians, f.cycles, f.coset_step_size, f.cycles_to_close_polyline, f.coset_gcd, f.coset_z, f.cycles_to_close_curve, f.meta_steps, f.line_thickness, f.point_thickness, f.curve_thickness, fc, sb].map(n));
+    for (let i = 0; i < fc; i++) { const q = f.filters.get(i); out.set([q.mode, q.measure, q.operator, q.low_thresh, q.high_thresh].map(n), 16 + 5 * i); }
+    [f.sampled_line_lengths, f.sampled_line_angles, f.sampled_point_angles, f.sampled_speeds, f.sampled_thetas].forEach((a, k) => { for (let i = 0; i < 1000; i++) out[sb + 1000 * k + i] = n(a[i]); });
+    return out;
+  },
+  // pre_stabilize: the n points init() draws with java.util.Random(seed): n, x..., y..., colour...
+  pre_stabilize(f) { const n = f.x.length; const t = new Float32Array(1 + 3 * n); t[0] = n; t.set(f.x, 1); t.set(f.y, 1 + n); t.set(f.c, 1 + 2 * n); return t; },
+  // scrambly: the cell matrix init() scrambles (L, cell, half size, 1 / cell, then L * L cell indices)
+  scrambly(f) { const L = f._current_l, n = L * L; const t = new Float32Array(4 + n); t.set([L, f._cella, f._mzcella, f._cellainv]); for (let i = 0; i < n; i++) t[4 + i] = f._mx_rd[i]; return t; },
+  // mandala2: the map initOnce() draws, as each pixel's colour: W, H, 1 when the colours are direct (color id 1..3:
+  // R * 65536 + G * 256 + B) or 0 (the hue, as transform takes it), then pixel (x, y) at 3 + x * H + y
+  mandala2(f) {
+    if (!f.step_counts) { try { f.initOnce(CTX, null, XF, 1); } catch (e) { } }
+    const sc = f.step_counts;
+    if (!sc) return Float32Array.from([0, 0, 0]);
+    const W = sc.length, H = W ? sc[0].length : 0, rgb = f.colorid >= 1 && f.colorid <= 3;
+    const t = new Float32Array(3 + W * H);
+    t.set([W, H, rgb ? 1 : 0]);
+    const hsb = new Float32Array(3), cache = new Map();
+    for (let x = 0; x < W; x++) for (let y = 0; y < H; y++) {
+      const k = sc[x][y];
+      let v = cache.get(k);
+      if (v === undefined) {
+        const c = f.colors[k];
+        v = rgb ? c.getRed() * 65536 + c.getGreen() * 256 + c.getBlue() : RGBtoHSB(c.getRed(), c.getGreen(), c.getBlue(), hsb)[0];
+        cache.set(k, v);
+      }
+      t[3 + x * H + y] = v;
+    }
+    return t;
+  },
+  // pointgrid_wf / pointgrid3d_wf: each cell's distortion, which transform draws from a generator re-seeded from the
+  // cell's indices (so fixed per cell): [X, Y, dist x (x * Y + y)..., dist y (x * Y + y)...] / [X, Y, Z, dist x
+  // (x * Z + z)..., dist y (y * X + x)..., dist z (z * Y + y)...]
+  pointgrid_wf(f) {
+    const X = f.xcount | 0, Y = f.ycount | 0, on = f.distortion > 0 && X > 0 && Y > 0;
+    const t = new Float32Array(2 + (on ? 2 * X * Y : 0));
+    t[0] = X; t[1] = Y;
+    if (on) {
+      const g = f._shapeRandGen, d = (s) => { g.randomize(BigInt(s | 0)); return (0.5 - g.random$()) * f.distortion; };
+      for (let x = 0; x < X; x++) for (let y = 0; y < Y; y++) {
+        t[2 + x * Y + y] = d(Math.imul((f.seed + 1563) | 0, x) + y);
+        t[2 + X * Y + x * Y + y] = d(Math.imul((f.seed + 6715) | 0, y) + x);
+      }
+    }
+    return t;
+  },
+  pointgrid3d_wf(f) {
+    const X = f.xcount | 0, Y = f.ycount | 0, Z = f.zcount | 0, on = f.distortion > 0 && X > 0 && Y > 0 && Z > 0;
+    const t = new Float32Array(3 + (on ? X * Z + Y * X + Z * Y : 0));
+    t[0] = X; t[1] = Y; t[2] = Z;
+    if (on) {
+      const g = f._shapeRandGen, d = (s) => { g.randomize(BigInt(s | 0)); return (0.5 - g.random$()) * f.distortion; };
+      for (let x = 0; x < X; x++) for (let z = 0; z < Z; z++) t[3 + x * Z + z] = d(Math.imul((f.seed + 1563) | 0, x) + z);
+      for (let y = 0; y < Y; y++) for (let x = 0; x < X; x++) t[3 + X * Z + y * X + x] = d(Math.imul((f.seed + 6715) | 0, y) + x);
+      for (let z = 0; z < Z; z++) for (let y = 0; y < Y; y++) t[3 + X * Z + Y * X + z * Y + y] = d(Math.imul((f.seed + 4761) | 0, z) + y);
+    }
+    return t;
+  },
+  // rhodonea: k and the cycles init() works out (BigInteger gcd)
+  rhodonea(f) { return Float32Array.from([f.k, f.cycles, f.cycles_to_close].map(Number)); },
+  // klein_group: its four Möbius matrices (a, inverse a, b, inverse b; init() builds them from the recipe), each as
+  // a b c d complex (re, im)
+  klein_group(f) { const out = []; for (const m of f.all_matrices) for (const c of m) out.push(c.re(), c.im()); return Float32Array.from(out); },
   // camouflage: Ken Perlin's permutation (the class's static p, 512 ints)
   camouflage(f) { return Float32Array.from(f.constructor.p); },
   // nBlur: init()'s derived values
@@ -246,20 +319,23 @@ export const GPU_TABLES = {
 
 // the table of model variation v (name resolved); cached, since the parameter texture is repacked on every edit
 const cache = new Map();
-export function tableFor(name, v) {
+export function tableFor(name, v, fields) {
   const key = name + '|' + JSON.stringify(v.params || {}) + '|' + JSON.stringify(v.res || {});
   if (cache.has(key)) return cache.get(key);
-  const t = instanceTable(name, v.params, v.res);
+  const t = instanceTable(name, v.params, v.res, undefined, fields);
   cache.set(key, t);
   if (cache.size > 16) cache.delete(cache.keys().next().value);
   return t;
 }
-export function instanceTable(name, params, res, inst) {
+// fields: a j2gpu variation's "seeded" fields (values its init() / setParameter() draws from a java.util.Random,
+// tools/j2gpu.mjs): the table is their values on the CPU instance, in that order
+export function instanceTable(name, params, res, inst, fields) {
   const f = inst || createVariation(name);
   if (!inst) {
     if (res && f.setRessource) for (const [rn, rv] of Object.entries(res)) { try { f.setRessource(rn, rv); } catch (e) { } }
     for (let p = 0; p < 2; p++) for (const [pn, pv] of Object.entries(params || {})) { try { f.setParameter(pn, pv); } catch (e) { } }
   }
   f.init(CTX, null, XF, 1);
+  if (fields && !GPU_TABLES[name]) return Float32Array.from(fields.map(k => Number(f[k]) || 0));
   return GPU_TABLES[name](f);
 }

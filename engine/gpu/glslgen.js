@@ -10,6 +10,8 @@ import { tableFor, instanceTable, TURTLE_MAX, DRAW_MAX } from './gputables.js';
 import { javaFlame, PostSymmetryGroupWFFunc, ConformalMapWFFunc, ConformalMap, POST_SYMMETRY_TYPES, POST_KINDS } from '../postsym.js';
 import { COLOR_TYPES, isDiffusionVariant, isPattern } from '../colortypes.js';
 import { QUADS, QUAD_NAME, parseSub } from '../variations/quadcf.js';
+import { isPlot, plotProblem, plotCode, plotInstance } from './plotgpu.js';
+import { PF_GLSL } from '../variations/formula.js';
 
 // quad_cf: its four quadrants' variations ({q, name, params, res}) from the model variation's resources
 function quadSubs(v) { return QUADS.map(q => ({ q, ...parseSub(v.res && v.res[q + '_variation'], q) })); }
@@ -49,19 +51,21 @@ function turtleSize(name, params) {
 const RINGER_HIDE = { test: (p) => Math.round(Number(p.hide_inner) || 0) !== 0, why: 'hide_inner (keeps its previous output)' };
 // nBlur with stripes: the GPU code gives the CPU's points on the validator's random sequences, but whole renders
 // show a faint fill in some stripe gaps that the CPU doesn't have (cause not found yet): striped nBlur stays on the CPU
+// mandelbrot with max_points > 0 keeps a growing list of start points (one per CPU instance)
+const MANDEL_POINTS = { test: (p) => Math.round(Number(p.max_points) || 0) > 0, why: 'max_points (a growing point list)' };
 const NBLUR_STRIPES = { test: (p) => Math.round(Number(p.numStripes) || 0) !== 0, why: 'stripes' };
 // a DrawFunc whose primitive table would pass DRAW_MAX numbers (mandala at a large width)
 const DRAWN = { test: (p) => { const n = turtleSize(p.__name, p); return !(n > 0) || n > DRAW_MAX; }, why: 'too many shapes for the GPU' };
 export const CPU_ONLY_WHEN = {
-  curliecue: DRAWN, gpattern: DRAWN, mandala: DRAWN, szubieta: DRAWN, sunflower: DRAWN,
-  ringer: RINGER_HIDE, nBlur: NBLUR_STRIPES,
+  curliecue: DRAWN, gpattern: DRAWN, mandala: DRAWN, mandala2: DRAWN, pointgrid_wf: DRAWN, pointgrid3d_wf: DRAWN, szubieta: DRAWN, sunflower: DRAWN,
+  ringer: RINGER_HIDE, nBlur: NBLUR_STRIPES, mandelbrot: MANDEL_POINTS,
   koch_js: TURTLE, hilbert_js: TURTLE, dragon_js: TURTLE, gosperisland_js: TURTLE, htree_js: TURTLE, tree_js: TURTLE, rsquares_js: TURTLE, brownian_js: TURTLE, dla_wf: TURTLE, snowflake_wf: TURTLE,
   // the fract_* buddhabrot mode follows one orbit per walker (current and start point, count, a flag): more state
   // than a GPU walker carries (MAX_STATE); the normal mode is on the GPU (tools/jwf_more/make_gpu_fract.mjs)
   fract_dragon_wf: BUDDHA, fract_julia_wf: BUDDHA, fract_mandelbrot_wf: BUDDHA, fract_meteors_wf: BUDDHA, fract_pearls_wf: BUDDHA, fract_salamander_wf: BUDDHA,
 };
 
-export function gpuSupportsVariation(name) { return !!GPU_VARS[resolveName(name)]; }
+export function gpuSupportsVariation(name) { const n = resolveName(name); return !!GPU_VARS[n] || isPlot(n); }
 
 // why a flame can't run on the GPU (null = it can)
 export function gpuUnsupportedReason(flame) {
@@ -92,6 +96,13 @@ export function gpuUnsupportedReason(flame) {
           for (const p of quadProblems(v)) bad.add(p);
           const up = v.priority === null || v.priority === undefined ? 0 : v.priority;
           if (up !== 0) bad.add(v.name + ' (priority override)');
+          continue;
+        }
+        // the formula plots: their GLSL is built from the formula (plotgpu.js)
+        if (isPlot(n)) {
+          const pr = plotProblem(n, v);
+          if (pr) bad.add(v.name + ' (' + pr + ')');
+          if (v.priority !== null && v.priority !== undefined && v.priority !== 0) bad.add(v.name + ' (priority override)');
           continue;
         }
         const g = GPU_VARS[n];
@@ -177,7 +188,13 @@ function paramValues(v, g) {
 
 // structure key: changes only when the shader has to change
 export function layerKey(flame, L) {
-  const vk = (v) => resolveName(v.name) === QUAD_NAME ? QUAD_NAME + ':' + quadSubs(v).map(s => resolveName(s.name)).join(',') : resolveName(v.name);
+  const vk = (v) => {
+    const n = resolveName(v.name);
+    if (n === QUAD_NAME) return QUAD_NAME + ':' + quadSubs(v).map(s => resolveName(s.name)).join(',');
+    // a plot's formulas are in its GLSL
+    if (isPlot(n)) { const pi = plotInstance(n, v); return n + ':' + (pi.on ? JSON.stringify(pi.texts) : 'off'); }
+    return n;
+  };
   const xk = (xf, fin) => [xf.colorType || (fin ? 'NONE' : 'DIFFUSION'), xf.variations.filter(v => v.amount || v.amount === 0).map(vk)];
   return JSON.stringify([!!flame.preserveZ, L.xforms.map(x => xk(x, false)), L.finalXForms.map(x => xk(x, true))]);
 }
@@ -204,12 +221,18 @@ function packXForm(xf, fin, arr, st) {
   for (const v of xf.variations) {
     if (!v.amount && v.amount !== 0) continue;
     if (resolveName(v.name) === QUAD_NAME) { vars.push(packQuad(v, arr, st)); continue; }
+    if (isPlot(resolveName(v.name))) {
+      const off = arr.length;
+      arr.push(v.amount, ...plotInstance(resolveName(v.name), v).values);
+      vars.push({ g: { prio: 0, plot: true, name: resolveName(v.name), v }, off, slot: -1, tb: -1 });
+      continue;
+    }
     const g = GPU_VARS[resolveName(v.name)];
     const off = arr.length;
     arr.push(v.amount, ...paramValues(v, g));
     // a variation with a table (numbers its CPU instance computes from the parameters) gets it right after them
     let tb = -1;
-    if (g.table) { tb = arr.length; const t = tableFor(resolveName(v.name), v); for (let i = 0; i < t.length; i++) arr.push(t[i]); }
+    if (g.table) { tb = arr.length; const t = tableFor(resolveName(v.name), v, g.tableFields); for (let i = 0; i < t.length; i++) arr.push(t[i]); }
     const slot = st.init.length;
     if (g.state) st.init.push(...(g.stateReset || g.state));
     vars.push({ g, off, slot, tb });
@@ -233,7 +256,7 @@ function packQuad(v, arr, st) {
     const poff = arr.length;
     arr.push(...paramValues(sv, g));
     let tb = -1;
-    if (g.table) { tb = arr.length; const t = tableFor(n, sv); for (let k = 0; k < t.length; k++) arr.push(t[k]); }
+    if (g.table) { tb = arr.length; const t = tableFor(n, sv, g.tableFields); for (let k = 0; k < t.length; k++) arr.push(t[k]); }
     const slot = st.init.length;
     if (g.state) st.init.push(...(g.stateReset || g.state));
     subs.push({ q: s.q, g, poff, amt: off + 2 + 3 * i, sx: off + 3 + 3 * i, sy: off + 4 + 3 * i, col: off + 14 + 3 * i, cb: off + 15 + 3 * i, gr: off + 16 + 3 * i, tb, slot });
@@ -428,6 +451,7 @@ function xformFunc(name, x, preserveZ) {
   groups.forEach((grp, gi) => {
     for (const v of grp) {
       if (v.g.quad) { lines.push(quadCode(v, b, preserveZ)); continue; }
+      if (v.g.plot) { lines.push(plotCode(v.g.name, v.g.v, v.off, P)); continue; }
       let code = gi === 0 && v.g.prio === 2 ? v.g.inv : preserveZ ? (v.g.codeZ || v.g.code) : v.g.code;
       if (preserveZ && v.g.zAdd) code += '\nS_pz += @AMT@ * S_z;';
       // xform->a..f = x' = a*x + b*y + c, y' = d*x + e*y + f  (coefs[0..5] = 00 01 10 11 20 21)
@@ -488,6 +512,7 @@ float rnd() {
 float PAR(int k) { return texelFetch(uPar, ivec2(k & ${PAR_W - 1}, k >> ${Math.log2(PAR_W)}), 0).r; }
 float PART(int b, int i) { return PAR(b + i); }
 ${GLSL_PRELUDE}
+${PF_GLSL}
 ${COLOR_GLSL}
 ${RGB_GLSL}
 float S_x, S_y, S_z, S_px, S_py, S_pz, S_pal, S_r2, S_r, S_rinv, S_phi, S_theta, S_x0, S_y0, S_z0;
@@ -509,7 +534,7 @@ void main() {
   g_s = uint(id.x) | (uint(id.y) << 12);
   g_s = g_s * 747796405u + 2891336453u ^ uSeed; rnd(); g_s ^= uSeed * 2654435761u; rnd();
   float px = s0.x, py = s0.y, pz = s0.z, pcol = s0.w;
-  int xf = int(s1.x); float fuse = s1.y, prgb = s1.z; bool phide = s1.w > 0.5;
+  int xf = int(s1.x); float fuse = s1.y, prgb = s1.z; bool phide = mod(s1.w, 2.0) > 0.5; float nbad = floor(s1.w * 0.5);   // s1.w: hide + 2 * bad points in a row
   bool plot = false;
   float qx = 0.0, qy = 0.0, qz = 0.0, qrgb = 0.0;
   bool reset = fuse < 0.0;
@@ -519,8 +544,15 @@ void main() {
     else {
       T_x = px; T_y = py; T_z = pz; T_col = pcol; T_rgb = prgb; T_hide = phide;
     ${dispatch}
-      if (bad(T_x) || bad(T_y) || bad(T_z)) reset = true;
+      // a bad point (NaN / infinite). The CPU (FlameIterator) doesn't check them in its warm-up (preFuse), and on one
+      // in the plotting phase it warms up a fresh point on the spot, which costs it no samples. Here: in the warm-up
+      // a bad point carries on; in the plotting phase the walker stays at its last good point (already on the
+      // attractor, like the CPU's fresh one) and tries again, and only restarts (warm-up, ${FUSE} unplotted
+      // iterations) after 8 bad points in a row
+      bool isBad = bad(T_x) || bad(T_y) || bad(T_z);
+      if (isBad && fuse <= 0.0) { nbad += 1.0; if (nbad > 8.0) reset = true; }
       else {
+        if (!isBad) nbad = 0.0;
         xf = k; px = T_x; py = T_y; pz = T_z; pcol = T_col; prgb = T_rgb; phide = T_hide;
         float op = 1.0;
         ${opac}
@@ -536,11 +568,11 @@ void main() {
   }
   if (reset) {
     px = 2.0 * rnd() - 1.0; py = 2.0 * rnd() - 1.0; pz = 0.0; pcol = rnd(); prgb = pcol;
-    xf = 0; fuse = ${FUSE}.0; phide = false; plot = false;
+    xf = 0; fuse = ${FUSE}.0; phide = false; plot = false; nbad = 0.0;
     ${(packed.stateInit || []).map((v, i) => `W_st${i} = ${fmtF(v)};`).join(' ')}
   }
   o0 = vec4(px, py, pz, pcol);
-  o1 = vec4(float(xf), fuse, prgb, phide ? 1.0 : 0.0);
+  o1 = vec4(float(xf), fuse, prgb, (phide ? 1.0 : 0.0) + 2.0 * nbad);
   o2 = vec4(qx, qy, qz, plot ? 1.0 : 0.0);
   o3 = vec4(qrgb, W_st0, W_st1, W_st2);
 }
