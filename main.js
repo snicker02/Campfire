@@ -3,7 +3,7 @@ import { newFlame, newXForm, newVariation, cloneFlame, identity6, PALETTE_SIZE }
 import { parseFlames, flameToXML, parseGradientFile } from './engine/flamexml.js';
 import { Renderer } from './engine/renderer.js';
 import { GPURenderer, gpuSupport, gpuFlameProblems } from './engine/gpu/gpurenderer.js';
-import { QUADS, QUAD_LABELS, QUAD_NAME, parseSub, subText } from './engine/variations/quadcf.js';
+import { QUADS, QUAD_LABELS, QUAD_NAME, parseSub, subText, QUAD_COLOR_DEFAULTS } from './engine/variations/quadcf.js';
 import { variationNames, variationInfo, defaultParams, variationCount, hasVariation, resolveName, createVariation, newVariationState, variationResources, isDynamicVariation } from './engine/variations/registry.js';
 import { SCRIPT_LIST } from './engine/scripts/list.js';
 import { GENERATOR_LIST, SYMMETRY_LIST, GRADIENT_LIST } from './engine/randgen/list.js';
@@ -16,7 +16,7 @@ import { traceContours, contoursSVG } from './engine/relief.js';
 import { COLOR_TYPES } from './engine/colortypes.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.8.1';
+const VERSION = '0.8.2';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -436,7 +436,7 @@ function buildXforms() {
   if (!isF) props.append(numRow('Weight', { get: () => xf.weight, set: (v, fin) => { xf.weight = v; changed('render', fin); }, min: 0, max: 1e6, step: 0.05, slider: true, smin: 0, smax: 5 }));
   const colorRow = numRow('Color', { get: () => xf.color, set: (v, fin) => { xf.color = v; changed('render', fin); if (fin) buildXforms(); }, min: 0, max: 1, step: 0.01, slider: true, smin: 0, smax: 1 });
   const rng = colorRow.querySelector('input[type=range]');
-  if (rng) { rng.style.background = paletteGradientCss(); rng.style.borderRadius = '4px'; rng.style.height = '14px'; }
+  if (rng) { rng.classList.add('palrange'); rng.style.background = paletteGradientCss(); }
   props.append(colorRow);
   props.append(numRow('Symmetry', { get: () => xf.colorSymmetry, set: (v, fin) => { xf.colorSymmetry = v; changed('render', fin); }, min: -1, max: 1, step: 0.01, slider: true }));
   props.append(numRow('Opacity', { get: () => xf.opacity, set: (v, fin) => { xf.opacity = v; changed('render', fin); }, min: 0, max: 1, step: 0.01, slider: true }));
@@ -627,7 +627,7 @@ function buildQuadCard(card, v) {
   if (!v.res) v.res = newVariationState(QUAD_NAME).res;
   if (!('mode' in v.params)) v.params.mode = 0;
   card.append(numRow('mode', { get: () => v.params.mode, set: (val, fin) => { v.params.mode = val; changed('render', fin); }, int: true, min: 0, max: 1, step: 1, slider: true, smin: 0, smax: 1 }));
-  card.append(el('div', { class: 'muted qhelp', text: 'Mode 0: the average of the quadrants the point is in (linear in a gap). Mode 1: quad\'s inverted form.' }));
+  card.append(el('div', { class: 'muted qhelp', text: 'Mode 0: the average of the quadrants the point is in (linear in a gap). Mode 1: quad\'s inverted form. Raise a quadrant\'s colorblend to give it its own colour; gradient shifts that colour along the palette away from the split point.' }));
   for (const q of QUADS) {
     const sub = parseSub(v.res[q + '_variation'], q);
     const save = () => { v.res = { ...v.res, [q + '_variation']: subText(sub) }; };
@@ -648,6 +648,17 @@ function buildQuadCard(card, v) {
       const pn = q + '_' + k;
       if (!(pn in v.params)) v.params[pn] = k === 'amount' ? 1 : 0;
       qb.append(numRow(k, { get: () => v.params[pn], set: (val, fin) => { v.params[pn] = val; changed('render', fin); }, step: 0.01, slider: true, smin: -2, smax: 2 }));
+    }
+    // the quadrant's colour: a palette position (the slider shows the palette), how strongly points take it on, and
+    // how far it shifts along the palette with distance from the split point
+    for (const k of ['color', 'colorblend', 'gradient']) {
+      const pn = q + '_' + k;
+      if (!(pn in v.params)) v.params[pn] = k === 'color' ? QUAD_COLOR_DEFAULTS[q] : 0;
+      const o = k === 'gradient' ? { step: 0.01, slider: true, smin: -2, smax: 2 } : { min: 0, max: 1, step: 0.01, slider: true, smin: 0, smax: 1 };
+      const row = numRow(k, { get: () => v.params[pn], set: (val, fin) => { v.params[pn] = val; changed('render', fin); }, ...o });
+      const rng = k === 'color' && row.querySelector('input[type=range]');
+      if (rng) { rng.classList.add('palrange'); rng.style.background = paletteGradientCss(); }
+      qb.append(row);
     }
     const info = variationInfo(sub.name);
     if (info) {
@@ -1005,6 +1016,8 @@ function drawPalStrip() {
 function setPalette(pal, final = true) {
   app.layer().palette = pal;
   drawPalStrip(); buildXforms();
+  // quad_cf's colour sliders show the palette
+  if (final && (app.curXf()?.variations || []).some(v => resolveName(v.name) === QUAD_NAME)) buildVars();
   changed('render', final);
 }
 function resetPalAdjust() {

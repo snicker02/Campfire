@@ -13,6 +13,10 @@
 // Each quadrant's variation runs at <q>_amount; quad_cf's own amount scales the result once (quad multiplied by its
 // amount twice).
 //
+// Colour, per quadrant (after its variation, which may set the colour itself): the point's palette index moves
+// <q>_colorblend of the way (0 = off, 1 = all the way) to <q>_color + <q>_gradient * (distance from the quadrant's
+// split point), wrapped into 0..1 when <q>_gradient isn't 0. Overlapping quadrants apply theirs in turn (ul ur ll lr).
+//
 // The four variations are text resources (<q>_variation, JSON {"name", "params", "res"}), so flame files keep them
 // (hex-encoded like JWildfire's formula resources).
 import { VariationFunc, XYZPoint } from './varbase.js';
@@ -48,13 +52,25 @@ export function subText(sub) {
 let factory = null;
 export function setQuadFactory(f) { factory = f; }
 
-const PNAMES = ['mode', ...QUADS.flatMap(q => [q + '_amount', q + '_shiftx', q + '_shifty'])];
+export const QUAD_COLOR_DEFAULTS = { ul: 0.0, ur: 0.25, ll: 0.5, lr: 0.75 };
+// the colour parameters come after the others (the GPU packing reads amount / shiftx / shifty at fixed places)
+const PNAMES = ['mode', ...QUADS.flatMap(q => [q + '_amount', q + '_shiftx', q + '_shifty']), ...QUADS.flatMap(q => [q + '_color', q + '_colorblend', q + '_gradient'])];
+
+// a quadrant's colour target for a point at (x, y) (the same in glslgen.js)
+export function quadColorTarget(col, grad, x, y, sx, sy) {
+  if (grad === 0) return col;
+  const t = col + grad * Math.sqrt((x - sx) * (x - sx) + (y - sy) * (y - sy));
+  return t - Math.floor(t);
+}
 
 export class QuadCFFunc extends VariationFunc {
   constructor() {
     super();
     this.mode = 0;
-    for (const q of QUADS) { this[q + '_amount'] = 1.0; this[q + '_shiftx'] = 0.0; this[q + '_shifty'] = 0.0; }
+    for (const q of QUADS) {
+      this[q + '_amount'] = 1.0; this[q + '_shiftx'] = 0.0; this[q + '_shifty'] = 0.0;
+      this[q + '_color'] = QUAD_COLOR_DEFAULTS[q]; this[q + '_colorblend'] = 0.0; this[q + '_gradient'] = 0.0;
+    }
     this.res = {};
     for (const q of QUADS) this.res[q + '_variation'] = subText({ name: QUAD_DEFAULTS[q], params: {} });
     this.kids = null;
@@ -107,6 +123,8 @@ export class QuadCFFunc extends VariationFunc {
       sx += t.x; sy += t.y; sz += t.z;
       v.color = t.color; v.doHide = t.doHide;
       v.rgbColor = t.rgbColor; v.redColor = t.redColor; v.greenColor = t.greenColor; v.blueColor = t.blueColor;
+      const cb = this[q + '_colorblend'];
+      if (cb !== 0) v.color += cb * (quadColorTarget(this[q + '_color'], this[q + '_gradient'], a.x, a.y, this[q + '_shiftx'], this[q + '_shifty']) - v.color);
       n++;
     }
     if (this.mode === 0) {
@@ -122,4 +140,4 @@ export class QuadCFFunc extends VariationFunc {
     }
   }
 }
-QuadCFFunc.__paramKinds = 'i' + 'ddd'.repeat(4);
+QuadCFFunc.__paramKinds = 'i' + 'ddd'.repeat(8);
