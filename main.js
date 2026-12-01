@@ -17,7 +17,7 @@ import { traceContours, contoursSVG } from './engine/relief.js';
 import { COLOR_TYPES } from './engine/colortypes.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.8.7';
+const VERSION = '0.8.8';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -592,7 +592,23 @@ function buildVars() {
       const rnames = inst.getRessourceNames();
       if (rnames.some(rn => [IMAGE_RES, IMAGE_NAME_RES].includes(resType(inst, rn)))) { buildImageRows(card, v, inst); }
       for (const rn of rnames) {
-        if ([IMAGE_RES, IMAGE_NAME_RES, 'HREF', 'REFERENCE'].includes(resType(inst, rn))) continue;
+        if ([IMAGE_RES, IMAGE_NAME_RES, 'HREF', 'REFERENCE', 'FLAME_FILENAME'].includes(resType(inst, rn))) continue;
+        // a sub-flame variation's flame: load one from a file, or take the flame being edited (its XML)
+        if (rn === 'flame' && SUBFLAME_VARS.has(v.name)) {
+          const setXml = (xml) => { v.res = { ...(v.res || {}), flame: xml }; syncVariation(v); buildVars(); changed('render', true); };
+          const load = el('button', { text: 'Load .flame…', title: 'Use the first flame of a .flame file as the sub-flame', onclick: () => {
+            const fi = el('input', { type: 'file', accept: '.flame,.xml,text/xml' });
+            fi.addEventListener('change', async () => {
+              const f = fi.files[0]; if (!f) return;
+              try { const r = parseFlames(await f.text()); if (!r.flames.length) throw new Error('no flame'); setXml(flameToXML(r.flames[0])); } catch (e) { toast('No flame in ' + f.name); }
+            });
+            fi.click();
+          } });
+          const cur = el('button', { text: 'Use this flame', title: 'Use a copy of the flame being edited (as it is now) as the sub-flame', onclick: () => setXml(flameToXML(app.flame)) });
+          let nm = '';
+          try { const r = parseFlames((v.res && v.res.flame) || ''); nm = r.flames.length ? `${r.flames[0].name || 'flame'}, ${r.flames[0].layers[0].xforms.length} transforms` : 'no flame: fails to init'; } catch (e) { nm = 'unreadable'; }
+          card.append(el('div', { class: 'row' }, el('label', { text: 'sub-flame' }), el('span', { class: 'muted', text: nm }), load, cur));
+        }
         const ta = el('textarea', { class: 'formula', rows: 3, spellcheck: false, title: RES_HELP[v.name] || rn });
         ta.value = (v.res && v.res[rn]) || '';
         ta.addEventListener('change', () => {
@@ -727,6 +743,8 @@ function buildImageRows(card, v, inst) {
     card.append(el('div', { class: 'row' }, el('label', { text: rn.replace(/_filename$/, '') }), el('span', { class: 'muted', text: what }), load, clear));
   }
 }
+// the variations that run a flame of their own (engine/variations/subflame.js)
+const SUBFLAME_VARS = new Set(['subflame_wf', 'pre_subflame_wf', 'ringsubflame', 'glynns3subfl']);
 const RES_HELP = { ifs_tile: 'preset 0: an IFStile name such as [a2.b2-b.2a.b2]B4[x^4+x^2-2x+1] (searched for tiles), a pasted .aifs file, or pasted IFStile flames' };
 function syncVariation(v, formulaEdited = false) {
   const f = createVariation(v.name);
