@@ -123,7 +123,9 @@ export class Overlay {
         this.app.select(h.kind, h.i);
         const c = this.coefsOf(h.kind === 'f' ? this.app.layer().finalXForms[h.i] : this.app.layer().xforms[h.i]);
         const v = this.viewFor(f);
-        this.drag = { type: 'tri', h, base: c.slice(), v, start: p, startW: this.s2w(v, p[0], p[1]), moved: false };
+        // mouse: the right button on a triangle rotates it about its O corner, whichever part was grabbed
+        const force = e.pointerType === 'mouse' && e.button === 2 ? 'rotate' : null;
+        this.drag = { type: 'tri', h, base: c.slice(), v, start: p, startW: this.s2w(v, p[0], p[1]), moved: false, force };
       } else {
         this.drag = { type: 'pan', v: this.viewFor(f), start: p, cx: f.centreX, cy: f.centreY, moved: false };
       }
@@ -172,7 +174,7 @@ export class Overlay {
       const c = this.coefsOf(xf), b = d.base;
       const W = this.s2w(d.v, p[0], p[1]);
       const dx = W[0] - d.startW[0], dy = W[1] - d.startW[1];
-      const part = d.h.part, mode = this.app.triMode;
+      const part = d.force ? 'in' : d.h.part, mode = d.force || this.app.triMode;
       if (part === 'O') {
         // move origin only, X and Y stay where they are
         const Xa = [b[4] + b[0], b[5] + b[1]], Ya = [b[4] - b[2], b[5] - b[3]];
@@ -231,6 +233,20 @@ export class Overlay {
     e.preventDefault();
     const f = this.app.flame;
     const p = this.local(e);
+    // over the selected triangle the wheel scales it about its O corner; anywhere else it zooms the view
+    if (this.app.showTriangles && !this.drag) {
+      const h = this.hit(p[0], p[1], false), sel = this.app.sel;
+      if (h && h.kind === sel.kind && h.i === sel.i) {
+        const L = this.app.layer(), xf = h.kind === 'f' ? L.finalXForms[h.i] : L.xforms[h.i];
+        const c = this.coefsOf(xf);
+        const k = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015));
+        for (let q = 0; q < 4; q++) c[q] *= k;
+        this.app.affineChanged(false);
+        clearTimeout(this.triWheelT);
+        this.triWheelT = setTimeout(() => this.app.affineChanged(true), 350);
+        return;
+      }
+    }
     const v0 = this.viewFor(f);
     const W0 = this.s2w(v0, p[0], p[1]);
     const k = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015));

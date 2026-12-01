@@ -15,7 +15,7 @@ import { traceContours, contoursSVG } from './engine/relief.js';
 import { COLOR_TYPES } from './engine/colortypes.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.7.8';
+const VERSION = '0.7.9';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -1171,7 +1171,7 @@ function updateHint() {
   const coarse = window.matchMedia('(pointer: coarse)').matches;
   $('hint').textContent = coarse
     ? (app.showTriangles ? 'drag corners / inside · two fingers pan · pinch zoom' : 'drag / pinch / two fingers · double-tap: triangles')
-    : (app.showTriangles ? 'drag triangle corners or inside · drag empty space to pan · wheel zooms' : 'drag to pan · wheel to zoom · T triangles');
+    : (app.showTriangles ? 'triangle: left-drag moves (corners reshape) · right-drag rotates · wheel over the selected one scales · elsewhere: drag pans, wheel zooms' : 'drag to pan · wheel to zoom · T triangles');
 }
 document.addEventListener('keydown', (e) => {
   const tag = (e.target && e.target.tagName) || '';
