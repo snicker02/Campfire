@@ -105,6 +105,8 @@ export const GPU_TABLES = {
   mandala(f) { return drawPrimitives(f, [f.size, Math.trunc(f.width / 2), f.colorid]); },
   szubieta(f) { return drawPrimitives(f, [0, 0, 0]); },
   sunflower(f) { return drawPrimitives(f, [0, 0, 0]); },
+  // camouflage: Ken Perlin's permutation (the class's static p, 512 ints)
+  camouflage(f) { return Float32Array.from(f.constructor.p); },
   // nBlur: init()'s derived values
   nBlur(f) { return Float32Array.from([f._midAngle, f._angStripes, f._angStart, f._tan90_m_2, f._sina, f._cosa, f._hasStripes ? 1 : 0, f._negStripes ? 1 : 0, f._speedCalc1, f._speedCalc2, f._maxStripes, f._arc_tan1, f._arc_tan2, f._nb_ratioComplement, f.numEdges, f.exactCalc, f.ratioHole, f.ratioStripes].map(Number)); },
   // arctruchet: N, each tile's quarter turns

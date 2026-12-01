@@ -15,7 +15,7 @@ import { traceContours, contoursSVG } from './engine/relief.js';
 import { COLOR_TYPES } from './engine/colortypes.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.7.9';
+const VERSION = '0.8.0';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -603,6 +603,7 @@ function buildVars() {
           // a preset id loads that preset's formulas and ranges; editing a range unlinks the preset
           if (formulaVar && fin) { syncVariation(v); buildVars(); }
           else if (dyn && fin && inst.dynamicParameterExpansion(p.name)) { syncVariation(v); buildVars(); }
+          else if (fin && syncLinked(v, p.name)) buildVars();
           changed('render', fin);
         };
         const smin = p.name === 'preset_id' ? -1 : isInt ? Math.min(-10, Math.floor(cur) - 5) : -span;
@@ -632,6 +633,18 @@ function syncVariation(v, formulaEdited = false) {
   names.forEach((n, i) => { v.params[n] = Number(vals[i]); });
   if (hasRes) v.res = variationResources(f);
   return f;
+}
+// a parameter whose setParameter changes others too (attractor_flow's preset loads a set of values, and changing
+// any other value clears the preset): set it last on a fresh instance with the rest, and take every value back
+function syncLinked(v, pname) {
+  const f = createVariation(v.name);
+  if (!f) return false;
+  for (const [pn, pv] of Object.entries(v.params || {})) if (pn !== pname) { try { f.setParameter(pn, pv); } catch (e) { } }
+  try { f.setParameter(pname, v.params[pname]); } catch (e) { return false; }
+  const names = f.getParameterNames(), vals = f.getParameterValues();
+  let any = false;
+  names.forEach((n, i) => { const x = Number(vals[i]); if (n !== pname && n in v.params && x === x && x !== v.params[n]) { v.params[n] = x; any = true; } });
+  return any;
 }
 function addVariation(name) {
   const xf = app.curXf(); if (!xf) return;
