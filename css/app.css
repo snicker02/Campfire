@@ -195,3 +195,13 @@ body.tabbed.land aside#panel { grid-column: 2; grid-row: 2; border-left: 1px sol
 .var .vh .vname:hover { border-color: var(--line); background: var(--bg3); }
 .var .vh .vname .caret { color: var(--mut); font-size: 11px; }
 .varpicklist.big .head.replace { color: var(--acc2); }
+/* a slider over the palette (a transform's Color, quad_cf's quadrant colours): the native look hides the background */
+input[type=range].palrange { -webkit-appearance: none; appearance: none; height: 14px; border-radius: 4px; border: 1px solid rgba(255,255,255,.18); margin: 0; }
+input[type=range].palrange::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 20px; border-radius: 3px; background: #fff; border: 2px solid #111; box-shadow: 0 0 2px #000; cursor: pointer; }
+input[type=range].palrange::-moz-range-thumb { width: 8px; height: 18px; border-radius: 3px; background: #fff; border: 2px solid #111; cursor: pointer; }
+input[type=range].palrange::-moz-range-track { background: transparent; }
+@media (pointer: coarse) {
+  input[type=range].palrange { height: 22px; }
+  input[type=range].palrange::-webkit-slider-thumb { width: 14px; height: 28px; }
+  input[type=range].palrange::-moz-range-thumb { width: 12px; height: 26px; }
+}

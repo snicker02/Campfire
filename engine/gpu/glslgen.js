@@ -217,7 +217,8 @@ function packXForm(xf, fin, arr, st) {
   return { base, colorType, vars };
 }
 
-// quad_cf: [off] amount, [off + 1] mode, then amount shiftx shifty per quadrant (ul ur ll lr), then each quadrant
+// quad_cf: [off] amount, [off + 1] mode, then amount shiftx shifty per quadrant (ul ur ll lr), then color
+// colorblend gradient per quadrant, then each quadrant
 // variation's parameters (and its table); its state slots follow the others'
 function packQuad(v, arr, st) {
   const off = arr.length;
@@ -235,7 +236,7 @@ function packQuad(v, arr, st) {
     if (g.table) { tb = arr.length; const t = tableFor(n, sv); for (let k = 0; k < t.length; k++) arr.push(t[k]); }
     const slot = st.init.length;
     if (g.state) st.init.push(...(g.stateReset || g.state));
-    subs.push({ q: s.q, g, poff, amt: off + 2 + 3 * i, sx: off + 3 + 3 * i, sy: off + 4 + 3 * i, tb, slot });
+    subs.push({ q: s.q, g, poff, amt: off + 2 + 3 * i, sx: off + 3 + 3 * i, sy: off + 4 + 3 * i, col: off + 14 + 3 * i, cb: off + 15 + 3 * i, gr: off + 16 + 3 * i, tb, slot });
   });
   const g = { prio: 0, quad: true, rgb: subs.some(s => s.g.rgb) };
   return { g, off, slot: -1, tb: -1, subs };
@@ -384,6 +385,9 @@ function quadCode(v, b, preserveZ) {
     L.push('      S_px = 0.0; S_py = 0.0; S_pz = 0.0;');
     L.push('      {', code.split('\n').map(l => '        ' + l).join('\n'), '      }');
     L.push('      q_s += vec3(S_px, S_py, S_pz); q_n += 1.0;');
+    // the quadrant's colour (QuadCFFunc.transform, quadColorTarget)
+    L.push(`      if (${P(s.cb)} != 0.0) { float q_t = ${P(s.col)}; if (${P(s.gr)} != 0.0) { q_t += ${P(s.gr)} * length(vec2(S_x - ${P(s.sx)}, S_y - ${P(s.sy)})); q_t -= floor(q_t); }`);
+    L.push(`        S_pal += ${P(s.cb)} * (q_t - S_pal); }`);
     L.push('    }');
   }
   L.push('    S_px = q_keep.x; S_py = q_keep.y; S_pz = q_keep.z;');
