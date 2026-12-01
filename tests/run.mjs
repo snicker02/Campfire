@@ -228,6 +228,30 @@ for (const st of GENERATORS) {
   console.log(`bundled pictures: ${n - bad} / ${n} points match the Java`);
 }
 
+// 7e) the sub-flame variations (engine/variations/subflame.js, ported by hand): subflame_wf alone on a transform draws
+//     its flame (JWildfire's default sub-flame, compared with rendering that flame itself); the others run and keep
+//     their flame through .flame
+{
+  const { FlameIterator } = await import('../engine/iterator.js');
+  const { newXForm } = await import('../engine/flame.js');
+  const { DFLT_FLAME_XML } = await import('../engine/variations/subflame_xml.js');
+  const W = 120, H = 90;
+  const render = (f) => { const it = new FlameIterator(f, W, H, 7); const acc = new Float64Array(it.view.rasterW * it.view.rasterH * 4); for (let k = 0; k < 400; k++) it.iterate(4000, acc); return { acc, w: [...it.warnings] }; };
+  const corr = (a, b) => { let sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0, n = 0; for (let i = 3; i < a.length; i += 4) { const x = Math.sqrt(a[i]), y = Math.sqrt(b[i]); sa += x; sb += y; saa += x * x; sbb += y * y; sab += x * y; n++; } return (sab - sa * sb / n) / Math.sqrt((saa - sa * sa / n) * (sbb - sb * sb / n)); };
+  const A = parseFlames(DFLT_FLAME_XML).flames[0]; A.width = W; A.height = H;
+  const mk = (name, params) => { const B = JSON.parse(JSON.stringify(A)); const xf = newXForm(); xf.weight = 1; xf.variations = [{ name, amount: 1, params, res: { flame: DFLT_FLAME_XML }, priority: null }]; B.layers[0].xforms = [xf]; B.layers[0].finalXForms = []; return B; };
+  const ra = render(A), rb = render(mk('subflame_wf', { color_mode: -2 }));
+  const r = corr(ra.acc, rb.acc);
+  ok(!rb.w.length && r > 0.95, `subflame_wf draws its flame as the flame itself renders (r ${r.toFixed(3)})`);
+  for (const [name, params] of [['pre_subflame_wf', {}], ['ringsubflame', { hide_outer: 0 }], ['glynns3subfl', { weight: 0.3 }]]) {
+    const R = render(mk(name, params));
+    let tot = 0; for (let i = 3; i < R.acc.length; i += 4) tot += R.acc[i];
+    ok(!R.w.length && tot > 0 && isFinite(tot), `${name} runs its sub-flame`);
+  }
+  const back = parseFlames(flameToXML(mk('ringsubflame', {}))).flames[0].layers[0].xforms[0].variations[0];
+  ok(back.res && back.res.flame === DFLT_FLAME_XML, 'a sub-flame round-trips through .flame');
+}
+
 // 8) variations written for JWildfire that aren't in its repository yet (tools/jwf_extra, translated by
 //    tools/j2js.mjs): same outputs as the Java classes (tests/extra_java_cases.jsonl.gz, tools/build_extra.sh);
 //    dynamic parameter lists and the ifs_tile spec resource round-trip through .flame

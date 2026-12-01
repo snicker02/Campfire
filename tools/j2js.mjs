@@ -643,7 +643,7 @@ const JWF_INSTANCE = {
   FlameRenderer: { getFlame: T('Flame') },
   // another variation, typed VariationFunc (PainterlyStyleMutation.setBrushList)
   VariationFunc: { setRessource: VOID, setParameter: VOID, getName: STRING, getParameterNames: T('String', 1), getParameterValues: T('Object', 1) },
-  Flame: { getWhiteLevel: DOUBLE },
+  Flame: { getWhiteLevel: DOUBLE, setAntialiasAmount: VOID },
   XForm: new Proxy({}, { get: (o, k) => (/^isHas/.test(k) ? BOOL : /^get\w+Coeff\d\d$/.test(k) ? DOUBLE : ({ getOwner: T('Layer'), getColor: DOUBLE, getColorSymmetry: DOUBLE, getWeight: DOUBLE, getOpacity: DOUBLE })[k]) }),
   Layer: {},
   RGBPalette: { getSize: INT },

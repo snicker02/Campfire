@@ -709,7 +709,7 @@ export function rgbPalette(layer) {
   };
 }
 // pContext.getFlameRenderer(): what the variations read from it (getFlame().getWhiteLevel())
-const DFLT_RENDERER = { getFlame: () => ({ getWhiteLevel: () => 200 }) };
+const DFLT_RENDERER = { getFlame: () => ({ getWhiteLevel: () => 200, setAntialiasAmount: () => { } }) };
 export function flameRenderer(ctx) { return ctx && typeof ctx.getFlameRenderer === 'function' ? ctx.getFlameRenderer() : DFLT_RENDERER; }
 // RGBPalette.createRenderPalette(whiteLevel): 256 RenderColors (Cls: the translated RenderColor) of the palette
 export function renderPalette(pal, Cls, whiteLevel) {

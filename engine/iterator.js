@@ -102,10 +102,14 @@ function compileXForm(m, isFinal, ctx, layerProxy, warnings) {
 }
 
 // ------------------------------------------------------------------ transform (XForm.transformPoint)
-const affineT = new XYZPoint(), varT = new XYZPoint(), tmpP = new XYZPoint();
+const affineT = new XYZPoint(), varT = new XYZPoint(), tmpP0 = new XYZPoint();
+const TEMPS = { aT: affineT, vT: varT, tmp: tmpP0 };
+// working points for a transformPoint call made from inside a variation (subflame_wf runs its own flame), so the
+// outer call's points stay intact
+export function newTemps() { return { aT: new XYZPoint(), vT: new XYZPoint(), tmp: new XYZPoint() }; }
 
-function transformPoint(xf, ctx, src, dst, pal) {
-  const aT = affineT, vT = varT;
+function transformPoint(xf, ctx, src, dst, pal, T = TEMPS) {
+  const aT = T.aT, vT = T.vT, tmpP = T.tmp;
   // TransformationInitStep
   // lean version of aT.clear(): every field a step reads is (re)set below
   aT.validSumsq = aT.validSqrt = aT.validAtan = aT.validAtanYX = aT.validSinA = aT.validCosA = false;
@@ -184,6 +188,40 @@ function transformPoint(xf, ctx, src, dst, pal) {
     dst.redColor = pal[k]; dst.greenColor = pal[k + 1]; dst.blueColor = pal[k + 2];
   }
 }
+
+// a layer's palette (scaled as RenderColor), compiled xforms and next-xform tables (Layer.refreshModWeightTables)
+export function compileLayer(L, ctx, warnings) {
+  const pal = new Float64Array(256 * 3);
+  for (let i = 0; i < 256; i++) {
+    const c = L.palette[i] || [0, 0, 0];
+    pal[i * 3] = c[0] * 200.0 / 256.0; pal[i * 3 + 1] = c[1] * 200.0 / 256.0; pal[i * 3 + 2] = c[2] * 200.0 / 256.0;
+  }
+  const layerProxy = { getXForms: () => L.xforms, getFinalXForms: () => L.finalXForms, getPalette: () => L.palette, getWeight: () => L.weight };
+  const xfs = L.xforms.map(m => compileXForm(m, false, ctx, layerProxy, warnings));
+  const fin = L.finalXForms.map(m => compileXForm(m, true, ctx, layerProxy, warnings));
+  const n = xfs.length;
+  for (let k = 0; k < n; k++) {
+    const tp = new Float64Array(n);
+    let tot = 0;
+    for (let i = 0; i < n; i++) {
+      const mw = L.xforms[k].modWeights && L.xforms[k].modWeights[i] !== undefined ? L.xforms[k].modWeights[i] : 1.0;
+      tp[i] = L.xforms[i].weight * mw; tot += tp[i];
+    }
+    const table = new Int32Array(TABLE).fill(-1);
+    if (tot > 0) {
+      let loop = 0;
+      for (let i = 0; i < TABLE; i++) {
+        let total = 0, j = -1;
+        do { j++; total += tp[j]; } while (!((total > loop) || (j === n - 1)));
+        table[i] = j;
+        loop += tot / TABLE;
+      }
+    }
+    xfs[k].next = table;
+  }
+  return { pal, xfs, fin };
+}
+export const NEXT_TABLE_SIZE = TABLE;
 
 // ------------------------------------------------------------------ view (FlameRendererView)
 export function computeView(flame, imageW, imageH) {
@@ -300,40 +338,13 @@ export class FlameIterator {
       isPreview: () => false, getFrame: () => 1, getThreadId: () => 0,
       getRandGen: () => ({ random: (n) => n === undefined ? rnd() : Math.trunc(rnd() * n) }),
       // what the image variations read from the renderer: the flame's white level
-      getFlameRenderer: () => ({ getFlame: () => ({ getWhiteLevel: () => flame.whiteLevel ?? 200 }) }),
+      // and hamid_js turns antialiasing off (setAntialiasAmount)
+      getFlameRenderer: () => ({ getFlame: () => ({ getWhiteLevel: () => flame.whiteLevel ?? 200, setAntialiasAmount: (a) => { this.aaOverride = a; } }) }),
     };
     this.layers = [];
     for (const L of flame.layers) {
       if (!L.visible || !L.xforms.length) continue;
-      const pal = new Float64Array(256 * 3);
-      for (let i = 0; i < 256; i++) {
-        const c = L.palette[i] || [0, 0, 0];
-        pal[i * 3] = c[0] * 200.0 / 256.0; pal[i * 3 + 1] = c[1] * 200.0 / 256.0; pal[i * 3 + 2] = c[2] * 200.0 / 256.0;
-      }
-      const layerProxy = { getXForms: () => L.xforms, getFinalXForms: () => L.finalXForms, getPalette: () => L.palette, getWeight: () => L.weight };
-      const xfs = L.xforms.map(m => compileXForm(m, false, this.ctx, layerProxy, this.warnings));
-      const fin = L.finalXForms.map(m => compileXForm(m, true, this.ctx, layerProxy, this.warnings));
-      // next-xform tables (Layer.refreshModWeightTables)
-      const n = xfs.length;
-      for (let k = 0; k < n; k++) {
-        const tp = new Float64Array(n);
-        let tot = 0;
-        for (let i = 0; i < n; i++) {
-          const mw = L.xforms[k].modWeights && L.xforms[k].modWeights[i] !== undefined ? L.xforms[k].modWeights[i] : 1.0;
-          tp[i] = L.xforms[i].weight * mw; tot += tp[i];
-        }
-        const table = new Int32Array(TABLE).fill(-1);
-        if (tot > 0) {
-          let loop = 0;
-          for (let i = 0; i < TABLE; i++) {
-            let total = 0, j = -1;
-            do { j++; total += tp[j]; } while (!((total > loop) || (j === n - 1)));
-            table[i] = j;
-            loop += tot / TABLE;
-          }
-        }
-        xfs[k].next = table;
-      }
+      const { pal, xfs, fin } = compileLayer(L, this.ctx, this.warnings);
       const layer = { xfs, fin, pal, weight: L.weight, density: L.density, p: new XYZPoint(), q: new XYZPoint(), xf: 0, fused: false, trail: null };
       // trail mode: one plotter per layer (each layer has its own iteration state in JWildfire)
       if (flame.trailMode && flame.trailMode !== 'OFF')
@@ -350,7 +361,7 @@ export class FlameIterator {
       const ch = buildChain(javaFlame(flame, imageW, imageH), imageW, imageH, rnd, this.sink, point, XYZPoint);
       this.post = ch.project; this.countScale = ch.countScale;
     } else if (point) { const sink = this.sink; this.post = q => point(q, sink); }
-    this.aaAmount = flame.antialiasAmount; this.aaRadius = flame.antialiasRadius;
+    this.aaAmount = this.aaOverride !== undefined ? this.aaOverride : flame.antialiasAmount; this.aaRadius = flame.antialiasRadius;
     this.aa = this.aaAmount > EPS && this.aaRadius > EPS;
     const vw = this.view;
     vw.ax = vw.cosa * vw.bws; vw.bx = vw.sina * vw.bws; vw.cx = vw.rcX * vw.bws;
