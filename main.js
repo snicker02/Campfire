@@ -3,6 +3,7 @@ import { newFlame, newXForm, newVariation, cloneFlame, identity6, PALETTE_SIZE }
 import { parseFlames, flameToXML, parseGradientFile } from './engine/flamexml.js';
 import { Renderer } from './engine/renderer.js';
 import { GPURenderer, gpuSupport, gpuFlameProblems } from './engine/gpu/gpurenderer.js';
+import { QUADS, QUAD_LABELS, QUAD_NAME, parseSub, subText } from './engine/variations/quadcf.js';
 import { variationNames, variationInfo, defaultParams, variationCount, hasVariation, resolveName, createVariation, newVariationState, variationResources, isDynamicVariation } from './engine/variations/registry.js';
 import { SCRIPT_LIST } from './engine/scripts/list.js';
 import { GENERATOR_LIST, SYMMETRY_LIST, GRADIENT_LIST } from './engine/randgen/list.js';
@@ -15,7 +16,7 @@ import { traceContours, contoursSVG } from './engine/relief.js';
 import { COLOR_TYPES } from './engine/colortypes.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.8.0';
+const VERSION = '0.8.1';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -558,6 +559,7 @@ function buildVars() {
     const nm = el('button', { class: 'vname', title: 'Replace with another variation (keeps its place, amount and pre / normal / post)', onclick: () => app.pickVariation((n) => replaceVariation(xf, k, n), `Replace ${v.name} with…`) }, el('b', { text: v.name }), el('span', { class: 'caret', text: ' ▾' }));
     card.append(el('div', { class: 'vh' }, nm, prSel, up, del));
     card.append(numRow('amount', { get: () => v.amount, set: (val, fin) => { v.amount = val; changed('render', fin); }, step: 0.01, slider: true, smin: -2, smax: 2 }));
+    if (resolveName(v.name) === QUAD_NAME) { buildQuadCard(card, v); box.append(card); return; }
     const inst = info ? syncVariation(v) : null; // also fills v.res for the formula variations
     const formulaVar = !!(inst && inst.isFormulaRessource);
     if (formulaVar) {
@@ -619,6 +621,48 @@ function buildVars() {
 // ranges; an edited formula or range clears the preset id). Returns the instance.
 // formulaEdited: a formula was just typed, so it goes in after the parameters (and unlinks the preset);
 // otherwise resources first, as when a file is read, so a changed preset id loads its formulas
+// quad_cf: the mode, then per quadrant its variation (click the name to choose another), its amount and split
+// point, and that variation's own parameters (kept in the quadrant's resource, see engine/variations/quadcf.js)
+function buildQuadCard(card, v) {
+  if (!v.res) v.res = newVariationState(QUAD_NAME).res;
+  if (!('mode' in v.params)) v.params.mode = 0;
+  card.append(numRow('mode', { get: () => v.params.mode, set: (val, fin) => { v.params.mode = val; changed('render', fin); }, int: true, min: 0, max: 1, step: 1, slider: true, smin: 0, smax: 1 }));
+  card.append(el('div', { class: 'muted qhelp', text: 'Mode 0: the average of the quadrants the point is in (linear in a gap). Mode 1: quad\'s inverted form.' }));
+  for (const q of QUADS) {
+    const sub = parseSub(v.res[q + '_variation'], q);
+    const save = () => { v.res = { ...v.res, [q + '_variation']: subText(sub) }; };
+    const qb = el('div', { class: 'quad' });
+    const pick = el('button', {
+      class: 'vname', title: `Choose the ${QUAD_LABELS[q].toLowerCase()} quadrant's variation`,
+      onclick: () => app.pickVariation((n) => {
+        n = resolveName(String(n).trim());
+        if (!hasVariation(n)) { toast(`Unknown variation “${n}”`); return; }
+        if (n === QUAD_NAME) { toast('quad_cf can\'t hold another quad_cf'); return; }
+        const st = newVariationState(n);
+        sub.name = n; sub.params = st.params; sub.res = st.res || null;
+        save(); buildVars(); changed('render', true);
+      }, `${QUAD_LABELS[q]} quadrant…`),
+    }, el('b', { text: sub.name }), el('span', { class: 'caret', text: ' ▾' }));
+    qb.append(el('div', { class: 'vh' }, el('span', { class: 'qlab', text: QUAD_LABELS[q] }), pick));
+    for (const k of ['amount', 'shiftx', 'shifty']) {
+      const pn = q + '_' + k;
+      if (!(pn in v.params)) v.params[pn] = k === 'amount' ? 1 : 0;
+      qb.append(numRow(k, { get: () => v.params[pn], set: (val, fin) => { v.params[pn] = val; changed('render', fin); }, step: 0.01, slider: true, smin: -2, smax: 2 }));
+    }
+    const info = variationInfo(sub.name);
+    if (info) {
+      // every parameter is stored (some variations pick random defaults, and the GPU must see the same values)
+      let filled = false;
+      for (const p of info.params) {
+        if (!(p.name in sub.params)) { sub.params[p.name] = p.value; filled = true; }
+        const isInt = p.kind === 'i', cur = sub.params[p.name], span = Math.max(1, Math.abs(cur) * 2);
+        qb.append(numRow(p.name, { get: () => sub.params[p.name], set: (val, fin) => { sub.params[p.name] = val; save(); changed('render', fin); }, int: isInt, step: isInt ? 1 : 0.01, slider: true, smin: isInt ? Math.min(-10, Math.floor(cur) - 5) : -span, smax: isInt ? Math.max(10, Math.ceil(cur) + 5) : span }));
+      }
+      if (filled) save();
+    } else qb.append(el('div', { class: 'muted', text: `Unknown variation ${sub.name}: this quadrant does nothing` }));
+    card.append(qb);
+  }
+}
 const RES_HELP = { ifs_tile: 'preset 0: an IFStile name such as [a2.b2-b.2a.b2]B4[x^4+x^2-2x+1] (searched for tiles), a pasted .aifs file, or pasted IFStile flames' };
 function syncVariation(v, formulaEdited = false) {
   const f = createVariation(v.name);
