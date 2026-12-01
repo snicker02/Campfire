@@ -232,7 +232,16 @@ function build(name, file) {
     }
   };
   for (let i = 0; i < chain.length; i++) for (const md of levels[i].get('setParameter') || []) if (md.params.length === 2) scanSet(md.body, md.params[0].name, md.params[1].name);
-  for (const p of pnames) if (![...paramField.values()].includes(p)) skip('parameter ' + p);
+  // a parameter no field takes directly (attractor_flow's preset: setParameter loads other values from it) is left
+  // out: the flame stores the values it loaded. Only when the code doesn't read a field of that name
+  const unmapped = pnames.filter(p => ![...paramField.values()].includes(p));
+  for (const p of unmapped) {
+    const fld = [...fields.keys()].find(k => k.toLowerCase() === p.toLowerCase());
+    const used = (md) => md && md.body && JSON.stringify(md.body).includes(`"name":"${fld}"`);
+    if (!fld) skip('parameter ' + p);
+    const tf = findMethod('transform', 5), inf = findMethod('init', 4);
+    if (used(tf && tf.md) || used(inf && inf.md)) skip('parameter ' + p);
+  }
 
   let prio = 0;
   try { prio = createVariation(name).getPriority(); } catch (e) { }
@@ -297,6 +306,8 @@ function build(name, file) {
     if (lt) return { c: e.name, t: lt.t || lt, n: lt.n, local: e.name };
     if (ctx.tr && e.name === ctx.tr.amount) return { c: `__${N}`, t: 'float' };
     if (ctx.tr && e.name === ctx.tr.xform) return { c: '', t: 'xform' };
+    // the input point handed to a helper as a whole (read only there: a value)
+    if (ctx.tr && !ctx.helper && e.name === ctx.tr.aff) return { c: 'make_float3(__x, __y, __z)', t: 'pt' };
     if (fields.has(e.name)) return fieldExpr(e.name, ctx);
     if (MATHC[e.name]) return { c: MATHC[e.name], t: 'float' };
     skip('name ' + e.name);
@@ -540,7 +551,7 @@ function build(name, file) {
     const h0 = helpers.get(key);
     const pargs = f.md.params.map((p, k) => {
       if (p.type.name === 'FlameTransformationContext') return null;
-      const pt = jtype(p.type);
+      const pt = vtype(f.md.name, p.name, jtype(p.type));
       if (pt.endsWith('[]')) skip('array argument');
       if ((pt === 'pt' || isVec(pt)) && h0.ptrParams.has(p.name)) {
         // a point the helper changes: &local, or a pointer parameter passed on
@@ -553,7 +564,7 @@ function build(name, file) {
     }).filter(x => x !== null);
     const extra = [...h.uses].sort().map(u => u.startsWith('p:') ? (ctx.helper ? `p_${u.slice(2).replace(/[^A-Za-z0-9_]/g, '_')}` : `__${N}_${u.slice(2).replace(/[^A-Za-z0-9_]/g, '_')}`) : `f_${u.slice(2)}`);
     for (const u of h.uses) if (u.startsWith('f:')) fieldUse.add(u.slice(2));
-    return { c: `${h.fname}(${[...pargs, ...extra].join(', ')})`, t: jtype(f.md.ret) };
+    return { c: `${h.fname}(${[...pargs, ...extra].join(', ')})`, t: vtype(f.md.name, 'return', jtype(f.md.ret)) };
   }
   function emitHelper(rec, outer) {
     const md = rec.md;
@@ -563,19 +574,20 @@ function build(name, file) {
     rec.ptrParams = new Set();
     for (const p of md.params) {
       if (p.type.name === 'FlameTransformationContext') { hctx = p.name; continue; }
-      const pt = jtype(p.type);
-      if (pt === 'pt' || (VALUE.has(p.type.name) && !p.type.dims)) {
+      const pt = rec.lib ? jtype(p.type) : vtype(md.name, p.name, jtype(p.type));
+      if (pt === 'pt' || (VALUE.has(p.type.name) && !p.type.dims) || (isVec(pt) && p.type.dims === 1)) {
         const nm = p.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         const written = new RegExp(`"k":"(assign","op":"[^"]*","lhs|preinc","op":"[^"]*","e|postinc","op":"[^"]*","e)":\\{"k":"field","target":\\{"k":"name","name":"${nm}"`).test(bodyJson)
           || new RegExp(`"k":"call","target":\\{"k":"name","name":"${nm}"[^}]*\\},"name":"assign"`).test(bodyJson)
-          || new RegExp(`"args":\\[[^\\]]*\\{"k":"name","name":"${nm}"`).test(bodyJson);
+          || new RegExp(`"args":\\[[^\\]]*\\{"k":"name","name":"${nm}"`).test(bodyJson)
+          || new RegExp(`"k":"(assign","op":"[^"]*","lhs|preinc","op":"[^"]*","e|postinc","op":"[^"]*","e)":\\{"k":"index","e":\\{"k":"name","name":"${nm}"`).test(bodyJson);
         if (written) { rec.ptrParams.add(p.name); scope.set(p.name, { t: pt, ptr: true }); continue; }
       }
       scope.set(p.name, pt);
     }
     // a context passed in: its random() is the GPU's RANDFLOAT()
     const tr = hctx ? { ctx: hctx, xform: '\u0000', aff: '\u0000', var: '\u0000', amount: '\u0000' } : null;
-    const ctx = { scopes: [scope], helper: rec, z: outer.z, tr, topArrays: outer.topArrays, ret: jtype(md.ret), level: rec.level, inG: !!rec.lib, methodBody: md.body };
+    const ctx = { scopes: [scope], helper: rec, z: outer.z, tr, topArrays: outer.topArrays, ret: rec.lib ? jtype(md.ret) : vtype(md.name, 'return', jtype(md.ret)), level: rec.level, inG: !!rec.lib, methodBody: md.body, methodName: rec.lib ? '' : md.name };
     if (md.mods.has('static') && false) skip('static');
     const body = block(md.body, ctx);
     if (/__(p?x|p?y|p?z|pal|doHide)\b/.test(body)) skip('helper uses the point');
@@ -657,6 +669,7 @@ function build(name, file) {
       case 'index': {
         const a = expr(e.e, ctx), i = expr(e.idx, ctx);
         if (a.t === 'int3') { if (i.lit === undefined || i.lit < 0 || i.lit > 2) skip('int3 index'); return { c: `${a.c}.${'xyz'[i.lit]}`, t: 'int' }; }
+        if (isVec(a.t)) { if (i.lit === undefined || i.lit < 0 || i.lit >= VN[a.t]) skip('vector index'); return { c: a.ptr ? `${a.name}->${'xyzw'[i.lit]}` : `${a.c}.${'xyzw'[i.lit]}`, t: 'float' }; }
         if (!a.t.endsWith('[]')) skip('index');
         return { c: `${a.c}[${conv(i, 'int')}]`, t: a.t.slice(0, -2) };
       }
@@ -759,7 +772,19 @@ function build(name, file) {
       case 'local': {
         const out = [];
         for (const d of st.decls) {
-          let t = jtype(d.type);
+          let t = vtype(ctx.methodName, d.name, jtype(d.type));
+          if (isVec(t) && t !== jtype(d.type)) {
+            // a small double[] as a vector
+            const n = VN[t];
+            let init;
+            const it0 = d.init && (d.init.k === 'arrayInit' ? d.init.items : d.init.k === 'newArrayInit' ? d.init.init.items : null);
+            if (it0) init = `make_float${n}(${it0.map(q => conv(expr(q, ctx), 'float')).join(', ')})`;
+            else if (!d.init || d.init.k === 'newArray') init = `make_float${n}(${Array(n).fill('0.0').join(', ')})`;
+            else { const r = expr(d.init, ctx); if (r.t !== t) skip('vector array init'); init = r.c; }
+            ctx.scopes[ctx.scopes.length - 1].set(d.name, t);
+            out.push(`${ctype(t)} ${d.name} = ${init};`);
+            continue;
+          }
           if (t === 'list') {
             // List<double[]> with every add(new double[]{...}) outside loops: one array per slot, capacity = the adds
             const adds = [];
@@ -853,6 +878,8 @@ function build(name, file) {
       case 'return': {
         if (ctx.helper) {
           if (!st.e) return 'return;';
+          const items = isVec(ctx.ret) && st.e && (st.e.k === 'newArrayInit' ? st.e.init.items : st.e.k === 'arrayInit' ? st.e.items : null);
+          if (items) { if (items.length !== VN[ctx.ret]) skip('vector return size'); return `return make_float${VN[ctx.ret]}(${items.map(q => conv(expr(q, ctx), 'float')).join(', ')});`; }
           return `return ${conv(expr(st.e, ctx), ctx.ret)};`;
         }
         if (st.e) skip('transform returns a value');
@@ -913,6 +940,64 @@ function build(name, file) {
   const track = { rgbRead: false, compWrite: false };
   const usesMars = { v: false };
   const usesTurtle = { v: false }, usesFindKey = { v: false };
+  // small double[]s (2..4 numbers, always indexed with a constant) as vectors: locals, parameters and return values
+  // of helper methods (cactusGlobe's {x, y, z, flag}, cell3D's rotatePoint3D(double[] p, ...)), so they can be
+  // returned and passed (and changed) like the value classes. VARR: "method:name" / "method:return" -> 'vecN'
+  const VARR = new Map();
+  {
+    const allM = [];
+    for (let i = 0; i < chain.length; i++) for (const md of chain[i].methods) if (md.body) allM.push(md);
+    const isDA = (t) => t && (t.name === 'double' || t.name === 'float') && t.dims === 1;
+    const lit = (x) => x && x.k === 'lit' && x.num !== undefined;
+    const arrN = (x) => !x ? 0 : x.k === 'arrayInit' ? x.items.length : x.k === 'newArrayInit' ? x.init.items.length : (x.k === 'newArray' && x.sizes.length === 1 && lit(x.sizes[0])) ? +x.sizes[0].num : 0;
+    // every use of name X in a body: as a[const], X.length, a call argument, a return value or an initialiser; else no
+    const usesOk = (body, X) => {
+      let ok = true;
+      const walk = (x, parent, key) => {
+        if (!ok || !x || typeof x !== 'object') return;
+        if (Array.isArray(x)) { for (const y of x) walk(y, parent, key); return; }
+        if (x.k === 'name' && x.name === X) {
+          const fine = (parent && parent.k === 'index' && key === 'e' && lit(parent.idx)) || (parent && parent.k === 'field' && parent.name === 'length')
+            || (parent && parent.k === 'call' && key === 'args') || (parent && parent.k === 'return') || key === 'init' || (parent && parent.k === 'assign' && key === 'rhs');
+          if (!fine) ok = false;
+          return;
+        }
+        for (const [k, v] of Object.entries(x)) if (k !== 'line') walk(v, x, k);
+      };
+      walk(body, null, null);
+      return ok;
+    };
+    for (let it = 0; it < 4; it++) for (const md of allM) {
+      const mn = md.name;
+      // locals
+      const walkL = (x) => {
+        if (!x || typeof x !== 'object') return;
+        if (Array.isArray(x)) { x.forEach(walkL); return; }
+        if (x.k === 'local') for (const d of x.decls) if (isDA(d.type)) {
+          let n = arrN(d.init);
+          if (!n && d.init && d.init.k === 'call' && !d.init.target && VARR.has(d.init.name + ':return')) n = +VARR.get(d.init.name + ':return').slice(3);
+          if (n >= 2 && n <= 4 && usesOk(md.body, d.name)) VARR.set(mn + ':' + d.name, 'vec' + n);
+        }
+        for (const [k, v] of Object.entries(x)) if (k !== 'line') walkL(v);
+      };
+      walkL(md.body);
+      // return values
+      if (isDA(md.ret)) {
+        const rs = []; const walkR = (x) => { if (!x || typeof x !== 'object') return; if (Array.isArray(x)) { x.forEach(walkR); return; } if (x.k === 'return') rs.push(x.e); for (const [k, v] of Object.entries(x)) if (k !== 'line') walkR(v); };
+        walkR(md.body);
+        const ns = rs.map(e => arrN(e) || (e && e.k === 'name' && VARR.has(mn + ':' + e.name) ? +VARR.get(mn + ':' + e.name).slice(3) : 0));
+        if (ns.length && ns.every(n => n === ns[0] && n >= 2 && n <= 4)) VARR.set(mn + ':return', 'vec' + ns[0]);
+      }
+      // parameters, from the call sites (vector arguments of one size)
+      md.params.forEach((p, k) => {
+        if (!isDA(p.type) || VARR.has(mn + ':' + p.name)) return;
+        const sizes = new Set();
+        for (const m2 of allM) { const w = (x) => { if (!x || typeof x !== 'object') return; if (Array.isArray(x)) { x.forEach(w); return; } if (x.k === 'call' && !x.target && x.name === mn && x.args.length === md.params.length) { const a = x.args[k]; sizes.add(a && a.k === 'name' && VARR.has(m2.name + ':' + a.name) ? VARR.get(m2.name + ':' + a.name) : 'no'); } for (const [kk, v] of Object.entries(x)) if (kk !== 'line') w(v); }; w(m2.body); }
+        if (sizes.size === 1 && !sizes.has('no') && usesOk(md.body, p.name)) VARR.set(mn + ':' + p.name, [...sizes][0]);
+      });
+    }
+  }
+  const vtype = (mn, name, t) => VARR.get(mn + ':' + name) || t;
   let trF = findMethod('transform', 5);
   if (!trF) skip('no transform');
   // a transform that only hands its five arguments to another method (juliascopePlus: transformFunction): that one
@@ -928,7 +1013,7 @@ function build(name, file) {
   const make = (z) => {
     helpers.clear(); fieldUse.clear(); constArrays.clear(); usesMars.v = false; usesFindKey.v = false;
     const topArrays = new Set();
-    const ctx = { scopes: [new Map()], helper: null, z, tr, topArrays, loops: 0, written: new Set(), methodBody: trF.md.body };
+    const ctx = { scopes: [new Map()], helper: null, z, tr, topArrays, loops: 0, written: new Set(), methodBody: trF.md.body, methodName: trF.md.name };
     let body = block(trF.md.body, ctx);
     if (ctx.earlyReturn) body = `do {\n${body.replace(/__ret_brk;/g, 'break;')}\n} while (false);`;
     // init(): runs before every transform (it only derives values from the parameters)
@@ -999,9 +1084,9 @@ function build(name, file) {
     for (const k of helpers.keys()) visit(k);
     const fn = order.map(h => {
       const md = h.md;
-      const ps = [...md.params.filter(p => p.type.name !== 'FlameTransformationContext').map(p => `${ctype(jtype(p.type))} ${h.ptrParams && h.ptrParams.has(p.name) ? '*' : ''}${p.name}`), ...[...h.uses].sort().map(u => u.startsWith('p:') ? `float p_${u.slice(2).replace(/[^A-Za-z0-9_]/g, '_')}` : `${ctype(jtype(fields.get(u.slice(2)).type))} f_${u.slice(2)}`)];
+      const ps = [...md.params.filter(p => p.type.name !== 'FlameTransformationContext').map(p => `${ctype(h.lib ? jtype(p.type) : vtype(md.name, p.name, jtype(p.type)))} ${h.ptrParams && h.ptrParams.has(p.name) ? '*' : ''}${p.name}`), ...[...h.uses].sort().map(u => u.startsWith('p:') ? `float p_${u.slice(2).replace(/[^A-Za-z0-9_]/g, '_')}` : `${ctype(jtype(fields.get(u.slice(2)).type))} f_${u.slice(2)}`)];
       const arr = [...h.arrays].map(a => { const ca = constArrays.get(a); return [`${ctype(ca.t)} ca_${a}[${ca.n}];`, ...ca.vals.map((v, k) => `ca_${a}[${k}] = ${v};`)].join('\n'); }).join('\n');
-      return `__device__ ${ctype(jtype(md.ret))} ${h.fname}(${ps.join(', ')}) {\n${arr}${arr ? '\n' : ''}${h.body}\n}`;
+      return `__device__ ${ctype(h.lib ? jtype(md.ret) : vtype(md.name, 'return', jtype(md.ret)))} ${h.fname}(${ps.join(', ')}) {\n${arr}${arr ? '\n' : ''}${h.body}\n}`;
     }).join('\n');
     // MarsagliaRandomGenerator (randomize / random, 32-bit int arithmetic as the Java)
     const mars = usesMars.v ? `__device__ void j_mars_seed(int *u, int *v, int s) {\n  *u = s << 16;\n  *v = (s << 16) >> 16;\n}\n__device__ float j_mars_rand(int *u, int *v) {\n  *v = 36969 * (*v & 65535) + (*v >> 16);\n  *u = 18000 * (*u & 65535) + (*u >> 16);\n  int rnd = (*v << 16) + *u;\n  float res = (float)rnd * (1.0 / 2147483647.0);\n  return res < 0.0 ? -res : res;\n}\n` : '';
@@ -1015,7 +1100,7 @@ function build(name, file) {
   const sets = [];
   try {
     for (const p of info.params) {
-      if (p.kind !== 'i') continue;
+      if (p.kind !== 'i' || unmapped.includes(p.name)) continue;
       let tried = 0;
       for (let v = 6; v >= 0 && sets.length < 10 && tried < 2; v--) {
         if (v === p.value) continue;
@@ -1051,7 +1136,9 @@ const names = new Set(variationNames());
 const rows = [], why = {};
 for (const f of fs.readdirSync(VDIR).filter(f => f.endsWith('.java')).sort()) {
   const srcText = fs.readFileSync(path.join(VDIR, f), 'utf8');
-  const m = srcText.match(/getName\(\)\s*\{\s*return\s+"([^"]+)"/);
+  let m = srcText.match(/getName\(\)\s*\{\s*return\s+"([^"]+)"/);
+  // return NAME; with a string constant NAME = "..." (shape_warp)
+  if (!m) { const c = srcText.match(/getName\(\)\s*\{\s*return\s+([A-Za-z_]\w*)\s*;/); if (c) { const d = srcText.match(new RegExp(`\\b${c[1]}\\s*=\\s*"([^"]+)"`)); if (d) m = [d[0], d[1]]; } }
   if (!m) continue;
   const name = m[1];
   if (!names.has(name)) continue;
