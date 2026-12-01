@@ -11,7 +11,9 @@ public class GradientCreator {
   private final int[] ul = {255, 0, 0}, ur = {255, 255, 0}, ll = {0, 255, 255}, lr = {0, 0, 255};
 
   public SimpleImage createImage(int pWidth, int pHeight) {
-    SimpleImage res = new SimpleImage(pWidth, pHeight);
+    // JWildfire's ImageCreator: an RGB BufferedImage
+    SimpleImage res = new SimpleImage();
+    res.resetImage(pWidth, pHeight);
     fillImage(res);
     return res;
   }

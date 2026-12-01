@@ -477,6 +477,15 @@ class Parser {
         fail('unexpected ' + t.v, t);
       }
     }
+    // a lambda: x -> body, (x, y) -> body (body: an expression or a block); typed where it's used (see lambdaFn)
+    const lambdaBody = () => this.is('{') ? { block: this.block() } : { expr: this.expr() };
+    if (t.t === 'id' && this.toks[this.p + 1] && this.toks[this.p + 1].v === '->') { this.p += 2; return { k: 'lambda', params: [t.v], ...lambdaBody(), line }; }
+    if (this.is('(')) {
+      let q = this.p + 1; const ps = [];
+      while (this.toks[q] && this.toks[q].t === 'id' && this.toks[q + 1] && (this.toks[q + 1].v === ',' || this.toks[q + 1].v === ')')) { ps.push(this.toks[q].v); q += this.toks[q + 1].v === ',' ? 2 : 1; if (this.toks[q - 1].v === ')' || this.toks[q].v === ')') break; }
+      if (this.toks[q] && this.toks[q].v === ')' && this.toks[q + 1] && this.toks[q + 1].v === '->') { this.p = q + 2; return { k: 'lambda', params: ps, ...lambdaBody(), line }; }
+      if (this.toks[this.p + 1] && this.toks[this.p + 1].v === ')' && this.toks[this.p + 2] && this.toks[this.p + 2].v === '->') { this.p += 3; return { k: 'lambda', params: [], ...lambdaBody(), line }; }
+    }
     if (this.is('(')) { this.p++; const e = this.expr(); this.eat(')'); return { k: 'paren', e, line }; }
     if (t.t === 'id') { this.p++; return { k: 'name', name: t.v, line }; }
     fail('unexpected ' + t.v, t);
@@ -563,6 +572,7 @@ function normType(t) {
   let n = t.name;
   const m = n.match(/^java\.(?:lang|util|util\.regex|util\.zip|io)\.([A-Z]\w*)$/);
   if (m) n = m[1];
+  if (n === 'Map.Entry' || n === 'java.util.Map.Entry') n = 'Entry';
   const r = { name: n, dims: t.dims };
   if (t.args) r.args = t.args.map(normType);
   return r;
@@ -582,12 +592,15 @@ const LIB_INSTANCE = {
     // java.util.Vector's own methods (csk.taprats)
     elements: T('Enumeration'), addElement: VOID, elementAt: OBJECT, removeElement: BOOL, removeElementAt: VOID, setElementAt: VOID, insertElementAt: VOID,
     setSize: VOID, firstElement: OBJECT, lastElement: OBJECT, removeAllElements: VOID },
-  HashMap: { put: OBJECT, get: OBJECT, containsKey: BOOL, remove: OBJECT, size: INT, keySet: T('Set'), values: T('Collection'), clear: VOID, isEmpty: BOOL },
+  HashMap: { put: OBJECT, get: OBJECT, containsKey: BOOL, remove: OBJECT, size: INT, keySet: T('Set'), values: T('Collection'), entrySet: T('Set'), clear: VOID, isEmpty: BOOL },
+  Entry: { getKey: OBJECT, getValue: OBJECT, setValue: OBJECT },
   HashSet: { add: BOOL, contains: BOOL, remove: BOOL, size: INT, iterator: T('Iterator'), clear: VOID, isEmpty: BOOL, addAll: BOOL, toArray: T('Object', 1) },
   Set: { iterator: T('Iterator'), size: INT, contains: BOOL, toArray: T('Object', 1), isEmpty: BOOL, add: BOOL, remove: BOOL, clear: VOID, addAll: BOOL },
   Collection: { iterator: T('Iterator'), size: INT, toArray: T('Object', 1), isEmpty: BOOL, contains: BOOL },
   Iterator: { hasNext: BOOL, next: OBJECT },
   Enumeration: { hasMoreElements: BOOL, nextElement: OBJECT },
+  URL: { getPath: STRING, toString: STRING, getFile: STRING },
+  StringTokenizer: { hasMoreTokens: BOOL, nextToken: STRING, countTokens: INT, hasMoreElements: BOOL, nextElement: OBJECT },
   Random: { nextDouble: DOUBLE, nextInt: INT, nextLong: LONG, nextBoolean: BOOL, nextGaussian: DOUBLE, nextFloat: FLOAT, setSeed: VOID },
   Pattern: { matcher: T('Matcher'), pattern: STRING },
   Matcher: { find: BOOL, group: STRING, start: INT, end: INT, matches: BOOL, lookingAt: BOOL, groupCount: INT },
@@ -619,7 +632,7 @@ for (const e of ['InternalError', 'NoSuchElementException', 'Exception', 'Runtim
 const EXCEPTIONS = new Set(['Throwable', 'InternalError', 'NoSuchElementException', 'Exception', 'RuntimeException', 'IllegalArgumentException', 'IllegalStateException', 'NumberFormatException',
   'ArithmeticException', 'ArrayIndexOutOfBoundsException', 'IndexOutOfBoundsException', 'NullPointerException', 'UnsupportedOperationException', 'Error']);
 const LIB_CLASSES = new Set(['String', 'StringBuilder', 'StringBuffer', 'ArrayList', 'LinkedList', 'Vector', 'List', 'HashMap', 'LinkedHashMap', 'TreeMap', 'Map',
-  'HashSet', 'LinkedHashSet', 'Set', 'Collection', 'Iterator', 'Enumeration', 'Hashtable', 'ConcurrentHashMap', 'Stack', 'PrintStream', 'Dimension', 'Random', 'Pattern', 'Matcher', 'Integer', 'Long', 'Double', 'Float', 'Boolean', 'Character',
+  'HashSet', 'LinkedHashSet', 'Set', 'Collection', 'Iterator', 'Enumeration', 'Hashtable', 'ConcurrentHashMap', 'Stack', 'URL', 'StringTokenizer', 'Stream', 'DoubleStream', 'Entry', 'PrintStream', 'Dimension', 'Random', 'Pattern', 'Matcher', 'Integer', 'Long', 'Double', 'Float', 'Boolean', 'Character',
   'Short', 'Byte', 'Object', 'Base64', 'Locale', 'GZIPInputStream', 'ByteArrayInputStream', 'ByteArrayOutputStream', 'Math', 'StrictMath', 'FastMath', 'System', 'LocalTime', 'ZoneId', 'Arrays', 'Collections', 'Comparator', 'Number', ...EXCEPTIONS,
   // JWildfire
   'MathLib', 'Tools', 'XYZPoint', 'XForm', 'Layer', 'RGBPalette', 'RGBColor', 'BigInteger', 'Color', 'FlameTransformationContext', 'FlameRenderer', 'Flame', 'VariationFunc', 'VariationFuncType', 'RessourceType', 'SupportsGPU']);
@@ -628,6 +641,8 @@ const JWF_INSTANCE = {
   FlameTransformationContext: { random: (a) => a.length ? INT : DOUBLE, isPreserveZCoordinate: BOOL, isPreview: BOOL, getFrame: INT, getThreadId: INT, getFlameRenderer: T('FlameRenderer') },
   // pContext.getFlameRenderer().getFlame().getWhiteLevel() (the image variations' render palette)
   FlameRenderer: { getFlame: T('Flame') },
+  // another variation, typed VariationFunc (PainterlyStyleMutation.setBrushList)
+  VariationFunc: { setRessource: VOID, setParameter: VOID, getName: STRING, getParameterNames: T('String', 1), getParameterValues: T('Object', 1) },
   Flame: { getWhiteLevel: DOUBLE },
   XForm: new Proxy({}, { get: (o, k) => (/^isHas/.test(k) ? BOOL : /^get\w+Coeff\d\d$/.test(k) ? DOUBLE : ({ getOwner: T('Layer'), getColor: DOUBLE, getColorSymmetry: DOUBLE, getWeight: DOUBLE, getOpacity: DOUBLE })[k]) }),
   Layer: {},
@@ -965,6 +980,17 @@ class Translator {
     return 'null';
   }
 
+  // a lambda as a JS arrow function, its parameters of the given types; ret: the type its result converts to
+  lambdaFn(lam, ptypes, ret, ctx, node) {
+    if (!lam || lam.params.length !== ptypes.length) fail('lambda with ' + (lam ? lam.params.length : 0) + ' parameters', node);
+    ctx.scopes.push(new Map());
+    const ps = lam.params.map((p, i) => this.declLocal(ctx, p, ptypes[i]));
+    let body;
+    if (lam.block) { const saved = ctx.ret; ctx.ret = ret; body = this.block(lam.block, ctx); ctx.ret = saved; }
+    else { const r = this.expr(lam.expr, ctx); body = ret ? this.conv(r, ret, ctx, node) : r.c; }
+    ctx.scopes.pop();
+    return `((${ps.join(', ')}) => ${lam.block ? body : '(' + body + ')'})`;
+  }
   newCtx(ci, isStatic) { return { ci, isStatic, scopes: [new Map()], ret: null }; }
   declLocal(ctx, name, type) {
     const scope = ctx.scopes[ctx.scopes.length - 1];
@@ -1164,6 +1190,8 @@ class Translator {
     switch (e.k) {
       case 'lit': return this.literal(e);
       case 'paren': { const r = this.expr(e.e, ctx); return { c: '(' + r.c + ')', t: r.t, lit: r.lit }; }
+      // a lambda is translated where its parameter types are known (lambdaFn)
+      case 'lambda': return { c: null, t: T('#lambda'), lam: e };
       case 'this': if (ctx.isStatic) fail('this in static context', e); return { c: 'this', t: T(ctx.ci.js) , ci: ctx.ci };
       case 'name': return this.name(e, ctx);
       case 'field': return this.fieldAccess(e, ctx);
@@ -1262,6 +1290,8 @@ class Translator {
       return { c: full, t: T('#pkg'), pkg: full };
     }
     if (tgt.cls) {
+      // X.class: its package as a resource path ("org/jwildfire/.../brush"), for Tools.getRessourceAsImage
+      if (e.name === 'class') { let top = tgt.cls; while (top.outer) top = top.outer; return { c: JSON.stringify(((top.decl.unit && top.decl.unit.pkg) || '').replace(/\./g, '/')), t: T('#classlit') }; }
       const inner = tgt.cls.inner.get(e.name);
       if (inner) return { c: inner.js, t: T('#class'), cls: inner };
       const f = this.findField(tgt.cls, e.name);
@@ -1361,6 +1391,12 @@ class Translator {
 
   call(e, ctx) {
     // getClass(): the object's class (its constructor), for equals()' getClass() != obj.getClass() (RenderColor)
+    // getClass().getResource(path) / X.class.getResource(path): the path itself, as a URL (bundled pictures, see
+    // engine/variations/images.js); an absolute path is all JWildfire's variations use
+    if (e.name === 'getResource' && e.args.length === 1 && e.target) {
+      const tg = this.expr(e.target, ctx);
+      if (tg.t.name === '#jclass' || tg.t.name === '#classlit') return { c: this.str(this.expr(e.args[0], ctx), ctx, e), t: T('URL') };
+    }
     if (e.name === 'getClass' && !e.args.length && (e.target === null || e.target.k !== 'super')) {
       if (e.target === null) { if (!ctx.isStatic && !this.findMethods(ctx.ci, 'getClass').length) return { c: `${ctx.thisRef || 'this'}.constructor`, t: T('#jclass') }; }
       else { const tg = this.expr(e.target, ctx); if (!isArray(tg.t) && !PRIM.has(tg.t.name) && tg.t.name[0] !== '#') return { c: `${tg.c}.constructor`, t: T('#jclass') }; }
@@ -1523,6 +1559,14 @@ class Translator {
         return { c: `J.dlimit(${d(0)}, ${d(1)}, ${d(2)})`, t: DOUBLE };
       }
       if (name === 'TWO_PI') return { c: '(2 * Math.PI)', t: DOUBLE };
+      if (name === 'fmod33') return { c: `J.fmod33(${d(0)})`, t: DOUBLE };
+      if (name === 'roundColor') return { c: `J.roundColor(${d(0)})`, t: INT };
+      // a picture that ships with JWildfire (the brushes): Campfire's RessourceManager has it (images.js loads it)
+      if (name === 'getRessourceAsImage' && n === 2 && A(0).t.name === '#classlit') {
+        const rm = this.resolveClass('RessourceManager', ctx.ci), si = this.resolveClass('SimpleImage', ctx.ci);
+        if (!rm || !si) fail('getRessourceAsImage needs RessourceManager and SimpleImage', e);
+        return { c: `${rm.js}.getBundledImage(${A(0).c} + "/" + ${this.str(A(1), ctx, e)})`, t: T(si.js) };
+      }
       // (an unseeded java.util.Random in JWildfire)
       if (name === 'randomInt') return { c: `Math.trunc(Math.random() * ${this.as(args[0], 'int', ctx, e)})`, t: INT };
       fail('Tools.' + name, e);
@@ -1698,6 +1742,12 @@ class Translator {
     if (cls === 'RGBPalette' && name === 'getColor') return { c: `${tgt.c}.getColor(${this.as(args[0], 'int', ctx, e)})`, t: T('RGBColor') };
     // a debugging dump to a PrintStream (csk.taprats Map.dump): dropped, as System.err.println is
     if (cls === 'PrintStream' && ['println', 'print', 'flush'].includes(name)) return { c: 'void 0', t: VOID };
+    // a URL is its path text (see getResource)
+    if (cls === 'URL' && ['getPath', 'toString', 'getFile'].includes(name)) return { c: tgt.c, t: STRING };
+    // streams, as far as the variations use them: list.stream().mapToDouble(o -> ...).sum() (brush_stroke_wf)
+    if (['ArrayList', 'List', 'LinkedList', 'Vector'].includes(cls) && name === 'stream' && !args.length) return { c: `J.toArr(${tgt.c})`, t: { name: 'Stream', dims: 0, args: [targ(tgt.t, 0)] } };
+    if (cls === 'Stream' && name === 'mapToDouble' && args.length === 1) return { c: `${tgt.c}.map(${this.lambdaFn(args[0].lam, [targ(tgt.t, 0)], DOUBLE, ctx, e)})`, t: T('DoubleStream') };
+    if (cls === 'DoubleStream' && name === 'sum' && !args.length) return { c: `J.dstreamSum(${tgt.c})`, t: DOUBLE };
     if (cls === 'LocalTime' && name === 'toSecondOfDay' && !n0(args)) return { c: tgt.c, t: INT };
     const table = LIB_INSTANCE[cls] || JWF_INSTANCE[cls];
     if (!table) fail('method ' + name + ' on ' + cls, e);
@@ -1793,6 +1843,9 @@ class Translator {
     if ((listy || setty) && name === 'iterator') return { name: 'Iterator', dims: 0, args: [E0] };
     if (mappy && ['get', 'put', 'remove'].includes(name)) return E1;
     if (mappy && name === 'keySet') return { name: 'Set', dims: 0, args: [E0] };
+    if (mappy && name === 'entrySet') return { name: 'Set', dims: 0, args: [{ name: 'Entry', dims: 0, args: [E0, E1] }] };
+    if (cls === 'Entry' && name === 'getKey') return E0;
+    if (cls === 'Entry' && (name === 'getValue' || name === 'setValue')) return E1;
     if (mappy && name === 'values') return { name: 'Collection', dims: 0, args: [E1] };
     if (cls === 'Iterator' && name === 'next') return E0;
     return rt;
@@ -1834,6 +1887,8 @@ class Translator {
         return { c: `String(${args[0].c})`, t: STRING };
       case 'ArrayList': case 'LinkedList': case 'Vector': return { c: `new J.ArrayList(${args.map(a => isIntLike(a.t) ? '' : a.c).join('')})`, t: { name: 'ArrayList', dims: 0, args: (e.targs || []).map(normType) } };
       case 'Dimension': return { c: n ? `{ width: ${this.as(args[0], 'int', ctx, e)}, height: ${this.as(args[1], 'int', ctx, e)} }` : '{ width: 0, height: 0 }', t: T('Dimension') };
+      case 'URL': return { c: this.str(args[0], ctx, e), t: T('URL') };
+      case 'StringTokenizer': return { c: `new J.StringTokenizer(${args.map(a => this.str(a, ctx, e)).join(', ')})`, t: T('StringTokenizer') };
       case 'Stack': return { c: 'new J.Stack()', t: { name: 'Stack', dims: 0, args: (e.targs || []).map(normType) } };
       case 'HashMap': case 'LinkedHashMap': case 'TreeMap': case 'Hashtable': case 'ConcurrentHashMap':
         if (name === 'TreeMap') fail('TreeMap is not supported', e);

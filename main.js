@@ -5,7 +5,7 @@ import { Renderer } from './engine/renderer.js';
 import { GPURenderer, gpuSupport, gpuFlameProblems } from './engine/gpu/gpurenderer.js';
 import { QUADS, QUAD_LABELS, QUAD_NAME, parseSub, subText, QUAD_COLOR_DEFAULTS } from './engine/variations/quadcf.js';
 import { variationNames, variationInfo, defaultParams, variationCount, hasVariation, resolveName, createVariation, newVariationState, variationResources, applyResources, isDynamicVariation } from './engine/variations/registry.js';
-import { ensureFlameImages, imageInfo, fileToHex, resType, loadNamedImage, namedImageInfo, IMAGE_RES, IMAGE_NAME_RES } from './engine/variations/images.js';
+import { ensureFlameImages, flameUsesImages, imageInfo, fileToHex, resType, loadNamedImage, namedImageInfo, IMAGE_RES, IMAGE_NAME_RES } from './engine/variations/images.js';
 import { SCRIPT_LIST } from './engine/scripts/list.js';
 import { GENERATOR_LIST, SYMMETRY_LIST, GRADIENT_LIST } from './engine/randgen/list.js';
 import { GENERATORS, goodRandomFlame, mutateFlame, fitView, randomPalette, PALETTE_PRESETS, presetPalette, NICE, randomVariation } from './engine/random.js';
@@ -112,11 +112,16 @@ function restart(draft = false) {
   restartPending = requestAnimationFrame(() => {
     restartPending = null;
     if (!app.flame) return;
-    const [w, h] = renderSize(draft);
-    startPreview(w, h, draft ? Math.min(10, app.previewQ) : app.previewQ);
-    if (app.paused) setPaused(false);
-    // the image variations' pictures decode in the background; render again once they're there
-    ensureFlameImages(app.flame).then(any => { if (any) { buildVars(); restart(draft); } });
+    const go = () => {
+      const [w, h] = renderSize(draft);
+      startPreview(w, h, draft ? Math.min(10, app.previewQ) : app.previewQ);
+      if (app.paused) setPaused(false);
+    };
+    // a flame with pictures (the image variations, wangtiles, the brushes): decoded / fetched first, so the render
+    // workers get them with the flame
+    if (!flameUsesImages(app.flame)) { go(); return; }
+    const fl = app.flame;
+    ensureFlameImages(fl).catch(() => false).then(any => { if (app.flame !== fl) return; if (any) buildVars(); go(); });
   });
 }
 function retone() { preview.retone(app.flame); }

@@ -44,6 +44,8 @@ log(`${cand.length} classes translate on their own`);
 const javaStub = path.join(W, 'stub'), javaCls = path.join(W, 'cls');
 // JWildfire's third-party jars the variations call (Colt's Bessel functions)
 const JARS = ['colt-1.2.0.jar'].map(j => path.resolve(src, '../lib', j)).filter(fs.existsSync);
+// JWildfire's resources (the Wang tile icons, the brushes), for the pictures the variations load from the class path
+const RES = [path.resolve(src, '../resources')].filter(fs.existsSync);
 fs.rmSync(javaStub, { recursive: true, force: true }); fs.rmSync(javaCls, { recursive: true, force: true });
 const find = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? find(path.join(d, e.name)) : e.name.endsWith('.java') ? [path.join(d, e.name)] : []);
 execFileSync('javac', ['-nowarn', '-encoding', 'UTF-8', '-d', javaStub, ...find(path.join(root, 'tools/jstub')), ...HELPERS], { stdio: 'inherit' });
@@ -58,6 +60,8 @@ const javaCopy = (f) => {
     // an unseeded new Random(): seeded from the same sequence (j2jsrt's Random() seeds itself from Math.random())
     t = t.replace(/\bnew\s+(java\.util\.)?Random\s*\(\s*\)/g, 'new java.util.Random(org.jwildfire.base.Tools.harnessRandomSeed())');
     // a Hashtable enumerates in insertion order, as j2jsrt's does (see tools/jstub/org/jwildfire/base/InsertionHashtable.java)
+    // a picture from JWildfire's class path (the brushes): through Campfire's RessourceManager, as in the browser
+    t = t.replace(/\bTools\.getRessourceAsImage\(\s*(\w+)\.class\s*,/g, (m, c) => `(org.jwildfire.image.SimpleImage) org.jwildfire.create.tina.variation.RessourceManager.getBundledImage(${c}.class.getPackage().getName().replace('.', '/') + "/" +`);
     t = t.replace(/\bnew\s+(java\.util\.)?Hashtable\s*\(/g, 'new org.jwildfire.base.InsertionHashtable(');
     // an unused import of a nested class of another variation (gingerbread_man, gumowski_mira import
     // DC_CodeFunc.randomizeCode and never use it): dropped, so the class compiles without DC_CodeFunc
@@ -93,7 +97,7 @@ const runJava = (cls, lines, n = 60) => {
   const inF = path.join(W, 'in_' + cls + '.txt'), outF = path.join(W, 'out_' + cls + '.jsonl');
   fs.writeFileSync(inF, lines.join('\n') + '\n');
   try { fs.unlinkSync(outF); } catch (e) { }
-  const r = spawnSync('java', [...JVM_OPTS, '-Xss16m', '-cp', [W, javaStub, javaCls, ...JARS].join(':'), 'CaseRun', inF, outF, String(n)], { encoding: 'utf8', timeout: +(process.env.JAVA_TIMEOUT || 40000) });
+  const r = spawnSync('java', [...JVM_OPTS, '-Xss16m', '-cp', [W, javaStub, javaCls, ...JARS, ...RES].join(':'), 'CaseRun', inF, outF, String(n)], { encoding: 'utf8', timeout: +(process.env.JAVA_TIMEOUT || 40000) });
   const out = fs.existsSync(outF) ? fs.readFileSync(outF, 'utf8').trim().split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch (e) { const m = l.match(/"error":("(?:[^"\\]|\\.)*")/), pm = l.match(/"params":(\[.*?\]\]),"out"/); return { error: m ? JSON.parse(m[1]) : 'bad output', params: pm ? JSON.parse(pm[1]) : null }; } }) : [];
   return { out, timedOut: r.error && r.error.code === 'ETIMEDOUT' };
 };

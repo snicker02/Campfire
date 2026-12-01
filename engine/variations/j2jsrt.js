@@ -357,6 +357,25 @@ export class ArrayList {
   lastElement() { if (!this.a.length) throw new NoSuchElementException(); return this.a[this.a.length - 1]; }
   removeAllElements() { this.a.length = 0; }
 }
+// DoubleStream.sum(): Kahan-compensated, as Java (17+) sums it (Collectors.sumWithCompensation / computeFinalSum)
+export function dstreamSum(a) {
+  let s0 = 0, s1 = 0, simple = 0;
+  for (const v of a) { const tmp = v - s1, velvel = s0 + tmp; s1 = (velvel - s0) - tmp; s0 = velvel; simple += v; }
+  const tmp = s0 - s1;
+  return (tmp !== tmp && !Number.isFinite(simple) && simple === simple) ? simple : tmp;
+}
+// java.util.StringTokenizer (default delimiters: whitespace)
+export class StringTokenizer {
+  constructor(str, delim = ' \t\n\r\f') { this.t = []; let cur = ''; for (const ch of String(str)) { if (delim.includes(ch)) { if (cur) this.t.push(cur); cur = ''; } else cur += ch; } if (cur) this.t.push(cur); this.i = 0; }
+  hasMoreTokens() { return this.i < this.t.length; }
+  nextToken() { if (this.i >= this.t.length) throw new NoSuchElementException(); return this.t[this.i++]; }
+  countTokens() { return this.t.length - this.i; }
+  hasMoreElements() { return this.hasMoreTokens(); }
+  nextElement() { return this.nextToken(); }
+}
+// org.jwildfire.base.Tools.fmod33 / roundColor
+export function fmod33(a) { return a - d2i(a); }
+export function roundColor(v) { const r = d2i(v + 0.5); return r < 0 ? 0 : r > 255 ? 255 : r; }
 // java.util.Stack
 export class Stack extends ArrayList {
   push(x) { this.a.push(x); return x; }
@@ -366,7 +385,7 @@ export class Stack extends ArrayList {
 }
 function enumer(arr) { let i = 0; return { hasMoreElements: () => i < arr.length, nextElement: () => arr[i++] }; }
 function iter(arr) { let i = 0; return { hasNext: () => i < arr.length, next: () => arr[i++] }; }
-function toArr(c) { if (Array.isArray(c)) return c.slice(); if (c && typeof c.toArray === 'function') return c.toArray(); return Array.from(c); }
+export function toArr(c) { if (Array.isArray(c)) return c.slice(); if (c && typeof c.toArray === 'function') return c.toArray(); return Array.from(c); }
 const isHashedKey = k => k !== null && typeof k === 'object' && typeof k.hashCode === 'function';
 function normKey(k) { return (typeof k === 'number' && k !== k) ? 'NaN' : k; }
 export class HashMap {
@@ -398,6 +417,7 @@ export class HashMap {
   clear() { this.m.clear(); this.b.clear(); this.nb = 0; }
   *entries() { for (const [k, v] of this.m) yield [k === 'NaN' ? NaN : k, v]; for (const list of this.b.values()) for (const e of list) yield e; }
   keySet() { const ks = []; for (const [k] of this.entries()) ks.push(k); return new CollectionView(ks, k => this.containsKey(k)); }
+  entrySet() { const es = []; for (const [k, v] of this.entries()) es.push({ getKey: () => k, getValue: () => v, setValue: (x) => { const o = this.get(k); this.put(k, x); return o; } }); return new CollectionView(es); }
   values() { const vs = []; for (const [, v] of this.entries()) vs.push(v); return new CollectionView(vs); }
   // java.util.Hashtable (an insertion-ordered enumeration: Java's follows the keys' hash codes)
   keys() { const ks = []; for (const [k] of this.entries()) ks.push(k); return enumer(ks); }
@@ -717,7 +737,8 @@ export class BigInteger {
 // java.awt.Color (components 0..255)
 export class AwtColor {
   constructor(...a) {
-    if (a[0] === AwtColor.F) { a = a.slice(1).map(x => Math.trunc(x * 255 + 0.5)); }
+    // java.awt.Color(float r, g, b): (int) (r * 255 + 0.5), the product in float
+    if (a[0] === AwtColor.F) { a = a.slice(1).map(x => Math.trunc(Math.fround(Math.fround(x) * 255) + 0.5)); }
     if (a.length === 1) { const v = a[0]; this.r = (v >> 16) & 255; this.g = (v >> 8) & 255; this.b = v & 255; this.a = 255; }
     else { this.r = a[0]; this.g = a[1]; this.b = a[2]; this.a = a.length > 3 ? a[3] : 255; }
     if ([this.r, this.g, this.b, this.a].some(c => !(c >= 0 && c <= 255))) throw new IllegalArgumentException('Color parameter outside of expected range');

@@ -184,7 +184,48 @@ for (const st of GENERATORS) {
   fl.layers[0].xforms[0].variations = [{ name: 'colormap_wf', amount: 1, params: {}, res: { inlined_image: T.png }, priority: null }];
   const back = parseFlames(flameToXML(fl)).flames[0].layers[0].xforms[0].variations[0];
   ok(back.res && back.res.inlined_image === T.png, 'colormap_wf: an inlined picture round-trips through .flame');
-  ok(IM.flameImages(fl).length === 1 && IM.imagePayload(fl).length === 1 && IM.imagePayload(fl)[0].w === T.w, 'a flame\'s pictures go to the render workers');
+  const own = IM.imagePayload(fl).filter(e => e.bundled === undefined);
+  ok(IM.flameImages(fl).length === 1 && own.length === 1 && own[0].w === T.w, 'a flame\'s pictures go to the render workers');
+}
+
+// 7d) the variations that read JWildfire's own pictures (tests/bundled_java_cases.json, tools/jwf_more/BundledCaseRun.java):
+//     wangtiles on all 105 tile sets and brush_stroke_wf on five brush settings; the Java reads the pictures from
+//     JWildfire's class path, the JavaScript from assets/jwildfire (engine/variations/images.js)
+{
+  const fs = await import('fs');
+  await import('../engine/variations/images.js');
+  const { XYZPoint } = await import('../engine/variations/varbase.js');
+  const T = JSON.parse(fs.readFileSync(new URL('./bundled_java_cases.json', import.meta.url), 'utf8'));
+  const pal = Array.from({ length: 256 }, (_, i) => [(i * 37) % 256, (i * 91 + 17) % 256, 255 - (i * 3) % 256]);
+  const layer = { getPalette: () => pal }, xf = { getOwner: () => layer };
+  const run = (f, rows) => {
+    let seed = 1;
+    const rnd = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
+    const ctx = { random: (k) => k === undefined ? rnd() : Math.trunc(rnd() * k), isPreserveZCoordinate: () => false };
+    f.initOnce(ctx, layer, xf, 1); f.init(ctx, layer, xf, 1);
+    let bad = 0;
+    for (const r of rows) {
+      const at = new XYZPoint(), vt = new XYZPoint();
+      at.x = ctx.random() * 4 - 2; at.y = ctx.random() * 4 - 2; at.color = ctx.random();
+      f.transform(ctx, xf, at, vt, 1);
+      if ([vt.x, vt.y, vt.color].some((v, q) => !(Math.abs(v - r[q + 1]) <= 1e-9 + 1e-7 * Math.abs(r[q + 1])))) bad++;
+    }
+    return bad;
+  };
+  let n = 0, bad = 0;
+  for (let id = 0; id < 105; id++) {
+    const rows = T.wangtiles.filter(r => r[0] === id), f = createVariation('wangtiles');
+    f.setParameter('id', id);
+    bad += run(f, rows); n += rows.length;
+  }
+  T.brush.cfg.forEach(([ps, bl], k) => {
+    const rows = T.brush.rows.filter(r => r[0] === k), f = createVariation('brush_stroke_wf');
+    if (bl) f.setRessource('brush_list', bl);
+    if (ps) for (const kv of ps.split(';')) { const [a, b] = kv.split('='); f.setParameter(a, +b); }
+    bad += run(f, rows); n += rows.length;
+  });
+  ok(!bad, `wangtiles / brush_stroke_wf on JWildfire's pictures: ${n - bad} / ${n} match the Java`);
+  console.log(`bundled pictures: ${n - bad} / ${n} points match the Java`);
 }
 
 // 8) variations written for JWildfire that aren't in its repository yet (tools/jwf_extra, translated by

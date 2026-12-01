@@ -52,6 +52,29 @@ public class RessourceManager {
     imageMapByName.remove(pFilename);
   }
 
+  /**
+   * A picture that ships with JWildfire (its class-path resources: the Wang tile icons, the brushes), by its path
+   * from "org/jwildfire/" on (anything before that, such as a file URL's directories, is dropped). The browser
+   * hands them in with addImage under that path (engine/variations/images.js); the test harness reads them from
+   * the class path (loadBundled, never reached in the browser). Opaque, as JWildfire's ImageReader loads them.
+   */
+  public static WFImage getBundledImage(String pPath) throws Exception {
+    int p = pPath.indexOf("org/jwildfire/");
+    String key = p >= 0 ? pPath.substring(p) : pPath;
+    WFImage res = imageMapByName.get(key);
+    if (res == null) {
+      res = loadBundled(key);
+      imageMapByName.put(key, res);
+    }
+    return res;
+  }
+
+  private static SimpleImage loadBundled(String pKey) throws Exception {
+    java.net.URL url = ClassLoader.getSystemResource(pKey);
+    if (url == null) throw new java.io.FileNotFoundException(pKey);
+    return decode(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(url.toURI())));
+  }
+
   public static void addImageByHash(int pHashCode, WFImage img) {
     imageMapByHash.put(Integer.valueOf(pHashCode), img);
   }

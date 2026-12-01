@@ -9,6 +9,8 @@ const here = path.dirname(new URL(import.meta.url).pathname);
 const modPath = process.argv[3] ? path.resolve(process.argv[3]) : path.join(here, '../../engine/variations/morevars.js');
 const mod = await import(pathToFileURL(modPath).href);
 const CLASSES = mod.CLASSES || mod.EXTRA_CLASSES;
+// JWildfire's own pictures (wangtiles' icons, the brushes) from assets/jwildfire, as the Java reads them from its class path
+(await import(pathToFileURL(path.join(here, '../../engine/variations/images.js')).href)).hookBundled(CLASSES);
 const { XYZPoint } = await import(pathToFileURL(path.join(path.dirname(modPath), 'varbase.js')).href);
 import zlib from 'zlib';
 const raw = fs.readFileSync(process.argv[2]);
@@ -58,7 +60,7 @@ for (const L of lines) {
       random(n) { let s = this.seed; s ^= s << 13; s ^= s >>> 17; s ^= s << 5; this.seed = s; const r = (s >>> 0) / 4294967296; return n === undefined ? r : Math.trunc(r * n); },
       isPreserveZCoordinate() { return this.preserveZ; }, getRandGen() { return { random: (n) => n === undefined ? this.random() : Math.trunc(this.random() * n) }; }, isPreview() { return false; }, getFrame() { return 1; }, getThreadId() { return 0; } };
     hSeed = 4242;
-    if (!why) f.init(ctx, layer, xf, 0.8);
+    if (!why) { f.initOnce(ctx, layer, xf, 0.8); f.init(ctx, layer, xf, 0.8); }
     const R = new JRandom(42 + L.case + 1);
     let A = new XYZPoint();
     for (let t = 0; t < L.out.length && !why; t++) {

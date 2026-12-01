@@ -35,6 +35,8 @@ public class CaseRun {
         XForm xf = new XForm(); Layer layer = new Layer();
         ctx.seed = 777;
         org.jwildfire.base.Tools.harnessSeed = 4242;
+        // as a render does: initOnce, then init
+        f.initOnce(ctx, layer, xf, 0.8);
         f.init(ctx, layer, xf, 0.8);
         Random R = new Random(42 + ci);
         XYZPoint A = new XYZPoint();

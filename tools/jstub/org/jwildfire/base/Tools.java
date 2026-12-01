@@ -4,6 +4,7 @@ public class Tools {
   public static final int FTOI(double val) { int sig = MathLib.sign(val); if (sig > 0) return (int) (val + 0.5); else if (sig < 0) return (int) (0.0 - (MathLib.fabs(val) + 0.5)); else return 0; }
   public static double limitValue(double value, double min, double max) { return value < min ? min : value > max ? max : value; }
   public static int limitValue(int value, int min, int max) { return value < min ? min : value > max ? max : value; }
+  public static final double fmod33(double arg) { return (arg - (double) ((int) arg)); }
   public static int roundColor(double pColor) { int res = (int) (pColor + 0.5); if (res < 0) res = 0; else if (res > 255) res = 255; return res; }
   // validation harness only: tools/jwf_more compiles the Java with Math.random() replaced by this seeded generator
   // (the JS checker swaps Math.random for the same sequence)

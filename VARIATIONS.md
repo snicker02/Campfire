@@ -5,14 +5,14 @@ Every JWildfire variation and what Campfire does with it, for Campfire **v0.8.6*
 | | Count |
 |---|--:|
 | JWildfire variations | 1027 |
-| In Campfire (CPU) | **992** |
+| In Campfire (CPU) | **995** |
 | &nbsp;&nbsp;also on the GPU | **970** |
 | &nbsp;&nbsp;&nbsp;&nbsp;from JWildfire's own GPU code | 661 |
 | &nbsp;&nbsp;&nbsp;&nbsp;generated from the Java code (`tools/java2gpu.mjs`, `tools/j2gpu.mjs`) | 134 |
 | &nbsp;&nbsp;&nbsp;&nbsp;written by hand for Campfire (`tools/gpu_manual/`) | 169 |
 | &nbsp;&nbsp;&nbsp;&nbsp;formula plots, built from their formula at render time (`engine/gpu/plotgpu.js`) | 6 |
-| &nbsp;&nbsp;CPU only | 22 |
-| Not in Campfire yet | 35 |
+| &nbsp;&nbsp;CPU only | 25 |
+| Not in Campfire yet | 32 |
 
 Every variation in Campfire gave the same output as JWildfire's compiled Java on the same inputs: most are translated from the Java automatically; the six formula plots (parplot2d_wf, yplot2d_wf, yplot3d_wf, polarplot2d_wf, polarplot3d_wf, isosfplot3d_wf) are ported by hand. Every GPU version was checked against the CPU version (the formula plots, whose GPU code is built from the formula at render time, by whole renders of their presets and of custom formulas). A flame that uses a CPU-only variation renders on the CPU (the status bar says **CPU (fallback)**).
 
@@ -999,10 +999,11 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 
 ## CPU only
 
-22 variations run in Campfire on the CPU only.
+25 variations run in Campfire on the CPU only.
 
 | Variation | Why not on the GPU |
 |---|---|
+| brush_stroke_wf | no GPU code in JWildfire, not converted yet |
 | colormap_wf | no GPU code in JWildfire, not converted yet |
 | dc_butterflies | JWildfire's GPU code doesn't translate yet |
 | dc_circuits | JWildfire's GPU code doesn't match its Java code |
@@ -1022,26 +1023,28 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 | grid3d_wf | no GPU code in JWildfire, not converted yet |
 | kaleidoimg | no GPU code in JWildfire, not converted yet |
 | plane_wf | no GPU code in JWildfire, not converted yet |
+| post_brush_stroke_wf | no GPU code in JWildfire, not converted yet |
 | post_bumpmap_wf | no GPU code in JWildfire, not converted yet |
 | post_colormap_wf | no GPU code in JWildfire, not converted yet |
 | post_displacemap_wf | no GPU code in JWildfire, not converted yet |
+| wangtiles | no GPU code in JWildfire, not converted yet |
 
 ## Not in Campfire yet
 
-35 variations. Main reasons:
+32 variations. Main reasons:
 
 - needs Java compiler (user code): 11
-- translator can't handle the code yet: 7
 - needs 3D mesh (builds on the OBJ mesh variation): 7
-- needs image: 5
+- translator can't handle the code yet: 5
+- needs image: 3
 - needs 3D mesh: 2
 - needs sub-flames / the renderer: 1
 - needs more of java.util: 1
+- needs java.awt drawing (it paints its tiles with antialiased Graphics2D shapes, then reads the picture): 1
 - needs file input: 1
 
 | Variation | JWildfire has GPU code | Why not yet |
 |---|---|---|
-| brush_stroke_wf |  | translator: expected ) got -> |
 | c_var |  | needs Java compiler (user code); Complex numbers; JWildfire's GLSL-style helper classes (js.glsl vec2 / vec3 / G) |
 | colordomain |  | needs Java compiler (user code); Complex numbers |
 | custom_wf |  | needs Java compiler (user code); JWildfire classes: StandardErrorHandler, Logger, LoggerFactory |
@@ -1059,10 +1062,9 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 | lsystem_js |  | needs more of java.util; file input |
 | lsystem3D_js |  | needs 3D mesh (builds on the OBJ mesh variation); more of java.util; file input |
 | metaballs3d_wf |  | needs 3D mesh (builds on the OBJ mesh variation); JWildfire's seeded random generator (Marsaglia) |
-| msTruchet |  | needs image; more of java.util; code from another variation (MSTruchet) |
+| msTruchet |  | needs java.awt drawing (it paints its tiles with antialiased Graphics2D shapes, then reads the picture) |
 | obj_mesh_primitive_wf |  | needs 3D mesh (builds on the OBJ mesh variation); file input |
 | obj_mesh_wf |  | needs 3D mesh (builds on the OBJ mesh variation); JWildfire classes: RessourceManager, RessourceType, VariationFuncType |
-| post_brush_stroke_wf |  | translator: expected ) got -> |
 | post_c_var |  | needs Java compiler (user code); Complex numbers; JWildfire's GLSL-style helper classes (js.glsl vec2 / vec3 / G) |
 | post_custom_wf |  | translator: method error on Logger |
 | pre_c_var |  | needs Java compiler (user code); Complex numbers; JWildfire's GLSL-style helper classes (js.glsl vec2 / vec3 / G) |
@@ -1075,7 +1077,6 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 | svg_wf |  | needs image; SVG |
 | terrain3D |  | needs 3D mesh (builds on the OBJ mesh variation); JWildfire classes: RessourceManager, VariationFuncType |
 | text_wf |  | needs image; text / font |
-| wangtiles |  | needs image |
 
 ## Not in JWildfire yet
 

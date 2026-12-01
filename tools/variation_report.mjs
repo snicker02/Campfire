@@ -97,6 +97,9 @@ for (const r of rows) {
 // the j2js build's reasons (tools/jwf_more/build.mjs) replace the older translator's
 const moreFail = fs.existsSync(path.join(root, 'tests/more_fail.json')) ? new Map(JSON.parse(fs.readFileSync(path.join(root, 'tests/more_fail.json'), 'utf8'))) : new Map();
 for (const r of rows) if (!r.cpu && r.why.startsWith('translator') && moreFail.has(r.cls)) r.why = 'translator: ' + moreFail.get(r.cls).slice(0, 70);
+// reasons the import scan can't see
+const WHY = { MSTruchetFunc: 'needs java.awt drawing (it paints its tiles with antialiased Graphics2D shapes, then reads the picture)' };
+for (const r of rows) if (!r.cpu && WHY[r.cls]) r.why = WHY[r.cls];
 // names Campfire knows that the file scan missed (e.g. two names in one file)
 // Campfire's own variations (not JWildfire's): listed apart, below the counts
 const CAMPFIRE_OWN = new Set(['quad_cf']);
