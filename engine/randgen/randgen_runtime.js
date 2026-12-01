@@ -268,8 +268,51 @@ export const RandomGradientMutation = API.RandomGradientMutation;
 // local gamma / mod colour effects aren't rendered by Campfire
 export class LocalGammaMutation { execute() { } }
 export class RandomBackgroundMutation { execute() { } }
-// these need image resources (brush strokes, bokeh sprites) that Campfire doesn't have
-export class PainterlyStyleMutation { execute() { throw new Error('brush-stroke variations are not available'); } }
+// JWildfire's PainterlyStyleMutation: brush strokes over the layer. The last final transform (a new linear3D one
+// if there's none) gets post_brush_stroke_wf (65%) or brush_stroke_wf, unless one already has either; then its
+// blend, grid and deformation are randomized and it gets 1..5 different random brushes
+export class PainterlyStyleMutation {
+  static get MAX_BRUSH() { return 245; }
+  static formatBrushId(id) { return String(id).padStart(3, '0'); }
+  execute(layer, mutationStrength) {
+    let brushVar = null;
+    for (const xform of layer.getFinalXForms()) {
+      for (let i = 0; i < xform.getVariationCount(); i++) {
+        const varName = xform.getVariation(i).getFunc().getName();
+        if (varName === 'brush_stroke_wf' || varName === 'post_brush_stroke_wf') { brushVar = xform.getVariation(i).getFunc(); break; }
+      }
+    }
+    if (brushVar === null) {
+      let xform;
+      if (layer.getFinalXForms().isEmpty()) {
+        xform = new XForm();
+        layer.getFinalXForms().add(xform);
+        xform.setWeight(1.0);
+        xform.setColor(Math.random());
+        xform.setColorSymmetry(Math.random());
+        xform.setColorType('DIFFUSION');
+        xform.addVariation(1.0, API.VariationFuncList.getVariationFuncInstance('linear3D', true));
+      } else {
+        xform = layer.getFinalXForms().get(layer.getFinalXForms().size() - 1);
+      }
+      brushVar = API.VariationFuncList.getVariationFuncInstance(Math.random() > 0.35 ? 'post_brush_stroke_wf' : 'brush_stroke_wf', true);
+      xform.addVariation(0.25 + Math.random() * 0.5, brushVar);
+    }
+    brushVar.setParameter('blend', 0.1 + 0.2 * Math.random());
+    brushVar.setParameter('grid_size', 0.015 + 0.02 * Math.random());
+    brushVar.setParameter('grid_deform', 0.05 + 0.1 * Math.random());
+    const brushCount = 1 + Math.trunc(Math.random() * 5.0);
+    const brushIds = [];
+    for (let i = 0; i < brushCount; i++) {
+      for (;;) {
+        const brushId = PainterlyStyleMutation.formatBrushId(1 + Math.trunc(Math.random() * (PainterlyStyleMutation.MAX_BRUSH - 1)));
+        if (!brushIds.includes(brushId)) { brushIds.push(brushId); break; }
+      }
+    }
+    brushVar.setRessource('brush_list', brushIds.join(', '));
+  }
+}
+// bokeh sprites aren't in Campfire
 export class BokehMutation { execute() { throw new Error('bokeh is not available'); } }
 export const WFFuncPresetsStore = new Proxy({}, { get: () => () => ({ getRandomPresetId: () => 0 }) });
 export const OBJMeshPrimitiveWFFunc = { LOWPOLY_SHAPE_COUNT: 1 };
@@ -360,6 +403,32 @@ export class RandomFlameGeneratorSampler {
       for (const layer of flame.getLayers()) layer.setPalette(this.gradGen.generatePalette(this.palettePoints, this.fade, this.uniform));
       flame = randGen.postProcessFlameBeforeRendering(state, flame);
       if (Math.random() > 0.666) new RandomParamMutation().execute(flame.getFirstLayer(), 0.125 + Math.random() * 0.25);
+      let cov = 0;
+      const shot = {};
+      try { cov = previewCoverage(flame, this.w, this.h, randGen.isUseFilter(state), shot); } catch (e) { cov = 0; }
+      flame = randGen.postProcessFlameAfterRendering(state, flame);
+      if (cov >= quality.getCoverage() && cov < randGen.getMaxCoverage()) return { getFlame: () => flame, coverage: cov, shot };
+      if (!best || cov > bestCov) { best = flame; bestCov = cov; bestShot = shot; }
+    }
+    return { getFlame: () => best, coverage: bestCov, shot: bestShot };
+  }
+  // createSample, with `await prepare(flame)` before each preview render (the batch worker fetches the pictures a
+  // flame needs there: Painterly's brushes)
+  async createSampleAsync(prepare) {
+    const { randGen, quality } = this;
+    const state = randGen.initState(PREFS, this.gradGen);
+    let best = null, bestCov = 0, bestShot = null;
+    const symGen = typeof this.symGen === 'string' ? symmetryByName(this.symGen) : this.symGen;
+    for (let j = 0; j < quality.getMaxSamples(); j++) {
+      let flame;
+      try {
+        flame = randGen.createFlame(PREFS, state);
+        if (randGen.supportsSymmetry() && symGen) symGen.addSymmetry(flame);
+      } catch (e) { if (j === quality.getMaxSamples() - 1 && !best) throw e; continue; }
+      for (const layer of flame.getLayers()) layer.setPalette(this.gradGen.generatePalette(this.palettePoints, this.fade, this.uniform));
+      flame = randGen.postProcessFlameBeforeRendering(state, flame);
+      if (Math.random() > 0.666) new RandomParamMutation().execute(flame.getFirstLayer(), 0.125 + Math.random() * 0.25);
+      try { await prepare(flame); } catch (e) { }
       let cov = 0;
       const shot = {};
       try { cov = previewCoverage(flame, this.w, this.h, randGen.isUseFilter(state), shot); } catch (e) { cov = 0; }
