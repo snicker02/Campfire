@@ -253,6 +253,24 @@ function build(name, file) {
     }
   };
   for (let i = 0; i < chain.length; i++) for (const md of levels[i].get('setParameter') || []) if (md.params.length === 2) scanSet(md.body, md.params[0].name, md.params[1].name);
+  // fields setParameter() computes from other parameters (truchet_ae: sinang = sin(angle * M_PI) when angle is set):
+  // their value is that expression of the parameters
+  const derived = new Map();
+  for (let i = 0; i < chain.length; i++) for (const md of levels[i].get('setParameter') || []) {
+    if (md.params.length !== 2) continue;
+    const pv = md.params[1].name;
+    const walk = (x) => {
+      if (!x || typeof x !== 'object') return;
+      if (Array.isArray(x)) { x.forEach(walk); return; }
+      if (x.k === 'assign' && x.op === '=' && x.lhs) {
+        const l = x.lhs, fname = l.k === 'name' ? l.name : (l.k === 'field' && l.target && l.target.k === 'this') ? l.name : null;
+        const js = JSON.stringify(x.rhs);
+        if (fname && fields.has(fname) && !paramField.has(fname) && !js.includes(`"name":"${pv}"`) && [...paramField.keys()].some(k => js.includes(`"name":"${k}"`)) && ![...randFields].some(n => js.includes(`"name":"${n}"`))) derived.set(fname, x.rhs);
+      }
+      for (const v of Object.values(x)) if (v && typeof v === 'object') walk(v);
+    };
+    walk(md.body);
+  }
   // a parameter no field takes directly (attractor_flow's preset: setParameter loads other values from it) is left
   // out: the flame stores the values it loaded. Only when the code doesn't read a field of that name
   const unmapped = pnames.filter(p => ![...paramField.values()].includes(p));
@@ -1073,6 +1091,7 @@ function build(name, file) {
       const f = fields.get(fname);
       const t = jtype(f.type);
       if (t === 'mrng') { decls.push(`int f_${fname}_u = 12244355;`, `int f_${fname}_v = 34384;`); continue; }
+      if (derived.has(fname) && !paramWritten.has(fname)) { decls.push(`${ctype(t)} f_${fname} = ${conv(expr(derived.get(fname), { scopes: [new Map()], helper: null, z, tr: null, topArrays, loops: 0 }), t)};`); continue; }
       if (seeded.has(fname)) { decls.push(`${ctype(t)} f_${fname} = ${t === 'int' ? 'TABLEI' : 'TABLE'}(${seededList.indexOf(fname)});`); continue; }
       let v = paramWritten.has(fname) ? (() => { const pn = paramField.get(fname).replace(/[^A-Za-z0-9_]/g, '_'); return t === 'int' ? `((int)__${N}_${pn})` : t === 'bool' ? `(__${N}_${pn} != 0.0)` : `__${N}_${pn}`; })() : f.init ? conv(expr(f.init, { scopes: [new Map()], helper: null, z, tr: null, topArrays, loops: 0 }), t) : (t === 'float' ? '0.0' : t === 'int' ? '0' : t === 'bool' ? 'false' : (t === 'mat3' ? 'make_mat3(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)' : `make_${ctype(t)}(${Array(t === 'mat2' ? 4 : VN[t]).fill('0.0').join(', ')})`));
       decls.push(`${ctype(t)} f_${fname} = ${v};`);
@@ -1100,7 +1119,7 @@ function build(name, file) {
       const v0 = fromInit ? 0 : Number(decls[decl0].slice(`${ctype(t)} ${id} = `.length, -1).replace(/^\((.*)\)$/, '$1').replace(/^false$/, '0').replace(/^true$/, '1'));
       if (!Number.isFinite(v0)) skip('state initial value');
       const k = (usesTurtle.v ? 1 : 0) + stVals.length;
-      if (k > 2) skip('state slots');
+      if (k > 6) skip('state slots');
       const load = `${t === 'float' ? '' : t === 'int' ? '(int)' : '0.0 != '}__st${k}`;
       // set by init(): a walker's first iteration (state still at the marker) keeps init()'s value
       if (fromInit) stLoad.push(`if (__st${k} > -1e29) ${id} = ${load};`);
