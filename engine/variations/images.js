@@ -188,7 +188,10 @@ function registerBundled(key, img) {
   if (MORE.RessourceManager && MORE.SimpleImage) MORE.RessourceManager.addImage(key, simpleImage(img));
 }
 // what the variations cached from pictures that weren't there yet (wangtiles' tiling, the brush points) goes
-function dropCaches() { try { MORE.RessourceManager.clearRessources(''); } catch (e) { } }
+let generation = 0;
+function dropCaches() { generation++; try { MORE.RessourceManager.clearRessources(''); } catch (e) { } }
+// changes whenever pictures arrive (the GPU's brush tables, engine/gpu/gputables.js, are kept per generation)
+export function imageGeneration() { return generation; }
 // an 8-bit, non-interlaced grey or RGB PNG (what BundleAssets writes), for node
 function pngDecode(buf) {
   let i = 8, w = 0, h = 0, ct = 0; const idat = [];

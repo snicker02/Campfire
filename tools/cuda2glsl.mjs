@@ -487,6 +487,9 @@ class Compiler {
       if (v === '__x0' || v === '__y0' || v === '__z0') this.uses.x0 = true;
       return { code: 'S_' + v.slice(2), type: 'float', lvalue: true };
     }
+    // __acol: the affine point's colour (pAffineTP.color): the transform's colour after its colour step, which the
+    // variations' __pal starts as but may change (xformFunc's aCol)
+    if (v === '__acol') return { code: 'aCol', type: 'float', lvalue: false };
     // __st0..__st6: per-walker state a variation keeps from one iteration to the next (see GPU_VARS[].state)
     if (/^__st[0-6]$/.test(v)) { this.uses.state = Math.max(this.uses.state || 0, +v[4] + 1); return { code: `@ST${v[4]}@`, type: 'float', lvalue: true }; }
     // direct colour (the dc_ variations): __useRgb and __colorR / G / B, 0..1 (the shader turns them into JWildfire's

@@ -5,6 +5,7 @@ import { createVariation, applyResources } from '../variations/registry.js';
 import { XYZPoint } from '../variations/varbase.js';
 import { RGBtoHSB } from '../variations/j2jsrt.js';
 import { meshGeneration } from '../variations/meshes.js';
+import { imageGeneration } from '../variations/images.js';
 import { EXTRA_CLASSES } from '../variations/extra.js';
 const { IfsTileFunc } = EXTRA_CLASSES;
 import { EXTRA_CLASSES as MORE_CLASSES } from '../variations/morevars.js';
@@ -79,7 +80,7 @@ function drawPrimitives(f, extra) {
 // vertices the mesh doesn't have
 export const MESH_MAX = 1 << 23;
 export const MESH_GPU_VARS = ['obj_mesh_wf', 'obj_mesh_primitive_wf', 'terrain3D', 'lsystem3D_js', 'knots3D', 'sattractor3D'];
-const INIT_ONCE = new Set([...MESH_GPU_VARS, 'metaballs3d_wf', 'dla3d_wf']);
+const INIT_ONCE = new Set([...MESH_GPU_VARS, 'metaballs3d_wf', 'dla3d_wf', 'brush_stroke_wf', 'post_brush_stroke_wf']);
 const MESH_HDR = 8;
 export function meshTable(f) {
   const m = f.mesh, hdr = new Float32Array(MESH_HDR);
@@ -131,6 +132,48 @@ function dla3dTable(f) {
   }
   return t;
 }
+// brush_stroke_wf / post_brush_stroke_wf: the brush points of each generation (AbstractBrushStrokeWFFunc's
+// _pointsMap, 0..variation_batch_size), and the six grid-noise linear forms as exact pieces. Each noise is
+// discretNoise(FTOI(s * (gridPosX + c * gridPosY))) of the grid cell (k, m) = (gridPosX, gridPosY) / grid_size:
+// a * k + b * m with a, b split into six 9-bit pieces, so that the GPU's float products with the cell numbers are
+// exact and FTOI (an integer hash input) comes out as JWildfire's double arithmetic gives it. Layout: [0] B,
+// [1] points too many (CPU), [2..73] the forms (a pieces 6, b pieces 6 each), [74..] start, count per generation,
+// then x y per point
+export const BRUSH_MAX = 1 << 23;
+const BRUSH_FORMS = (() => {
+  const S1 = 32768.0 * 0.666, SX = 32768.0, SY = SX * 0.42 + Math.PI;
+  // [scale, coefficient of gridPosX, coefficient of gridPosY]
+  return [[S1, 1, 1235.767], [SY, 17.85263, 1], [SX, 1, -73.547321], [SY, 31.67891, 1], [SX, 1, -17.236612], [SY, 76.32561, 1]];
+})();
+function pieces9(v) {
+  const out = [];
+  let r = v;
+  for (let i = 0; i < 6; i++) {
+    if (r === 0 || !isFinite(r)) { out.push(0); continue; }
+    const e = Math.floor(Math.log2(Math.abs(r))) - 8;
+    const c = Math.trunc(r / 2 ** e) * 2 ** e;
+    out.push(c); r -= c;
+  }
+  return out;
+}
+function brushTable(f) {
+  const B = Math.max(0, f.variation_batch_size | 0), m = f._pointsMap;
+  const gens = [];
+  let n = 0;
+  for (let g = 0; g <= B; g++) { const l = m ? m.get(g) : null; const c = l ? l.size() : 0; gens.push([l, c]); n += c; }
+  const H = 74 + 2 * (B + 1), len = H + 2 * n;
+  if (len > BRUSH_MAX) { const t = new Float32Array(2); t[0] = B; t[1] = 1; return t; }
+  const t = new Float32Array(len);
+  t[0] = B;
+  const g = f.grid_size;
+  BRUSH_FORMS.forEach(([sc, cx, cy], i) => { t.set(pieces9(sc * cx * g), 2 + 12 * i); t.set(pieces9(sc * cy * g), 8 + 12 * i); });
+  let at = H;
+  gens.forEach(([l, c], gi) => {
+    t[74 + 2 * gi] = at; t[75 + 2 * gi] = c;
+    for (let i = 0; i < c; i++) { const q = l.get(i); t[at++] = q.x; t[at++] = q.y; }
+  });
+  return t;
+}
 export const TURTLE_MAX = 1 << 20; // floats: larger curves render on the CPU (glslgen.js CPU_ONLY_WHEN)
 export const GPU_TABLES = {
   // crackle: its cell-centre cache (21 x 21 cells around the origin, x y; what init() computes), then JWildfire's
@@ -151,6 +194,7 @@ export const GPU_TABLES = {
   dla_wf(f) { return pointList(f, false); },
   obj_mesh_wf: meshTable, obj_mesh_primitive_wf: meshTable, terrain3D: meshTable, lsystem3D_js: meshTable, knots3D: meshTable, sattractor3D: meshTable,
   metaballs3d_wf: metaballsTable, dla3d_wf: dla3dTable,
+  brush_stroke_wf: brushTable, post_brush_stroke_wf: brushTable,
   // mobius3D_with_inverse: the matrix a b c d and its inverse (quaternions n0..n3)
   mobius3D_with_inverse(f) { const t = []; for (const m of [f.mobius, f.mobius_inverse]) for (const q of m) t.push(q.n0, q.n1, q.n2, q.n3); return Float32Array.from(t); },
   // brownian_js: its path's moveTo / lineTo list (N, x..., y..., code...)
@@ -390,7 +434,7 @@ export const GPU_TABLES = {
 const cache = new Map();
 export function tableFor(name, v, fields) {
   const key = name + '|' + JSON.stringify(v.params || {}) + '|' + JSON.stringify(v.res || {});
-    + (INIT_ONCE.has(name) ? '|' + meshGeneration() : '');
+    + (INIT_ONCE.has(name) ? '|' + meshGeneration() + '|' + imageGeneration() : '');
   if (cache.has(key)) return cache.get(key);
   const t = instanceTable(name, v.params, v.res, undefined, fields);
   cache.set(key, t);

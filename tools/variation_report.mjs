@@ -9,6 +9,8 @@ import { GPU_VARS as GPU_VARS0 } from '../engine/gpu/gpuvars.js';
 // the formula plots' GPU code is built from their formula at render time (engine/gpu/plotgpu.js): written for Campfire
 const GPU_VARS = { ...GPU_VARS0 };
 for (const n of ['parplot2d_wf', 'yplot2d_wf', 'yplot3d_wf', 'polarplot2d_wf', 'polarplot3d_wf', 'isosfplot3d_wf']) GPU_VARS[n] = { manual: true, plot: true };
+// the sub-flames: their flame's transforms are compiled into the shader at render time (engine/gpu/glslgen.js)
+for (const n of ['subflame_wf', 'pre_subflame_wf']) GPU_VARS[n] = { manual: true, plot: true, subflame: true };
 import { EXTRA_CLASSES } from '../engine/variations/extra.js';
 // variations written for JWildfire that aren't in its repository yet (tools/jwf_extra): listed on their own
 const EXTRA = new Map(Object.entries(EXTRA_CLASSES).map(([cls, C]) => [new C().getName(), cls]));
@@ -118,7 +120,7 @@ const reasonKey = (why) => why.replace(/^needs (.*)/, (m, a) => 'needs ' + a.spl
 for (const r of rows.filter(r => !r.cpu)) { const k = reasonKey(r.why); tally.set(k, (tally.get(k) || 0) + 1); }
 const version = (fs.readFileSync(path.join(root, 'main.js'), 'utf8').match(/const VERSION = '([^']+)'/) || [])[1] || '?';
 const nJwf = nGpu - nAuto - nManual - nPlot;
-const gpuSrc = (r) => !r.gpu ? '' : GPU_VARS[r.name].plot ? 'hand-written, from the formula' : GPU_VARS[r.name].auto ? 'generated' : GPU_VARS[r.name].manual ? 'hand-written' : 'JWildfire';
+const gpuSrc = (r) => !r.gpu ? '' : GPU_VARS[r.name].subflame ? 'hand-written, from its flame' : GPU_VARS[r.name].plot ? 'hand-written, from the formula' : GPU_VARS[r.name].auto ? 'generated' : GPU_VARS[r.name].manual ? 'hand-written' : 'JWildfire';
 const EXTRA_CPU_WHY = { polyhedral_sphere: 'CPU only: about 1,100 lines of per-point code, and projection 5 remembers the variation\'s own recent outputs (no per-walker memory on the GPU)' };
 const FORMULA_PLOTS = new Set(['parplot2d_wf', 'yplot2d_wf', 'yplot3d_wf', 'polarplot2d_wf', 'polarplot3d_wf', 'isosfplot3d_wf']);
 const cpuOnlyWhy = (r) => FORMULA_PLOTS.has(r.name) ? "JWildfire builds its GPU code from the formula at render time; Campfire doesn't yet" : r.jwfGpu ? (gpuFail.has(r.name) ? "JWildfire's GPU code doesn't match its Java code" : "JWildfire's GPU code doesn't translate yet") : 'no GPU code in JWildfire, not converted yet';
@@ -136,11 +138,11 @@ Every JWildfire variation and what Campfire does with it, for Campfire **v${vers
 | &nbsp;&nbsp;&nbsp;&nbsp;from JWildfire's own GPU code | ${nJwf} |
 | &nbsp;&nbsp;&nbsp;&nbsp;generated from the Java code (\`tools/java2gpu.mjs\`, \`tools/j2gpu.mjs\`) | ${nAuto} |
 | &nbsp;&nbsp;&nbsp;&nbsp;written by hand for Campfire (\`tools/gpu_manual/\`) | ${nManual} |
-| &nbsp;&nbsp;&nbsp;&nbsp;formula plots, built from their formula at render time (\`engine/gpu/plotgpu.js\`) | ${nPlot} |
+| &nbsp;&nbsp;&nbsp;&nbsp;built at render time: the formula plots from their formula (\`engine/gpu/plotgpu.js\`), the sub-flames from their flame (\`engine/gpu/glslgen.js\`) | ${nPlot} |
 | &nbsp;&nbsp;CPU only | ${cpuOnly.length} |
 | Not in Campfire yet | ${nMiss} |
 
-Every variation in Campfire gave the same output as JWildfire's compiled Java on the same inputs: most are translated from the Java automatically; the six formula plots (parplot2d_wf, yplot2d_wf, yplot3d_wf, polarplot2d_wf, polarplot3d_wf, isosfplot3d_wf) are ported by hand. Every GPU version was checked against the CPU version (the formula plots, whose GPU code is built from the formula at render time, by whole renders of their presets and of custom formulas). A flame that uses a CPU-only variation renders on the CPU (the status bar says **CPU (fallback)**).\n\nCampfire's own (not counted above): **quad_cf**, a variation per quadrant (any of the ones above, with its own parameters); it runs on the GPU when its four quadrant variations do.
+Every variation in Campfire gave the same output as JWildfire's compiled Java on the same inputs: most are translated from the Java automatically; the six formula plots (parplot2d_wf, yplot2d_wf, yplot3d_wf, polarplot2d_wf, polarplot3d_wf, isosfplot3d_wf) are ported by hand. Every GPU version was checked against the CPU version (the formula plots, whose GPU code is built from the formula at render time, by whole renders of their presets and of custom formulas; subflame_wf and pre_subflame_wf, whose GPU code is built from their flame, by whole renders of test flames in \`tests/subflame\`). A flame that uses a CPU-only variation renders on the CPU (the status bar says **CPU (fallback)**).\n\nCampfire's own (not counted above): **quad_cf**, a variation per quadrant (any of the ones above, with its own parameters); it runs on the GPU when its four quadrant variations do.
 
 Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire yet](#not-in-campfire-yet) · [Not in JWildfire yet](#not-in-jwildfire-yet)
 

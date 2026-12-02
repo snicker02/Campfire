@@ -5,7 +5,8 @@
 // colour speed, opacity) is read from the parameter texture, so editing values never recompiles.
 import { GPU_VARS } from './gpuvars.js';
 import { GLSL_PRELUDE } from './prelude.js';
-import { createVariation, resolveName } from '../variations/registry.js';
+import { createVariation, resolveName, applyResources } from '../variations/registry.js';
+import { parseFlames } from '../flamexml.js';
 import { tableFor, instanceTable, TURTLE_MAX, DRAW_MAX } from './gputables.js';
 import { javaFlame, PostSymmetryGroupWFFunc, ConformalMapWFFunc, ConformalMap, POST_SYMMETRY_TYPES, POST_KINDS } from '../postsym.js';
 import { COLOR_TYPES, isDiffusionVariant, isPattern } from '../colortypes.js';
@@ -35,8 +36,9 @@ export const PAR_W = 4096;
 export const TABLE = 1024;
 export const FUSE = 256;
 
-export const MAX_STATE = 7; // per-walker floats for variations that remember something between iterations: 3 in the
-// plot texture's spare channels, 4 more in a fifth render target that only layers needing them get (STATE_EXTRA)
+export const MAX_STATE = 11; // per-walker floats for variations that remember something between iterations: 3 in the
+// plot texture's spare channels, 4 more in a fifth render target and 4 more in a sixth, that only layers needing them get
+// (packLayer's stateExtra: how many extra targets)
 export const STATE_BASE = 3;
 
 // variations whose GPU code covers only some of their settings: the rest render on the CPU
@@ -89,7 +91,55 @@ export const CPU_ONLY_WHEN = {
   fract_dragon_wf: BUDDHA, fract_julia_wf: BUDDHA, fract_mandelbrot_wf: BUDDHA, fract_meteors_wf: BUDDHA, fract_pearls_wf: BUDDHA, fract_salamander_wf: BUDDHA,
 };
 
-export function gpuSupportsVariation(name) { const n = resolveName(name); return !!GPU_VARS[n] || isPlot(n); }
+export function gpuSupportsVariation(name) { const n = resolveName(name); return !!GPU_VARS[n] || isPlot(n) || SUBFLAME.has(n); }
+
+// the problems of one transform's colour type and variations (inSub: a transform of a sub-flame, below)
+function xformProblems(xf, bad, inSub) {
+  const ct = xf.colorType;
+  if (ct && !COLOR_TYPES.includes(ct)) bad.add('color type ' + ct);
+  // TARGET / TARGETG blend the point's RGB towards a colour, step by step: more than a walker carries
+  if (ct === 'TARGET' || ct === 'TARGETG') bad.add('color type ' + ct + ' (CPU only)');
+  // a sub-flame point's RGB (its gradient's colour, which the colour modes read) is worked out afresh from each step's
+  // gradient index; a transform with colour type NONE would carry the last one along instead
+  if (inSub && !xf.__final && (ct || 'DIFFUSION') === 'NONE') bad.add('a sub-flame transform with colour type NONE');
+  for (const v of xf.variations) {
+    if (!v.amount && v.amount !== 0) continue;
+    const n = resolveName(v.name);
+    if (SUBFLAME.has(n)) {
+      if (inSub) { bad.add(v.name + ' inside a sub-flame'); continue; }
+      for (const pr of subflameProblems(v, n)) bad.add(v.name + ' (' + pr + ')');
+      const up = v.priority === null || v.priority === undefined ? null : v.priority;
+      if (up !== null && Math.sign(up) !== (n === 'pre_subflame_wf' ? -1 : 0)) bad.add(v.name + ' (priority override)');
+      continue;
+    }
+    if (n === QUAD_NAME) {
+      for (const p of quadProblems(v)) bad.add(p);
+      if (inSub && quadSubs(v).some(q => GPU_VARS[resolveName(q.name)] && GPU_VARS[resolveName(q.name)].rgb)) bad.add(v.name + ' (direct colour) inside a sub-flame');
+      const up = v.priority === null || v.priority === undefined ? 0 : v.priority;
+      if (up !== 0) bad.add(v.name + ' (priority override)');
+      continue;
+    }
+    // the formula plots: their GLSL is built from the formula (plotgpu.js)
+    if (isPlot(n)) {
+      const pr = plotProblem(n, v);
+      if (pr) bad.add(v.name + ' (' + pr + ')');
+      if (v.priority !== null && v.priority !== undefined && v.priority !== 0) bad.add(v.name + ' (priority override)');
+      continue;
+    }
+    const g = GPU_VARS[n];
+    if (!g) { bad.add(v.name); continue; }
+    if (inSub && g.rgb) { bad.add(v.name + ' (direct colour) inside a sub-flame'); continue; }
+    // settings the GPU code doesn't cover (CPU_ONLY_WHEN)
+    const cw = CPU_ONLY_WHEN[n];
+    const why = cw && cw.test({ ...(v.params || {}), __name: n, __res: v.res });
+    if (why) { bad.add(v.name + ' (' + (typeof why === 'string' ? why : cw.why) + ')'); continue; }
+    // a pre/post-inverse variation needs its inverse part too (tools/gpu_manual: "// inverse")
+    if (g.prio === -2 || (g.prio === 2 && !g.inv)) { bad.add(v.name + ' (pre/post inverse)'); continue; }
+    // a priority override that moves a variation out of its natural group ("enforced") stays on the CPU
+    const up = (v.priority === null || v.priority === undefined) ? g.prio : v.priority;
+    if (g.prio === 2 ? up !== 2 : Math.sign(up) !== Math.sign(g.prio)) bad.add(v.name + ' (priority override)');
+  }
+}
 
 // why a flame can't run on the GPU (null = it can)
 export function gpuUnsupportedReason(flame) {
@@ -106,46 +156,9 @@ export function gpuUnsupportedReason(flame) {
     if (!L.visible || !L.xforms.length) continue;
     // variations that keep state between iterations share MAX_STATE floats per walker
     let st = flame.solidRendering ? 1 : 0; // solid rendering: the walker's material takes one
-    for (const xf of [...L.xforms, ...L.finalXForms]) for (const v of xf.variations) {
-      if (!v.amount && v.amount !== 0) continue;
-      const gs = resolveName(v.name) === QUAD_NAME ? quadSubs(v).map(s => GPU_VARS[resolveName(s.name)]) : [GPU_VARS[resolveName(v.name)]];
-      for (const g of gs) if (g && g.state) st += g.state.length;
-    }
-    if (st > MAX_STATE) bad.add('more than ' + MAX_STATE + ' state values (dc_dmodulus, post_point_crop, ...' + (flame.solidRendering ? ', the solid material' : '') + ') in one layer');
-    for (const xf of [...L.xforms, ...L.finalXForms]) {
-      const ct = xf.colorType;
-      if (ct && !COLOR_TYPES.includes(ct)) bad.add('color type ' + ct);
-      // TARGET / TARGETG blend the point's RGB towards a colour, step by step: more than a walker carries
-      if (ct === 'TARGET' || ct === 'TARGETG') bad.add('color type ' + ct + ' (CPU only)');
-      for (const v of xf.variations) {
-        if (!v.amount && v.amount !== 0) continue;
-        const n = resolveName(v.name);
-        if (n === QUAD_NAME) {
-          for (const p of quadProblems(v)) bad.add(p);
-          const up = v.priority === null || v.priority === undefined ? 0 : v.priority;
-          if (up !== 0) bad.add(v.name + ' (priority override)');
-          continue;
-        }
-        // the formula plots: their GLSL is built from the formula (plotgpu.js)
-        if (isPlot(n)) {
-          const pr = plotProblem(n, v);
-          if (pr) bad.add(v.name + ' (' + pr + ')');
-          if (v.priority !== null && v.priority !== undefined && v.priority !== 0) bad.add(v.name + ' (priority override)');
-          continue;
-        }
-        const g = GPU_VARS[n];
-        if (!g) { bad.add(v.name); continue; }
-        // settings the GPU code doesn't cover (CPU_ONLY_WHEN)
-        const cw = CPU_ONLY_WHEN[n];
-        const why = cw && cw.test({ ...(v.params || {}), __name: n, __res: v.res });
-        if (why) { bad.add(v.name + ' (' + (typeof why === 'string' ? why : cw.why) + ')'); continue; }
-        // a pre/post-inverse variation needs its inverse part too (tools/gpu_manual: "// inverse")
-        if (g.prio === -2 || (g.prio === 2 && !g.inv)) { bad.add(v.name + ' (pre/post inverse)'); continue; }
-        // a priority override that moves a variation out of its natural group ("enforced") stays on the CPU
-        const up = (v.priority === null || v.priority === undefined) ? g.prio : v.priority;
-        if (g.prio === 2 ? up !== 2 : Math.sign(up) !== Math.sign(g.prio)) bad.add(v.name + ' (priority override)');
-      }
-    }
+    for (const xf of [...L.xforms, ...L.finalXForms]) st += xformStates(xf);
+    if (st > MAX_STATE) bad.add('more than ' + MAX_STATE + ' state values (dc_dmodulus, post_point_crop, sub-flames ...' + (flame.solidRendering ? ', the solid material' : '') + ') in one layer');
+    for (const xf of [...L.xforms, ...L.finalXForms]) xformProblems(xf, bad, false);
   }
   return bad.size ? [...bad] : null;
 }
@@ -220,6 +233,8 @@ export function layerKey(flame, L) {
   const vk = (v) => {
     const n = resolveName(v.name);
     if (n === QUAD_NAME) return QUAD_NAME + ':' + quadSubs(v).map(s => resolveName(s.name)).join(',');
+    // a sub-flame's transforms are in the shader
+    if (SUBFLAME.has(n)) { const sf = subflameOf(v); return n + ':' + (sf ? layerKey(sf.flame, sf.L) : 'none'); }
     // a plot's formulas are in its GLSL
     if (isPlot(n)) { const pi = plotInstance(n, v); return n + ':' + (pi.on ? JSON.stringify(pi.texts) : 'off'); }
     return n;
@@ -253,6 +268,7 @@ function packXForm(xf, fin, arr, st) {
   for (const v of xf.variations) {
     if (!v.amount && v.amount !== 0) continue;
     if (resolveName(v.name) === QUAD_NAME) { vars.push(packQuad(v, arr, st)); continue; }
+    if (SUBFLAME.has(resolveName(v.name))) { vars.push(packSubflame(v, resolveName(v.name), arr, st)); continue; }
     if (isPlot(resolveName(v.name))) {
       const off = arr.length;
       arr.push(v.amount, ...plotInstance(resolveName(v.name), v).values);
@@ -299,11 +315,98 @@ function packQuad(v, arr, st) {
 
 export function packLayer(flame, L) {
   const arr = [];
+  sfCount = 0;   // sub-flame function names, per layer (its shader)
   // solid rendering: state slot 0 is the walker's material (W_st0), the variations' slots follow
   const st = { init: flame.solidRendering ? [0] : [] };
   const xfs = L.xforms.map(x => packXForm(x, false, arr, st));
   const fin = L.finalXForms.map(x => packXForm(x, true, arr, st));
   // next-xform tables (same as Layer.refreshModWeightTables)
+  const n = L.xforms.length;
+  const next = nextTables(L);
+  const h = Math.max(1, Math.ceil(arr.length / PAR_W));
+  const par = new Float32Array(PAR_W * h);
+  par.set(arr);
+  const pal = new Float32Array(256 * 4);
+  for (let i = 0; i < 256; i++) {
+    const c = L.palette[i] || [0, 0, 0];
+    pal[i * 4] = c[0] * 200.0 / 256.0; pal[i * 4 + 1] = c[1] * 200.0 / 256.0; pal[i * 4 + 2] = c[2] * 200.0 / 256.0; pal[i * 4 + 3] = 1;
+  }
+  return { par, parH: h, next, nXf: n, xfs, fin, pal, stateInit: st.init, stateExtra: st.init.length > STATE_BASE + 4 ? 2 : st.init.length > STATE_BASE ? 1 : 0, solid: !!flame.solidRendering };
+}
+
+// ------------------------------------------------------------------ sub-flames (subflame_wf, pre_subflame_wf)
+// SubFlameWFFunc runs a whole flame inside the variation: each transform() takes one step of that flame's chaos game
+// from the variation's own point (engine/variations/subflame.js on the CPU). On the GPU each walker keeps its own
+// sub-flame point in SF_STATE state slots (x, y, z, colour, then (transform + 2) * 2 + hide; 0 = not started: the
+// first call warms it up, as prefuseIter), the sub-flame's transforms are compiled into the shader with the main
+// flame's transform code (xformFunc) and its parameters and next-transform tables go into the parameter texture after
+// the variation's own. What the GPU leaves out (subflameProblems) keeps the flame on the CPU.
+const SUBFLAME = new Set(['subflame_wf', 'pre_subflame_wf']);
+const SF_STATE = 5;
+const SF_PARAMS = ['scale', 'angle', 'offset_x', 'offset_y', 'offset_z', 'colorscale_z', 'color_mode'];
+const sfCache = new Map();
+// the sub-flame as the CPU instance reads it: the "flame" resource's first flame (or JWildfire's default), its first
+// layer, final transforms without a colour type taking DIFFUSION (SubFlameWFFunc.prefuseIter's quirk)
+function subflameOf(v) {
+  const n = resolveName(v.name);
+  const key = n + '|' + JSON.stringify(v.res || {});
+  if (sfCache.has(key)) return sfCache.get(key);
+  let r = null;
+  try {
+    const f = createVariation(n);
+    applyResources(f, v.res);
+    const flame = f.parseFlame();
+    if (flame && flame.layers.length && flame.layers[0].xforms.length) {
+      const L = flame.layers[0];
+      for (const m of L.finalXForms) if (!m.colorType) m.colorType = 'DIFFUSION';
+      r = { flame, L };
+    }
+  } catch (e) { r = null; }
+  if (sfCache.size > 32) sfCache.clear();
+  sfCache.set(key, r);
+  return r;
+}
+function sfParams(v) {
+  const f = createVariation(resolveName(v.name));
+  for (let k = 0; k < 2; k++) for (const [pn, pv] of Object.entries(v.params || {})) { try { f.setParameter(pn, pv); } catch (e) { } }
+  const names = f.getParameterNames(), vals = f.getParameterValues();
+  return SF_PARAMS.map(pn => Number(vals[names.indexOf(pn)]));
+}
+function subflameProblems(v, n) {
+  const sf = subflameOf(v);
+  if (!sf) return ['no flame'];
+  const bad = new Set();
+  const L = sf.L;
+  for (const xf of L.xforms) xformProblems(xf, bad, true);
+  for (const xf of L.finalXForms) xformProblems({ ...xf, __final: true }, bad, true);
+  // JWildfire's sub-flame keeps its last point when no transform follows (a row of zero weights) or every transform
+  // is hidden: the CPU's
+  const rows = nextTables(L);
+  for (let k = 0; k < L.xforms.length; k++) if (rows[k * TABLE] < 0) { bad.add('a transform no other follows'); break; }
+  if (L.xforms.every(x => Math.abs(x.opacity) <= EPS)) bad.add('every transform hidden');
+  // a pre_subflame_wf's direct colour (colour mode FLAME) would be dropped with the pre variations' (xformFunc)
+  if (n === 'pre_subflame_wf' && Math.round(sfParams(v)[6]) === -2) bad.add('colour mode FLAME');
+  return [...bad];
+}
+// the state slots a transform's variations take (a sub-flame: its point, and its transforms' variations')
+function xformStates(xf) {
+  let st = 0;
+  for (const v of xf.variations) {
+    if (!v.amount && v.amount !== 0) continue;
+    const n = resolveName(v.name);
+    if (SUBFLAME.has(n)) {
+      st += SF_STATE;
+      const sf = subflameOf(v);
+      if (sf) for (const x of [...sf.L.xforms, ...sf.L.finalXForms]) st += xformStates(x);
+      continue;
+    }
+    const gs = n === QUAD_NAME ? quadSubs(v).map(s => GPU_VARS[resolveName(s.name)]) : [GPU_VARS[n]];
+    for (const g of gs) if (g && g.state) st += g.state.length;
+  }
+  return st;
+}
+// next-transform tables (Layer.refreshModWeightTables): TABLE entries per transform, -1 where no transform follows
+function nextTables(L) {
   const n = L.xforms.length;
   const next = new Float32Array(TABLE * n);
   for (let k = 0; k < n; k++) {
@@ -325,15 +428,105 @@ export function packLayer(flame, L) {
       }
     }
   }
-  const h = Math.max(1, Math.ceil(arr.length / PAR_W));
-  const par = new Float32Array(PAR_W * h);
-  par.set(arr);
-  const pal = new Float32Array(256 * 4);
-  for (let i = 0; i < 256; i++) {
-    const c = L.palette[i] || [0, 0, 0];
-    pal[i * 4] = c[0] * 200.0 / 256.0; pal[i * 4 + 1] = c[1] * 200.0 / 256.0; pal[i * 4 + 2] = c[2] * 200.0 / 256.0; pal[i * 4 + 3] = 1;
-  }
-  return { par, parH: h, next, nXf: n, xfs, fin, pal, stateInit: st.init, stateExtra: st.init.length > STATE_BASE, solid: !!flame.solidRendering };
+  return next;
+}
+// [off] amount, then scale angle offset_x offset_y offset_z colorscale_z color_mode, then the sub-flame's gradient
+// (256 x RGB, as the CPU's RenderColors: 0..200), its transforms (packXForm), its finals, its next-transform tables
+let sfCount = 0;
+function packSubflame(v, n, arr, st) {
+  const sf = subflameOf(v);
+  const off = arr.length;
+  arr.push(v.amount, ...sfParams(v));
+  const pb = arr.length;
+  for (let i = 0; i < 256; i++) { const c = sf.L.palette[i] || [0, 0, 0]; arr.push(c[0] * 200.0 / 256.0, c[1] * 200.0 / 256.0, c[2] * 200.0 / 256.0); }
+  const slot = st.init.length;
+  for (let i = 0; i < SF_STATE; i++) st.init.push(0);
+  const xfs = sf.L.xforms.map(x => packXForm(x, false, arr, st));
+  const fin = sf.L.finalXForms.map(x => packXForm(x, true, arr, st));
+  const nb = arr.length;
+  const next = nextTables(sf.L);
+  for (let i = 0; i < next.length; i++) arr.push(next[i]);
+  return { g: { prio: n === 'pre_subflame_wf' ? -1 : 0, subflame: true, name: n, rgb: true }, off, slot, tb: -1, sub: { id: sfCount++, xfs, fin, nb, pb, preserveZ: !!sf.flame.preserveZ } };
+}
+// the sub-flame's transforms as functions on the T_ point (SF<id>_XF<i>, SF<id>_FIN<i>), with a dispatcher
+function subflameFuncs(v) {
+  const sb = v.sub, id = sb.id, out = [];
+  sb.xfs.forEach((x, i) => out.push(xformFunc(`SF${id}_XF${i}`, x, sb.preserveZ)));
+  sb.fin.forEach((x, i) => out.push(xformFunc(`SF${id}_FIN${i}`, x, sb.preserveZ)));
+  out.push(`void SF${id}_X(int k) {\n  ${sb.xfs.map((x, i) => `${i ? 'else ' : ''}if (k == ${i}) SF${id}_XF${i}();`).join('\n  ')}\n}`);
+  out.push(`float SF${id}_OP(int k) {\n  ${sb.xfs.map((x, i) => `${i ? 'else ' : ''}if (k == ${i}) return ${P(x.base + 39)};`).join('\n  ')}\n  return 1.0;\n}`);
+  out.push(`void SF${id}_F() { ${sb.fin.map((x, i) => `SF${id}_FIN${i}();`).join(' ')} }`);
+  return out;
+}
+// one transform() of the variation (SubFlameWFFunc.subflameIter, then transform / PreSubFlameWFFunc.transform and
+// setColor) in the middle of a transform: the main transform's S_ / T_ globals are kept aside meanwhile
+function subflameCode(v) {
+  const sb = v.sub, id = sb.id, o = v.off, s = v.slot, W = (i) => 'W_st' + (s + i);
+  const nxt = (cur) => `int(${P(`${sb.nb} + ${cur} * ${TABLE} + int(rnd() * ${TABLE}.0)`)})`;
+  const pre = v.g.name === 'pre_subflame_wf';
+  return `  {
+    float k_x = S_x, k_y = S_y, k_z = S_z, k_px = S_px, k_py = S_py, k_pz = S_pz, k_pal = S_pal, k_x0 = S_x0, k_y0 = S_y0, k_z0 = S_z0;
+    float k_r2 = S_r2, k_r = S_r, k_rinv = S_rinv, k_phi = S_phi, k_theta = S_theta, k_cR = S_cR, k_cG = S_cG, k_cB = S_cB, k_cA = S_cA;
+    bool k_hide = S_doHide, k_rgb = S_useRgb;
+    float k_tx = T_x, k_ty = T_y, k_tz = T_z, k_tcol = T_col, k_trgb = T_rgb; bool k_thide = T_hide;
+    // the walker's sub-flame point
+    T_x = ${W(0)}; T_y = ${W(1)}; T_z = ${W(2)}; T_col = ${W(3)}; T_rgb = -1.0;
+    float sf_c = ${W(4)}; T_hide = mod(sf_c, 2.0) > 0.5; int sf_xf = int(floor(sf_c * 0.5)) - 2;
+    if (sf_xf < -1 || isnan(T_x) || isnan(T_y) || isnan(T_z) || isinf(T_x) || isinf(T_y) || isinf(T_z)) {
+      // prefuseIter: a fresh point, 42 unplotted steps
+      T_x = rnd() - 0.5; T_y = rnd() - 0.5; T_z = 0.0; T_col = rnd(); T_rgb = -1.0; T_hide = false;
+      sf_xf = 0;
+      for (int i = 0; i < 42; i++) { sf_xf = ${nxt('sf_xf')}; if (sf_xf < 0) break; SF${id}_X(sf_xf); }
+    }
+    float q_x = 0.0, q_y = 0.0, q_z = 0.0, q_c = 0.0, q_rgb = -1.0; bool q_h = true;
+    // subflameIter: steps until a transform that is drawn (hidden ones skipped, opaque ones by their opacity), then
+    // the final transforms on a copy of the point
+    for (int it = 0; it < 1000; it++) {
+      if (sf_xf < 0) break;
+      sf_xf = ${nxt('sf_xf')};
+      if (sf_xf < 0) break;
+      SF${id}_X(sf_xf);
+      float op = SF${id}_OP(sf_xf);
+      if (abs(op) <= ${EPS}) continue;
+      if (abs(op - 1.0) > ${EPS} && rnd() > op) continue;
+      float p_x = T_x, p_y = T_y, p_z = T_z, p_col = T_col, p_rgb = T_rgb; bool p_h = T_hide;
+      SF${id}_F();
+      q_x = T_x; q_y = T_y; q_z = T_z; q_c = T_col; q_h = T_hide; q_rgb = T_rgb;
+      T_x = p_x; T_y = p_y; T_z = p_z; T_col = p_col; T_rgb = p_rgb; T_hide = p_h;
+      break;
+    }
+    ${W(0)} = T_x; ${W(1)} = T_y; ${W(2)} = T_z; ${W(3)} = T_col; ${W(4)} = float((sf_xf + 2) * 2) + (T_hide ? 1.0 : 0.0);
+    S_x = k_x; S_y = k_y; S_z = k_z; S_px = k_px; S_py = k_py; S_pz = k_pz; S_pal = k_pal; S_x0 = k_x0; S_y0 = k_y0; S_z0 = k_z0;
+    S_r2 = k_r2; S_r = k_r; S_rinv = k_rinv; S_phi = k_phi; S_theta = k_theta; S_cR = k_cR; S_cG = k_cG; S_cB = k_cB; S_cA = k_cA;
+    S_doHide = k_hide; S_useRgb = k_rgb;
+    T_x = k_tx; T_y = k_ty; T_z = k_tz; T_col = k_tcol; T_rgb = k_trgb; T_hide = k_thide;
+    // scale, rotation (degrees), offsets; colorscale_z lifts by the colour
+    float sf_s = ${P(o + 1)}, sf_a = ${P(o + 2)} * PI / 180.0;
+    float sf_x = sf_s * q_x, sf_y = sf_s * q_y;
+    float Qx = sf_x * cos(sf_a) - sf_y * sin(sf_a) + ${P(o + 3)};
+    float Qy = sf_x * sin(sf_a) + sf_y * cos(sf_a) + ${P(o + 4)};
+    float Qz = sf_s * q_z + ${P(o + 5)} + ${P(o + 6)} * q_c;
+    ${pre ? 'S_x = Qx; S_y = Qy; S_z = Qz;' : 'S_px += Qx; S_py += Qy; S_pz += Qz;'}
+    // the sub-flame point's RGB: its gradient's colour at the step's gradient index (the transforms' colour step,
+    // T_rgb as the main flame's walkers carry it; black before any)
+    float qR = 0.0, qG = 0.0, qB = 0.0;
+    if (q_rgb >= 0.0) {
+      float sf_v = q_rgb * 254.0 + 0.5;
+      int sf_ci = isnan(sf_v) ? 0 : int(clamp(trunc(sf_v), 0.0, 255.0));
+      qR = ${P(`${sb.pb} + 3 * sf_ci`)}; qG = ${P(`${sb.pb} + 3 * sf_ci + 1`)}; qB = ${P(`${sb.pb} + 3 * sf_ci + 2`)};
+    }
+    // setColor
+    if (!q_h) {
+      S_doHide = false;
+      int sf_cm = int(${P(o + 7)});
+      if (sf_cm == -2) { S_useRgb = true; S_cR = (qR + 0.5) / 256.0; S_cG = (qG + 0.5) / 256.0; S_cB = (qB + 0.5) / 256.0; S_pal = q_c; }
+      if (sf_cm == 0) S_pal = q_c;
+      else if (sf_cm == 1) S_pal = qR / 255.0;
+      else if (sf_cm == 2) S_pal = qG / 255.0;
+      else if (sf_cm == 3) S_pal = qB / 255.0;
+      else if (sf_cm == 4) S_pal = (0.2990 * qR + 0.5880 * qG + 0.1130 * qB) / 255.0;
+    } else S_doHide = true;
+  }`;
 }
 
 // ------------------------------------------------------------------ the v1.15 colour types (engine/colortypes.js)
@@ -423,7 +616,7 @@ const fmtF = (v) => { const t = String(Number(v)); return /[.eE]/.test(t) ? t : 
 // @TB@ its table, @XF:..@ the transform's coefficients
 const XFI = { a: 0, b: 2, c: 4, d: 1, e: 3, f: 5 };
 function fillCode(code, b, amt, poff, params, slot, tb) {
-  return code.replace(/@XF:(p?)([a-f])@/g, (m, q, l) => P(b + (q ? 18 : 0) + XFI[l])).replace(/@ST([0-6])@/g, (m, i) => 'W_st' + (slot + +i)).replace(/@TB@/g, String(tb)).replace(/@AMT@/g, amt).replace(/@P:([^@]+)@/g, (m, pn) => P(poff + params.indexOf(pn)));
+  return code.replace(/@XF:(p?)([a-f])@/g, (m, q, l) => P(b + (q ? 18 : 0) + XFI[l])).replace(/@ST([0-9]|10)@/g, (m, i) => 'W_st' + (slot + +i)).replace(/@TB@/g, String(tb)).replace(/@AMT@/g, amt).replace(/@P:([^@]+)@/g, (m, pn) => P(poff + params.indexOf(pn)));
 }
 // quad_cf: each quadrant variation the point is in adds into a fresh S_p (the quadrants' sum in q_s), then the
 // average (or quad's mode 1) goes onto what the transform's earlier variations left (as QuadCFFunc.transform)
@@ -486,11 +679,12 @@ function xformFunc(name, x, preserveZ) {
     for (const v of grp) {
       if (v.g.quad) { lines.push(quadCode(v, b, preserveZ)); continue; }
       if (v.g.plot) { lines.push(plotCode(v.g.name, v.g.v, v.off, P)); continue; }
+      if (v.g.subflame) { lines.push(subflameCode(v)); if (gi === 0) lines.push('  precalc(); S_useRgb = false;'); continue; }
       let code = gi === 0 && v.g.prio === 2 ? v.g.inv : preserveZ ? (v.g.codeZ || v.g.code) : v.g.code;
       if (preserveZ && v.g.zAdd) code += '\nS_pz += @AMT@ * S_z;';
       // xform->a..f = x' = a*x + b*y + c, y' = d*x + e*y + f  (coefs[0..5] = 00 01 10 11 20 21)
       const XFI = { a: 0, b: 2, c: 4, d: 1, e: 3, f: 5 };
-      code = code.replace(/@XF:(p?)([a-f])@/g, (m, q, l) => P(b + (q ? 18 : 0) + XFI[l])).replace(/@ST([0-6])@/g, (m, i) => 'W_st' + (v.slot + +i)).replace(/@TB@/g, String(v.tb)).replace(/@AMT@/g, P(v.off)).replace(/@P:([^@]+)@/g, (m, pn) => P(v.off + 1 + v.g.params.indexOf(pn)));
+      code = code.replace(/@XF:(p?)([a-f])@/g, (m, q, l) => P(b + (q ? 18 : 0) + XFI[l])).replace(/@ST([0-9]|10)@/g, (m, i) => 'W_st' + (v.slot + +i)).replace(/@TB@/g, String(v.tb)).replace(/@AMT@/g, P(v.off)).replace(/@P:([^@]+)@/g, (m, pn) => P(v.off + 1 + v.g.params.indexOf(pn)));
       lines.push('  {', code.split('\n').map(l => '    ' + l).join('\n'), '  }');
       if (gi === 0) lines.push('  precalc(); S_useRgb = false;');
     }
@@ -525,10 +719,14 @@ function xformFunc(name, x, preserveZ) {
 
 export function iterateShader(flame, packed) {
   const preserveZ = !!flame.preserveZ;
-  const xst = !!packed.stateExtra; // a fifth render target for state slots 3..6
+  const xst = packed.stateExtra > 0, xst2 = packed.stateExtra > 1; // a fifth (state slots 3..6) and sixth (7..10) render target
   const helpers = new Set();
   const funcs = [];
-  const addFn = (v) => { if (v.g.fn) helpers.add(v.g.fn); for (const s of v.subs || []) if (s.g.fn) helpers.add(s.g.fn); };
+  const addFn = (v) => {
+    if (v.g.fn) helpers.add(v.g.fn); for (const s of v.subs || []) if (s.g.fn) helpers.add(s.g.fn);
+    // a sub-flame: its transforms' helpers, and its functions before the transform that calls them
+    if (v.sub) { for (const x of [...v.sub.xfs, ...v.sub.fin]) x.vars.forEach(addFn); funcs.push(...subflameFuncs(v)); }
+  };
   packed.xfs.forEach((x, i) => { x.vars.forEach(addFn); funcs.push(xformFunc('XF' + i, x, preserveZ)); });
   packed.fin.forEach((x, i) => { x.vars.forEach(addFn); funcs.push(xformFunc('FIN' + i, x, preserveZ)); });
   // solid rendering: the material of the point a transform makes (XForm.transformPoint), kept if the point is good
@@ -537,13 +735,13 @@ export function iterateShader(flame, packed) {
   const opac = packed.xfs.map((x, i) => `${i ? 'else ' : ''}if (k == ${i}) op = ${P(x.base + 39)};`).join(' ');
   return `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
-uniform sampler2D uS0, uS1, uPar, uNext, uS3, uPalI${xst ? ', uS4' : ''};
+uniform sampler2D uS0, uS1, uPar, uNext, uS3, uPalI${xst ? ', uS4' : ''}${xst2 ? ', uS5' : ''};
 uniform uint uSeed;
 uniform float uDens2;
 layout(location=0) out vec4 o0;
 layout(location=1) out vec4 o1;
 layout(location=2) out vec4 o2;
-layout(location=3) out vec4 o3;${xst ? '\nlayout(location=4) out vec4 o4;' : ''}
+layout(location=3) out vec4 o3;${xst ? '\nlayout(location=4) out vec4 o4;' : ''}${xst2 ? '\nlayout(location=5) out vec4 o5;' : ''}
 uint g_s;
 float rnd() {
   g_s = g_s * 747796405u + 2891336453u;
@@ -560,7 +758,7 @@ ${RGB_GLSL}
 float S_x, S_y, S_z, S_px, S_py, S_pz, S_pal, S_r2, S_r, S_rinv, S_phi, S_theta, S_x0, S_y0, S_z0;
 bool S_doHide, S_useRgb;
 float S_cR, S_cG, S_cB, S_cA;   // a direct colour, 0..1 (__colorR ...)
-float W_st0, W_st1, W_st2, W_st3, W_st4, W_st5, W_st6;   // per-walker variation state: o3.yzw, then o4 (layers with more)
+float W_st0, W_st1, W_st2, W_st3, W_st4, W_st5, W_st6, W_st7, W_st8, W_st9, W_st10;   // per-walker variation state: o3.yzw, then o4, o5 (layers with more)
 float T_x, T_y, T_z, T_col, T_rgb; bool T_hide;
 void precalc() {
   S_r2 = S_x * S_x + S_y * S_y; S_r = sqrt(S_r2); S_rinv = 1.0 / S_r;
@@ -573,6 +771,7 @@ void main() {
   ivec2 id = ivec2(gl_FragCoord.xy);
   vec4 s0 = texelFetch(uS0, id, 0), s1 = texelFetch(uS1, id, 0), s3 = texelFetch(uS3, id, 0);
   W_st0 = s3.y; W_st1 = s3.z; W_st2 = s3.w;${xst ? ' vec4 s4 = texelFetch(uS4, id, 0); W_st3 = s4.x; W_st4 = s4.y; W_st5 = s4.z; W_st6 = s4.w;' : ' W_st3 = 0.0; W_st4 = 0.0; W_st5 = 0.0; W_st6 = 0.0;'}
+  ${xst2 ? 'vec4 s5 = texelFetch(uS5, id, 0); W_st7 = s5.x; W_st8 = s5.y; W_st9 = s5.z; W_st10 = s5.w;' : 'W_st7 = 0.0; W_st8 = 0.0; W_st9 = 0.0; W_st10 = 0.0;'}
   g_s = uint(id.x) | (uint(id.y) << 12);
   g_s = g_s * 747796405u + 2891336453u ^ uSeed; rnd(); g_s ^= uSeed * 2654435761u; rnd();
   float px = s0.x, py = s0.y, pz = s0.z, pcol = s0.w;
@@ -616,7 +815,7 @@ void main() {
   o0 = vec4(px, py, pz, pcol);
   o1 = vec4(float(xf), fuse, prgb, (phide ? 1.0 : 0.0) + 2.0 * nbad);
   o2 = vec4(qx, qy, qz, plot ? 1.0 : 0.0);
-  o3 = vec4(qrgb, W_st0, W_st1, W_st2);${xst ? '\n  o4 = vec4(W_st3, W_st4, W_st5, W_st6);' : ''}
+  o3 = vec4(qrgb, W_st0, W_st1, W_st2);${xst ? '\n  o4 = vec4(W_st3, W_st4, W_st5, W_st6);' : ''}${xst2 ? '\n  o5 = vec4(W_st7, W_st8, W_st9, W_st10);' : ''}
 }
 `;
 }

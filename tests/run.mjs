@@ -623,6 +623,40 @@ for (const st of GENERATORS) {
   ok(instanceTable('sattractor3D', runaway, {})[4] === 3 && /broken mesh/.test(String(reason('sattractor3D', runaway))), 'a broken mesh stays on the CPU');
 }
 
+// 7n) sub-flames on the GPU (0.9.9): their flame's transforms compiled into the shader, the walker's sub-flame point
+//     in 5 state slots; and the brush strokes' table
+{
+  const { gpuUnsupportedReason, packLayer, iterateShader, MAX_STATE } = await import('../engine/gpu/glslgen.js');
+  const { parseFlames } = await import('../engine/flamexml.js');
+  const { instanceTable } = await import('../engine/gpu/gputables.js');
+  const hex = (t) => Buffer.from(t, 'utf8').toString('hex').toUpperCase();
+  const sub = (xf) => `<flame name="s" size="100 100" scale="50">${xf}</flame>`;
+  const main = (xfs) => parseFlames(`<flame name="m" size="100 100" scale="50">${xfs}</flame>`).flames[0];
+  const sfx = (res, extra = '') => `<xform weight="1" color="0" coefs="1 0 0 1 0 0" subflame_wf="1"${res ? ` subflame_wf_flame="${hex(res)}"` : ''}${extra} />`;
+  const plain = sub('<xform weight="1" color="0" linear="1" coefs="0.5 0 0 0.5 0 0" /><xform weight="1" color="1" linear="1" coefs="0.5 0 0 0.5 0.5 0" />');
+  const f1 = main(sfx(null));
+  ok(gpuUnsupportedReason(f1) === null, 'subflame_wf with JWildfire\'s default flame on the GPU: ' + gpuUnsupportedReason(f1));
+  const pk = packLayer(f1, f1.layers[0]);
+  ok(pk.stateInit.length === 5 && pk.stateExtra === 1 && /void SF0_XF0\(\)/.test(iterateShader(f1, pk)), 'subflame_wf: its state slots and compiled transforms');
+  const f2 = main(sfx(plain) + sfx(plain).replace('color="0"', 'color="1"'));
+  const pk2 = packLayer(f2, f2.layers[0]);
+  ok(gpuUnsupportedReason(f2) === null && pk2.stateInit.length === 10 && pk2.stateExtra === 2 && MAX_STATE === 11, 'two sub-flames in a layer: a sixth render target');
+  const nested = sub(`<xform weight="1" color="0" coefs="1 0 0 1 0 0" subflame_wf="1" />`);
+  ok(/inside a sub-flame/.test(String(gpuUnsupportedReason(main(sfx(nested))))), 'a sub-flame inside a sub-flame stays on the CPU');
+  const none = sub('<xform weight="1" color="0" linear="1" color_type="NONE" coefs="0.5 0 0 0.5 0 0" /><xform weight="1" color="1" linear="1" coefs="0.5 0 0 0.5 0.5 0" />');
+  ok(/colour type NONE/.test(String(gpuUnsupportedReason(main(sfx(none))))), 'a sub-flame transform with colour type NONE stays on the CPU');
+  const dist = sub('<xform weight="1" color="0" linear="1" color_type="DISTANCE" coefs="0.5 0 0 0.5 0 0" /><xform weight="1" color="1" linear="1" coefs="0.5 0 0 0.5 0.5 0" />');
+  ok(gpuUnsupportedReason(main(sfx(dist))) === null, 'a sub-flame with colour type DISTANCE on the GPU');
+  const dc = sub('<xform weight="1" color="0" dc_cairotiles="1" coefs="0.5 0 0 0.5 0 0" />');
+  ok(/direct colour/.test(String(gpuUnsupportedReason(main(sfx(dc))))), 'a direct-colour variation inside a sub-flame stays on the CPU');
+  ok(/colour mode FLAME/.test(String(gpuUnsupportedReason(main(`<xform weight="1" color="0" coefs="1 0 0 1 0 0" pre_subflame_wf="1" pre_subflame_wf_color_mode="-2" />`)))), 'pre_subflame_wf colour mode FLAME stays on the CPU');
+  // brush_stroke_wf: 13 generations of brush points, the noise forms' pieces adding up to the doubles
+  const bt = instanceTable('brush_stroke_wf', {}, {});
+  const B = bt[0], g = 0.025, SY = 32768 * 0.42 + Math.PI;
+  const sumOf = (o) => Array.from(bt.slice(o, o + 6)).reduce((a, b) => a + b, 0);
+  ok(B === 12 && bt[75] > 1000 && bt[74] === 74 + 2 * (B + 1) && Math.abs(sumOf(8 + 12) - SY * g) < 1e-9 && Math.abs(sumOf(2) - 32768 * 0.666 * g) < 1e-9, `GPU table: brush_stroke_wf (${bt.length} numbers)`);
+}
+
 // 8) variations written for JWildfire that aren't in its repository yet (tools/jwf_extra, translated by
 //    tools/j2js.mjs): same outputs as the Java classes (tests/extra_java_cases.jsonl.gz, tools/build_extra.sh);
 //    dynamic parameter lists and the ifs_tile spec resource round-trip through .flame
