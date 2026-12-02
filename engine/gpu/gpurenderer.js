@@ -310,7 +310,8 @@ export class GPURenderer {
       return;
     }
     if (this.toneLive) {
-      const gap = Math.max(120, this.toneCost * 4);
+      // a solid flame is shaded in the finisher worker: only the read-back holds up this thread
+      const gap = this.solid ? Math.max(150, (this.readMs || 0) * 4, this.toneCost) : Math.max(120, this.toneCost * 4);
       if (now - this.lastTone > gap) this.toneNow(false);
     } else this.reportProgress();
     this.schedule();

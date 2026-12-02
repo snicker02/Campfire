@@ -6,7 +6,7 @@
 // Instead of adding up density, each raster cell keeps the point nearest the camera (a z-buffer) with its colour,
 // its position before the camera (for the normals), its material and its depth-of-field distance. The image is
 // made from those: normals from neighbouring positions, ambient occlusion, shadow maps, then lights and materials.
-import { makeFilter, kernelOf, KERNEL_NAMES } from './filters.js';
+import { makeFilter, kernelOf, kernelSize, KERNEL_NAMES } from './filters.js';
 
 export const ZMIN = -3.4028234663852886e38; // NormalsCalculator.ZBUF_ZMIN (-Float.MAX_VALUE)
 const EPS = 1e-8;                           // MathLib.EPSILON
@@ -182,6 +182,7 @@ export class SolidRaster {
       this.ox = new Float32Array(n).fill(ZMIN); this.oy = new Float32Array(n).fill(ZMIN); this.oz = new Float32Array(n).fill(ZMIN);
       this.mat = new Float32Array(n);
       this.dof = withDOF ? new Float32Array(n) : null;
+      this.changed = new Uint8Array(n); // cells whose point changed since the last image (computeAO keeps the rest)
     } else {
       this.slot = new Int32Array(n).fill(-1);
       this.recIdx = new Int32Array(4096); this.rec = new Float32Array(4096 * REC); this.nRec = 0;
@@ -202,6 +203,7 @@ export class SolidRaster {
     this.z[idx] = z;
     if (!(r >= 0 && g >= 0 && b >= 0)) r = g = b = 0;
     if (this.mode === 'full') {
+      this.changed[idx] = 1;
       this.r[idx] = r; this.g[idx] = g; this.b[idx] = b;
       this.ox[idx] = ox; this.oy[idx] = oy; this.oz[idx] = oz;
       this.mat[idx] = recv ? -1 : mat;
@@ -281,9 +283,11 @@ export class SolidRaster {
 // (texel x = the CPU's first index), all row by row as readPixels returns them
 export function loadGPURaster(R, d) {
   const n = R.n, z = d.z, zs = d.zStride, A = d.A, B = d.B;
+  const ch = R.changed;
   for (let i = 0; i < n; i++) {
-    const k = i * 4;
-    R.z[i] = z[i * zs];
+    const k = i * 4, zi = z[i * zs];
+    if (ch && zi !== R.z[i]) ch[i] = 1;
+    R.z[i] = zi;
     R.r[i] = A[k]; R.g[i] = A[k + 1]; R.b[i] = A[k + 2]; R.mat[i] = A[k + 3];
     R.ox[i] = B[k]; R.oy[i] = B[k + 1]; R.oz[i] = B[k + 2];
     if (R.dof) R.dof[i] = B[k + 3];
@@ -364,69 +368,215 @@ export function computeNormals(R, maxSamples = 8) {
   return { nx: nxB, ny: nyB, nz: nzB };
 }
 
-// AOCalculator.refreshAO (one thread, row by row, as JWildfire with a single render thread)
-export function computeAO(f, R, N) {
-  const { W, H, z: zBuf } = R, n = W * H;
+// AOCalculator.refreshAO. exact: true is JWildfire with a single render thread: one Marsaglia generator for every
+// cell, row by row, the 2D blur over every cell (the check against the Java). exact: false (the renderers) is the
+// same calculation made fast enough for a live preview:
+//  - each cell's jitter comes from its own generator (seeded by the cell), so a cell's occlusion depends only on its
+//    surroundings and is kept between images (R.aoCache): only cells near the ones that changed since the last image
+//    are worked out again (JWildfire's own multi-threaded AO shares one generator between threads in no fixed order,
+//    so its jitter isn't a fixed sequence either);
+//  - sin(atan2(...)) as algebra instead of trigonometry;
+//  - the blur split into a row and a column pass (exp(-2(x² + y²)) = exp(-2x²) exp(-2y²)), only for the cells the
+//    image shades (those with a normal).
+// Results agree with the exact form up to the jitter's noise and rounding.
+const COS_BIAS = Math.cos(0.001), SIN_BIAS = Math.sin(0.001); // AOCalculator's angle bias
+// the AO settings for a W x H raster (AOCalculator's limits and scales)
+export function aoParams(f, W, H) {
   const searchR = limit(f.solidAoSearchRadius, 0.25, 120.0), blurR = limit(f.solidAoBlurRadius, 0.25, 10.0), falloff = limit(f.solidAoFalloff, 0.0, 10.0);
   const radiusSamples = limit(f.solidAoRadiusSamples | 0, 1, 128), azimuthSamples = limit(f.solidAoAzimuthSamples | 0, 1, 128);
-  const rnd = new Marsaglia(32851137);
   const imgSize = Math.sqrt(W * W + H * H);
-  const blurRadius = blurR * imgSize / 500.0, doSmooth = blurRadius >= 0.42;
-  const dest = new Float32Array(n), aoBuf = doSmooth ? new Float32Array(n) : dest;
-  const sphereR = searchR * imgSize / 500.0, rStep = sphereR / radiusSamples, aStep = 2 * Math.PI / azimuthSamples;
-  const jitter = rStep / 10.0, angleBias = 0.001, aoInt = 0.5;
-  const getZ = (x, y) => { let xi = fto(x); xi = xi < 0 ? 0 : xi >= W ? W - 1 : xi; let yi = fto(y); yi = yi < 0 ? 0 : yi >= H ? H - 1 : yi; return zBuf[yi * W + xi]; };
-  for (let i = 0; i < H; i++) for (let j = 0; j < W; j++) {
-    const c = i * W + j, z0 = zBuf[c], nx = N.nx[c], ny = N.ny[c], nz = N.nz[c];
-    if (z0 === ZMIN || nx === ZMIN) continue;
-    let angle = (0.5 - rnd.random()) * aStep / 4.0;
+  const blurRadius = blurR * imgSize / 500.0, sphereR = searchR * imgSize / 500.0, rStep = sphereR / radiusSamples;
+  const jitter = rStep / 10.0;
+  return {
+    W, H, falloff, radiusSamples, azimuthSamples, blurRadius, doSmooth: blurRadius >= 0.42, sphereR, rStep, jitter,
+    aStep: 2 * Math.PI / azimuthSamples,
+    reach: Math.ceil(sphereR + jitter) + 2, // how far (in cells) a sample or the normal looks from its cell
+    key: [W, H, searchR, falloff, radiusSamples, azimuthSamples].join(),
+  };
+}
+
+// the occlusion (before the blur) of the cells in rows y0..y1 - 1: the depths z hold rows zy0.., the normals nx, ny,
+// nz and the mask todo (null = every cell) rows y0..y1 - 1. Returns those rows (0 where a cell has no point or
+// normal, or isn't in todo). exact: one generator rnd for every cell in order (JWildfire); otherwise each cell's
+// own (see computeAO), so a band of rows gives the same numbers in any worker
+export function aoRows(P, z, zy0, nx, ny, nz, todo, y0, y1, exact = false, rnd = null) {
+  const { W, H, falloff, radiusSamples, azimuthSamples, sphereR, rStep, jitter, aStep } = P;
+  const angleBias = 0.001, aoInt = 0.5;
+  const out = new Float32Array((y1 - y0) * W);
+  let st = 0;
+  const rf = exact ? () => rnd.random() : () => { st ^= st << 13; st ^= st >>> 17; st ^= st << 5; return (st >>> 0) * 2.3283064365386963e-10; };
+  for (let i = y0; i < y1; i++) for (let j = 0; j < W; j++) {
+    const b = (i - y0) * W + j, z0 = z[(i - zy0) * W + j];
+    if (todo && !todo[b]) continue;
+    const nX = nx[b], nY = ny[b], nZ = nz[b];
+    if (z0 === ZMIN || nX === ZMIN) continue;
+    if (!exact) {
+      // the cell's own generator: xorshift32 seeded with a hash of the cell
+      st = Math.imul((i * W + j) ^ 32851137, 0x9E3779B1); st ^= st >>> 15; st = Math.imul(st, 0x85EBCA6B); st ^= st >>> 13; if (st === 0) st = 0x1234567;
+    }
+    let sum = 0.0;
+    let angle = (0.5 - rf()) * aStep / 4.0;
     for (let k = 0; k < azimuthSamples; k++, angle += aStep) {
       const dx = Math.cos(angle), dy = Math.sin(angle);
       let r0 = rStep, prevH = 0.0;
       for (let l = 0; l < radiusSamples; l++, r0 += rStep) {
-        const r = r0 + (0.5 - rnd.random()) * jitter;
-        const x = j + r * dx + (0.5 - rnd.random()) * jitter;
-        const y = i + r * dy + (0.5 - rnd.random()) * jitter;
-        const z = getZ(x, y);
-        const h = Math.atan2(z - z0, r) + angleBias;
+        const r = r0 + (0.5 - rf()) * jitter;
+        const x = j + r * dx + (0.5 - rf()) * jitter;
+        const y = i + r * dy + (0.5 - rf()) * jitter;
+        let xi = fto(x); xi = xi < 0 ? 0 : xi >= W ? W - 1 : xi;
+        let yi = fto(y); yi = yi < 0 ? 0 : yi >= H ? H - 1 : yi;
+        const zs = z[(yi - zy0) * W + xi];
         const RR = Math.sqrt(x * x + y * y), Rx = x / RR, Ry = y / RR;
-        const tt = nx * Rx + Ry * ny;
-        const tx = -(Ry * nx * ny - Rx * ny * ny - Rx * nz * nz) / tt;
-        const ty = (Ry * nx * nx + Ry * nz * nz - nx * Rx * ny) / tt;
-        const tz = (-Ry * ny * nz - nx * Rx * nz) / tt;
-        const ta = Math.atan2(tz, Math.sqrt(tx * tx + ty * ty));
-        const ao = Math.sin(h) - Math.sin(ta);
+        const tt = nX * Rx + Ry * nY;
+        const tx = -(Ry * nX * nY - Rx * nY * nY - Rx * nZ * nZ) / tt;
+        const ty = (Ry * nX * nX + Ry * nZ * nZ - nX * Rx * nY) / tt;
+        const tz = (-Ry * nY * nZ - nX * Rx * nZ) / tt;
+        let ao;
+        if (exact) ao = Math.sin(Math.atan2(zs - z0, r) + angleBias) - Math.sin(Math.atan2(tz, Math.sqrt(tx * tx + ty * ty)));
+        else {
+          // sin(atan2(dz, r) + b) = (dz cos b + r sin b) / |(dz, r)| (r > 0; an empty cell's ZMIN: dz / r = -inf,
+          // -cos b), and sin(atan2(tz, |(tx, ty)|)) = tz / |(tx, ty, tz)|
+          const q = (zs - z0) / r;
+          const sh = q > -1e150 && q < 1e150 ? (q * COS_BIAS + SIN_BIAS) / Math.sqrt(1.0 + q * q) : q > 0 ? COS_BIAS : -COS_BIAS;
+          const tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
+          const sa = tl > 0 && tl < Infinity ? tz / tl : Math.sin(Math.atan2(tz, Math.sqrt(tx * tx + ty * ty))); // degenerate: as JWildfire
+          ao = sh - sa;
+        }
         if (ao > prevH) {
           prevH = ao;
           const dist = r / sphereR;
-          aoBuf[c] += ao * Math.exp(-dist * dist * falloff) * aoInt;
+          const add = ao * Math.exp(-dist * dist * falloff) * aoInt;
+          sum = exact ? Math.fround(sum + add) : sum + add; // JWildfire adds into a float buffer sample by sample
         }
       }
+    }
+    out[b] = sum;
+  }
+  return out;
+}
+
+// what a fast (exact: false) AO image has to work out: all cells the first time or after an AO setting changed,
+// else the cells within reach of one whose point changed since the last image (R.changed, cleared here); same: none
+export function aoPlan(P, R) {
+  const n = P.W * P.H;
+  let C = R.aoCache;
+  const fresh = !C || C.key !== P.key;
+  if (fresh) C = R.aoCache = { key: P.key, raw: new Float32Array(n), blurred: null, bkey: -1 };
+  let any = 0;
+  if (!fresh && R.changed) for (let c = 0; c < n && !any; c++) any = R.changed[c];
+  const todo = fresh || !R.changed ? null : any ? dilate(R.changed, P.W, P.H, P.reach) : null;
+  if (R.changed && (any || fresh)) R.changed.fill(0);
+  return { C, todo, same: !fresh && !any };
+}
+// a band of rows from aoRows into the cache
+export function aoStore(P, plan, rows, y0) {
+  const raw = plan.C.raw, o = y0 * P.W, t = plan.todo;
+  if (!t) raw.set(rows, o);
+  else for (let b = 0; b < rows.length; b++) if (t[o + b]) raw[o + b] = rows[b];
+}
+// the blur of the cached occlusion, for the cells with a normal (kept until something changes)
+export function aoBlur(P, R, N, plan) {
+  const C = plan.C, n = P.W * P.H, { W, H } = P;
+  if (!P.doSmooth) return C.raw;
+  if (plan.same && C.blurred && C.bkey === P.blurRadius) return C.blurred;
+  // rows into tmp, then columns for the cells the image shades
+  const dest = new Float32Array(n), tmp = new Float32Array(n), aoBuf = C.raw;
+  const sz = kernelSize('GAUSSIAN', P.blurRadius, 1), ctr = Math.trunc(sz / 2), g = gauss1D(sz, P.blurRadius);
+  for (let i = 0; i < H; i++) {
+    const row = i * W;
+    for (let j = 0; j < W; j++) {
+      let v = 0.0;
+      const k0 = Math.max(0, ctr - j), k1 = Math.min(sz, W + ctr - j);
+      for (let k = k0; k < k1; k++) v += aoBuf[row + j + k - ctr] * g[k];
+      tmp[row + j] = v;
     }
   }
-  if (doSmooth) {
-    // SmoothAOBufferThread: a Gaussian FilterHolder (oversampling 1), scaled by 0.1
-    const F = makeFilter('GAUSSIAN', 1, blurRadius), sz = F.size, ctr = Math.trunc(sz / 2), w = F.w;
-    for (let i = 0; i < H; i++) for (let j = 0; j < W; j++) {
-      let v = 0.0;
-      for (let k = 0; k < sz; k++) {
-        const px = j + k - ctr;
-        if (px < 0 || px >= W) continue;
-        for (let l = 0; l < sz; l++) {
-          const py = i + l - ctr;
-          if (py < 0 || py >= H) continue;
-          v += aoBuf[py * W + px] * w[k * sz + l];
-        }
+  for (let i = 0; i < H; i++) for (let j = 0; j < W; j++) {
+    const c = i * W + j;
+    if (N.nx[c] === ZMIN) continue;
+    let v = 0.0;
+    const l0 = Math.max(0, ctr - i), l1 = Math.min(sz, H + ctr - i);
+    for (let l = l0; l < l1; l++) v += tmp[(i + l - ctr) * W + j] * g[l];
+    dest[c] = v * 0.1;
+  }
+  C.blurred = dest; C.bkey = P.blurRadius;
+  return dest;
+}
+
+// AOCalculator.refreshAO. exact: true is JWildfire with a single render thread: one Marsaglia generator for every
+// cell, row by row, the 2D blur over every cell (the check against the Java). exact: false (the renderers) is the
+// same calculation made fast enough for a live preview:
+//  - each cell's jitter comes from its own generator (seeded by the cell), so a cell's occlusion depends only on its
+//    surroundings and is kept between images (R.aoCache): only cells near the ones that changed since the last image
+//    are worked out again, and the finisher worker can share them out between helper workers (JWildfire's own
+//    multi-threaded AO shares one generator between threads in no fixed order, so its jitter isn't a fixed
+//    sequence either);
+//  - sin(atan2(...)) as algebra instead of trigonometry;
+//  - the blur split into a row and a column pass (exp(-2(x² + y²)) = exp(-2x²) exp(-2y²)), only for the cells the
+//    image shades (those with a normal).
+// Results agree with the exact form up to the jitter's noise and rounding.
+export function computeAO(f, R, N, exact = true) {
+  const { W, H } = R, n = W * H, P = aoParams(f, W, H);
+  if (!exact) {
+    const plan = aoPlan(P, R);
+    if (!plan.same) aoStore(P, plan, aoRows(P, R.z, 0, N.nx, N.ny, N.nz, plan.todo, 0, H), 0);
+    return aoBlur(P, R, N, plan);
+  }
+  const aoBuf = aoRows(P, R.z, 0, N.nx, N.ny, N.nz, null, 0, H, true, new Marsaglia(32851137));
+  if (!P.doSmooth) return aoBuf;
+  // SmoothAOBufferThread: a Gaussian FilterHolder (oversampling 1), scaled by 0.1
+  const dest = new Float32Array(n);
+  const F = makeFilter('GAUSSIAN', 1, P.blurRadius), sz = F.size, ctr = Math.trunc(sz / 2), w = F.w;
+  for (let i = 0; i < H; i++) for (let j = 0; j < W; j++) {
+    let v = 0.0;
+    for (let k = 0; k < sz; k++) {
+      const px = j + k - ctr;
+      if (px < 0 || px >= W) continue;
+      for (let l = 0; l < sz; l++) {
+        const py = i + l - ctr;
+        if (py < 0 || py >= H) continue;
+        v += aoBuf[py * W + px] * w[k * sz + l];
       }
-      dest[i * W + j] = v * 0.1;
     }
+    dest[i * W + j] = v * 0.1;
   }
   return dest;
 }
 
+// a mask of the cells within d (Chebyshev distance) of a set cell of m
+function dilate(m, W, H, d) {
+  const out = new Uint8Array(W * H), tmp = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) {
+    const row = y * W;
+    let last = -1e9;   // the nearest set cell to the left (then the right) of x
+    for (let x = 0; x < W; x++) { if (m[row + x]) last = x; if (x - last <= d) tmp[row + x] = 1; }
+    last = 1e9;
+    for (let x = W - 1; x >= 0; x--) { if (m[row + x]) last = x; if (last - x <= d) tmp[row + x] = 1; }
+  }
+  for (let x = 0; x < W; x++) {
+    let last = -1e9;
+    for (let y = 0; y < H; y++) { if (tmp[y * W + x]) last = y; if (y - last <= d) out[y * W + x] = 1; }
+    last = 1e9;
+    for (let y = H - 1; y >= 0; y--) { if (tmp[y * W + x]) last = y; if (last - y <= d) out[y * W + x] = 1; }
+  }
+  return out;
+}
+
+// the 1D factor of makeFilter('GAUSSIAN', 1, radius) (size sz): w[i * sz + j] = g[i] * g[j] up to rounding
+function gauss1D(sz, radius) {
+  const K = kernelOf('GAUSSIAN'), fw = Math.trunc(2.0 * K.support * radius), adjust = fw > 0 ? (K.support * sz) / fw : 1.0;
+  const g = new Float64Array(sz);
+  let sum = 0;
+  for (let i = 0; i < sz; i++) { const t = ((2.0 * i + 1.0) / sz - 1.0) * adjust; g[i] = Math.exp(-2.0 * t * t); sum += g[i]; }
+  for (let i = 0; i < sz; i++) g[i] /= sum;
+  return g;
+}
+
 // ShadowCalculator (accelerateShadows + calcShadows): per light the visibility of each cell, null for a light
-// without a shadow map (its visibility is 1)
-export function computeShadows(f, R) {
+// without a shadow map (its visibility is 1). Smooth shadows with exact: false (the renderers): only the cells with
+// a normal N (the ones the image shades), with the Gaussian split into a row and a column pass (sums of weight x
+// value and of weight, so the cells without a shadow value drop out as before; same result up to rounding)
+export function computeShadows(f, R, N = null, exact = true) {
   const { W, H, ox, oy, oz } = R, n = W * H;
   const lv = lightView(f), lights = f.solidLights || [];
   const bias = f.solidShadowmapBias;
@@ -464,6 +614,37 @@ export function computeShadows(f, R) {
     const vis = new Float32Array(n);
     if (!soften) {
       for (let c = 0; c < n; c++) vis[c] = clamp01((acc[c] > ZMIN ? acc[c] : 1.0) + shadowInt);
+    } else if (!exact && N) {
+      const dl = Math.trunc(radius / 8) + 1, K = kernelOf('GAUSSIAN'), inv = 1.0 / radius * 1.0 * K.support;
+      const c0 = K.f(0) / Math.exp(0); // the kernel's constant factor: K.f(r) = c0 exp(-2 r²)
+      const offs = [], g = [];
+      for (let k = -radius; k <= radius; k += dl) { offs.push(k); g.push(Math.exp(-2.0 * (k * inv) * (k * inv))); }
+      const no = offs.length;
+      // rows: sums over x (k) of g * s and of g where the cell has a shadow value
+      const hv = new Float32Array(n), hw = new Float32Array(n);
+      for (let pY = 0; pY < H; pY++) for (let pX = 0; pX < W; pX++) {
+        let sv = 0.0, sw = 0.0;
+        for (let q = 0; q < no; q++) {
+          const dx = pX + offs[q];
+          if (dx < 0 || dx >= W) continue;
+          const s = acc[pY * W + dx];
+          if (s > ZMIN) { sw += g[q]; sv += s * g[q]; }
+        }
+        hv[pY * W + pX] = sv; hw[pY * W + pX] = sw;
+      }
+      for (let pY = 0; pY < H; pY++) for (let pX = 0; pX < W; pX++) {
+        const c = pY * W + pX;
+        if (N.nx[c] === ZMIN) { vis[c] = 1.0; continue; }
+        let v = 0.0, total = 0.0;
+        for (let q = 0; q < no; q++) {
+          const dy = pY + offs[q];
+          if (dy < 0 || dy >= H) continue;
+          v += hv[dy * W + pX] * g[q]; total += hw[dy * W + pX] * g[q];
+        }
+        v = 1.0 + v * c0; total *= c0;
+        if (total > EPS) v /= total;
+        vis[c] = clamp01(v + shadowInt);
+      }
     } else {
       const dl = Math.trunc(radius / 8) + 1, size = 2 * radius + 1;
       for (let pY = 0; pY < H; pY++) for (let pX = 0; pX < W; pX++) {
@@ -557,12 +738,13 @@ export function shadeCell(f, c, R, N, ao, vis, lv, out) {
 // the image: filter (the flame's primary kernel, as JWildfire uses for solid flames) and gamma (GammaCorrectionFilter's
 // solid branch), then the solid depth of field (post DOF, with its bokeh) when the flame has DOF. final: false skips
 // the post DOF (the progressive preview); it runs on the finished image.
-export function solidImage(flame, R, view, out, final = true) {
+// pre: { N, ao } already worked out for this raster (engine/solid-worker.js shares the AO out between workers)
+export function solidImage(flame, R, view, out, final = true, pre = null) {
   const { os, borderWidth: bw, rasterW: W, rasterH: H, imageW, imageH } = view;
   const n = W * H;
-  const N = computeNormals(R);
-  const ao = flame.solidAo ? computeAO(flame, R, N) : null;
-  const vis = withShadows(flame) ? computeShadows(flame, R) : null;
+  const N = pre && pre.N ? pre.N : computeNormals(R);
+  const ao = !flame.solidAo ? null : pre && pre.ao ? pre.ao : computeAO(flame, R, N, false);
+  const vis = withShadows(flame) ? computeShadows(flame, R, N, false) : null;
   const lv = lightView(flame);
   // lit colour per cell (only cells with a normal have one: readRasterPoint)
   const S = new Float32Array(n * 3), has = new Uint8Array(n), tmp = [0, 0, 0];
