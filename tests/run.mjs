@@ -696,6 +696,25 @@ for (const st of GENERATORS) {
   ok(/can't evaluate/.test(String(gpuUnsupportedReason(bad))), 'a formula JWildfire would overrun stays on the CPU');
 }
 
+// 7q) polyhedral_sphere on the GPU (0.10.3): projections 0-4 from its table; projection 5 (sphere chain) on the CPU
+{
+  const { instanceTable } = await import('../engine/gpu/gputables.js');
+  const { gpuUnsupportedReason } = await import('../engine/gpu/glslgen.js');
+  const { parseFlames } = await import('../engine/flamexml.js');
+  const { GPU_VARS } = await import('../engine/gpu/gpuvars.js');
+  const { paramChoices, choiceText } = await import('../engine/variations/choices.js');
+  ok(GPU_VARS.polyhedral_sphere, 'polyhedral_sphere on the GPU');
+  const t = instanceTable('polyhedral_sphere', { group: 2 }, {});
+  ok(t[0] === 120 && t[1] === 60 && t[128] === 160 + 9 * 120, 'polyhedral_sphere table: Ih, 120 elements from 160');
+  const tt = instanceTable('polyhedral_sphere', { group: 14, order: 7, tri_q: 3, tri_r: 2 }, {});
+  ok(tt[98] === 2 && Math.abs(tt[152] + tt[153] - tt[110]) < 1e-6, 'polyhedral_sphere table: hyperbolic (7,3,2), Wythoff point as a float pair');
+  const fl = (pr) => parseFlames(`<flame name="f" size="100 100" scale="40"><xform weight="1" color="0" coefs="1 0 0 1 0 0" polyhedral_sphere="1" polyhedral_sphere_projection="${pr}" /></flame>`).flames[0];
+  ok(/sphere chain/.test(String(gpuUnsupportedReason(fl(5)))) && !gpuUnsupportedReason(fl(4)), 'polyhedral_sphere: projection 5 on the CPU, 4 on the GPU');
+  const dnd = (dc) => parseFlames(`<flame name="f" size="100 100" scale="40"><xform weight="1" color="0" coefs="1 0 0 1 0 0" polyhedral_sphere="1" polyhedral_sphere_group="13" polyhedral_sphere_order="3" polyhedral_sphere_projection="4" polyhedral_sphere_direct_color="${dc}" /></flame>`).flames[0];
+  ok(/symmetry element/.test(String(gpuUnsupportedReason(dnd(9)))) && !gpuUnsupportedReason(dnd(5)), 'polyhedral_sphere: Dnd at its default weights keeps the tile colour modes on the CPU');
+  ok(choiceText(paramChoices('polyhedral_sphere', 'projection'), 4).startsWith('4: 3D') && paramChoices('polyhedral_sphere', 'group').length === 16 && !paramChoices('linear', 'x'), 'Variations panel: polyhedral_sphere\'s choices named');
+}
+
 // 8) variations written for JWildfire that aren't in its repository yet (tools/jwf_extra, translated by
 //    tools/j2js.mjs): same outputs as the Java classes (tests/extra_java_cases.jsonl.gz, tools/build_extra.sh);
 //    dynamic parameter lists and the ifs_tile spec resource round-trip through .flame

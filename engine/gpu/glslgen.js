@@ -93,10 +93,21 @@ const FORMULA = { test: (p) => {
   return !t ? 'formula not read' : t[1] !== 1 ? 'a formula JWildfire can\'t evaluate (unbalanced, or deeper than 20)' : false;
 }, why: 'formula' };
 const DLA3D = { test: (p) => { const t = meshTab(p); return !t ? 'cluster not built' : t[1] === 1 ? 'node / junction meshes' : false; }, why: 'node / junction meshes' };
+// polyhedral_sphere: projection 5 (sphere chain) remembers the variation's own recent outputs
+// and, where its Wythoff point lies on a mirror of a group it folds by nearest orbit point (Dnd at its default weights),
+// the colour modes that colour by group element or chamber (tile, parity, face modes, chiral pairs, tile shift, Wythoff
+// angle): the CPU picks between the two equally near images by rounding, which the GPU can't match
+const PS_CHAIN = { test: (p) => {
+  const g = Math.round(Number(p.group ?? 2));
+  if (g !== 14 && Math.min(5, Math.max(0, Math.round(Number(p.projection ?? 0)))) === 5 && Math.round(Number(p.input_3d ?? 0)) === 0) return 'projection 5 (sphere chain: remembers its own recent outputs)';
+  const dc = Math.round(Number(p.direct_color ?? 0));
+  if (g !== 14 && [1, 2, 6, 7, 8, 9, 10, 13].includes(dc)) { const t = meshTab(p); if (t && t[127] === 1) return 'this colour mode with the Wythoff point on a symmetry element (the CPU\'s choice of tile there comes down to rounding)'; }
+  return false;
+}, why: 'projection 5' };
 export const CPU_ONLY_WHEN = {
   obj_mesh_wf: MESH, obj_mesh_primitive_wf: MESH, terrain3D: MESH, lsystem3D_js: MESH, knots3D: MESH, sattractor3D: MESH,
   metaballs3d_wf: METABALLS, dla3d_wf: DLA3D,
-  fract_formula_julia_wf: FORMULA, fract_formula_mand_wf: FORMULA,
+  fract_formula_julia_wf: FORMULA, fract_formula_mand_wf: FORMULA, polyhedral_sphere: PS_CHAIN,
   colormap_wf: IMAGE, post_colormap_wf: IMAGE, displacemap_wf: IMAGE, post_displacemap_wf: IMAGE, post_bumpmap_wf: IMAGE, plane_wf: PLANE,
   curliecue: DRAWN, gpattern: DRAWN, taprats: DRAWN, mandala: DRAWN, mandala2: DRAWN, pointgrid_wf: DRAWN, pointgrid3d_wf: DRAWN, szubieta: DRAWN, sunflower: DRAWN,
   ringer: RINGER_HIDE, nBlur: NBLUR_STRIPES, mandelbrot: MANDEL_POINTS, point_mirror_symmetry: PMS_CROP,

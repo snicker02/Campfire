@@ -121,7 +121,8 @@ for (const r of rows.filter(r => !r.cpu)) { const k = reasonKey(r.why); tally.se
 const version = (fs.readFileSync(path.join(root, 'main.js'), 'utf8').match(/const VERSION = '([^']+)'/) || [])[1] || '?';
 const nJwf = nGpu - nAuto - nManual - nPlot;
 const gpuSrc = (r) => !r.gpu ? '' : GPU_VARS[r.name].subflame ? 'hand-written, from its flame' : GPU_VARS[r.name].plot ? 'hand-written, from the formula' : GPU_VARS[r.name].auto ? 'generated' : GPU_VARS[r.name].manual ? 'hand-written' : 'JWildfire';
-const EXTRA_CPU_WHY = { polyhedral_sphere: 'CPU only: about 1,100 lines of per-point code, and projection 5 remembers the variation\'s own recent outputs (no per-walker memory on the GPU)' };
+// what of a variation written for JWildfire stays on the CPU
+const EXTRA_NOTE = { polyhedral_sphere: '; projection 5 (sphere chain) stays on the CPU: it remembers the variation\'s own recent outputs' };
 const FORMULA_PLOTS = new Set(['parplot2d_wf', 'yplot2d_wf', 'yplot3d_wf', 'polarplot2d_wf', 'polarplot3d_wf', 'isosfplot3d_wf']);
 const cpuOnlyWhy = (r) => FORMULA_PLOTS.has(r.name) ? "JWildfire builds its GPU code from the formula at render time; Campfire doesn't yet" : r.jwfGpu ? (gpuFail.has(r.name) ? "JWildfire's GPU code doesn't match its Java code" : "JWildfire's GPU code doesn't translate yet") : 'no GPU code in JWildfire, not converted yet';
 const onGpu = rows.filter(r => r.cpu && r.gpu), cpuOnly = rows.filter(r => r.cpu && !r.gpu), missing = rows.filter(r => !r.cpu);
@@ -170,7 +171,7 @@ ${tbl(['Variation', 'JWildfire has GPU code', 'Why not yet'], missing, r => [r.n
 
 ${EXTRA.size} variations written for JWildfire (by Brad Stefanov) that aren't in its repository yet. Campfire has their Java sources in \`tools/jwf_extra/\` and translates them with \`tools/j2js.mjs\`; \`tools/build_extra.sh\` checks the translation against the compiled Java (not counted above). When JWildfire includes one, its own translation takes over.
 
-${tbl(['Variation', 'Class', 'GPU'], [...EXTRA].sort((a, b) => a[0].localeCompare(b[0])).map(([name, cls]) => ({ name, cls })), r => [r.name, r.cls, GPU_VARS[r.name] ? (['inversion3D', 'kleinian3D'].includes(r.name) ? 'its own GPU code (in the Java source)' : 'written for Campfire') : (EXTRA_CPU_WHY[r.name] || 'CPU only')])}
+${tbl(['Variation', 'Class', 'GPU'], [...EXTRA].sort((a, b) => a[0].localeCompare(b[0])).map(([name, cls]) => ({ name, cls })), r => [r.name, r.cls, GPU_VARS[r.name] ? (['inversion3D', 'kleinian3D'].includes(r.name) ? 'its own GPU code (in the Java source)' : 'written for Campfire' + (EXTRA_NOTE[r.name] || '')) : 'CPU only'])}
 `;
 fs.writeFileSync(path.join(root, 'VARIATIONS.md'), md);
 fs.writeFileSync(path.join(root, 'tests/variations.csv'), 'variation,campfire_cpu,campfire_gpu,jwildfire_gpu,notes\n' + rows.map(r => [r.name, r.cpu ? 1 : 0, r.gpu ? 1 : 0, r.jwfGpu ? 1 : 0, JSON.stringify(r.cpu ? (r.gpu ? 'GPU code: ' + gpuSrc(r) : cpuOnlyWhy(r)) : r.why)].join(',')).join('\n') + '\n');
