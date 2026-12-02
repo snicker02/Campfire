@@ -52,7 +52,7 @@ export function densityHeightMap(acc, rasterW, rasterH, borderWidth, oversample,
 }
 
 /** separable box blur with radius r, edges clamped */
-function boxBlur(src, w, h, r) {
+export function boxBlur(src, w, h, r) {
   const tmp = new Float64Array(src.length), dst = new Float64Array(src.length);
   const norm = 1.0 / (2 * r + 1);
   for (let y = 0; y < h; y++) {
