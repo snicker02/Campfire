@@ -11,11 +11,11 @@ function cpuRender(flame, seed = 1234) {
   const target = DENS * v.rasterW * v.rasterH / v.os;
   while (it.samples < target) it.iterate(20000, acc);
   let h = 0; for (let i = 3; i < acc.length; i += 4) h += acc[i]; window.LASTC = h / it.samples;
-  return toneMap(flame, acc, v, achievedDensity(it.samples, v));
+  return toneMap(flame, acc, v, achievedDensity(it.samples, v), null, true);
 }
 function gpuRender(flame) {
   return new Promise((res, rej) => {
-    const r = new GPURenderer({ toneLive: false, tileBytes: window.TILEB || undefined, onImage: (img) => { const c = img.slice(); let h = 0; for (let i = 3; i < r.acc.length; i += 4) h += r.acc[i]; window.LASTG = h / r.samples; r.destroy(); res(c); } });
+    const r = new GPURenderer({ toneLive: false, tileBytes: window.TILEB || undefined, onImage: (img) => { const c = img.slice(); let h = 0; if (r.acc) for (let i = 3; i < r.acc.length; i += 4) h += r.acc[i]; window.LASTG = h / r.samples; r.destroy(); res(c); } });
     if (!r.start(flame, W, H, DENS)) rej(new Error(r.lastError));
   });
 }

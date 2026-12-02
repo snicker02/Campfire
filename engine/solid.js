@@ -276,6 +276,26 @@ export class SolidRaster {
   }
 }
 
+// a GPU render's buffers (engine/gpu/gpurenderer.js) into a full-mode raster: z (stride 1 or 4), A = (r, g, b,
+// material) and B = (x, y, z, DOF distance) per cell, and per shadow-casting light its map as the GPU lays it out
+// (texel x = the CPU's first index), all row by row as readPixels returns them
+export function loadGPURaster(R, d) {
+  const n = R.n, z = d.z, zs = d.zStride, A = d.A, B = d.B;
+  for (let i = 0; i < n; i++) {
+    const k = i * 4;
+    R.z[i] = z[i * zs];
+    R.r[i] = A[k]; R.g[i] = A[k + 1]; R.b[i] = A[k + 2]; R.mat[i] = A[k + 3];
+    R.ox[i] = B[k]; R.oy[i] = B[k + 1]; R.oz[i] = B[k + 2];
+    if (R.dof) R.dof[i] = B[k + 3];
+  }
+  (d.maps || []).forEach((u, i) => {
+    const m = R.maps[i];
+    if (!u || !m) return;
+    const S = m.size, st = u.stride, src = u.data;
+    for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) m.z[px * S + py] = src[(py * S + px) * st];
+  });
+}
+
 // ShadowCalculator: the map's scale from the extent of the first points (with JWildfire's min / max quirk)
 export function shadowBounds(pre, size) {
   let xmin = pre[0], xmax = xmin, ymin = pre[1], ymax = ymin;

@@ -473,6 +473,27 @@ for (const st of GENERATORS) {
     for (let i = 0; i < img.length; i += 4) { if (img[i] + img[i + 1] + img[i + 2] > 30) lit++; if (img[i] !== img[i]) finite = false; }
     ok(finite && lit > 300 && !it.warnings.size, `solid: a ${label} solid flame renders (${lit} lit pixels)`);
   }
+  // GPU solid rendering (engine/gpu): the flame isn't sent to the CPU, the walker's material is state slot 0, and
+  // the buffers a GPU render reads back (z with an RGBA stride, interleaved attributes, shadow maps in texel order)
+  // load into the finisher's raster as the same z-buffer and shadow map
+  {
+    const G = await import('../engine/gpu/glslgen.js');
+    ok(G.gpuUnsupportedReason(f) === null, 'solid on GPU: a solid flame with GPU variations runs on the GPU');
+    const pk = G.packLayer(f, f.layers[0]), src = G.iterateShader(f, pk);
+    ok(pk.solid && pk.stateInit[0] === 0 && /W_st0 = rnd\(\)/.test(src) && /nmat = W_st0 \* PAR\(40\) \+ PAR\(41\)/.test(src) && Math.abs(pk.par[40] - 0.6) < 1e-6 && Math.abs(pk.par[41] - 0.6 * 0.8 * 0.5) < 1e-6, 'solid on GPU: material1 / material2 packed, the material moves with the walker');
+    const plain = mkFlame(); plain.solidRendering = false;
+    ok(!G.packLayer(plain, plain.layers[0]).solid && !/nmat/.test(G.iterateShader(plain, G.packLayer(plain, plain.layers[0]))), 'solid on GPU: a flame without solid rendering has no material state');
+    const R0 = A.solidR, n = R0.n, Z = new Float32Array(n * 4), GA = new Float32Array(n * 4), GB = new Float32Array(n * 4);
+    for (let c = 0; c < n; c++) { Z[c * 4] = R0.z[c]; GA.set([R0.r[c], R0.g[c], R0.b[c], R0.mat[c]], c * 4); GB.set([R0.ox[c], R0.oy[c], R0.oz[c], 0], c * 4); }
+    const m0 = R0.maps[0], S0 = m0.size, T = new Float32Array(S0 * S0);
+    for (let px = 0; px < S0; px++) for (let py = 0; py < S0; py++) T[py * S0 + px] = m0.z[px * S0 + py];
+    const L = new S.SolidRaster(A.view, { mode: 'full', shadowSizes: S.shadowMapSizes(f, 1), bounds });
+    S.loadGPURaster(L, { z: Z, zStride: 4, A: GA, B: GB, maps: [{ data: T, stride: 1 }, null] });
+    let eq = true;
+    for (const k of ['z', 'r', 'g', 'b', 'ox', 'oy', 'oz', 'mat']) for (let c = 0; c < n; c++) if (!Object.is(R0[k][c], L[k][c])) { eq = false; break; }
+    for (let c = 0; eq && c < m0.z.length; c++) if (m0.z[c] !== L.maps[0].z[c]) eq = false;
+    ok(eq, 'solid on GPU: read-back buffers load as the same z-buffer and shadow map');
+  }
   const xml = flameToXML(f, '0.9.2'), back = parseFlames(xml).flames[0];
   ok(back.solidRendering && back.solidShadowType === 'FAST' && back.layers[0].xforms[0].material === 0.6 && back.layers[0].xforms[0].materialSpeed === 0.2 && back.solidLights.length === 2 && back.spatialOversampling === 2, 'solid: settings, lights, materials and transform material saved and read back');
 }

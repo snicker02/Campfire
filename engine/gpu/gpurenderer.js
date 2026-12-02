@@ -6,9 +6,12 @@
 import { computeView } from '../iterator.js';
 import { toneMap, achievedDensity } from '../tonemap.js';
 import { gpuUnsupportedReason, layerKey, packLayer, iterateShader, plotShaders, gpuPost, gpuDOF, dofUniforms, PAR_W, TABLE, FUSE } from './glslgen.js';
+import { solidActive, withShadows, shadowMapSizes, lightView, ZMIN } from '../solid.js';
+import { probeShadowBounds } from '../renderer.js';
 
 const EPS = 1e-8;
 const TILE_BYTES = 256 * 1024 * 1024;
+const SOLID_URL = new URL('../solid-worker.js', import.meta.url);
 
 let support = null;
 // { ok, reason } — cached; checks WebGL2 plus float render targets and float blending
@@ -115,8 +118,9 @@ export class GPURenderer {
       [...L.s0, ...L.s1, ...(L.s4 || []), L.p0, ...L.p1, L.parTex, L.nextTex, L.palTex].forEach(t => t && gl.deleteTexture(t));
       L.fb.forEach(f => gl.deleteFramebuffer(f));
     }
-    for (const T of this.tiles || []) { gl.deleteTexture(T.tex); gl.deleteFramebuffer(T.fb); }
-    this.layers = []; this.tiles = [];
+    for (const T of this.tiles || []) { [T.tex, T.zTex, T.aTex, T.bTex].forEach(t => t && gl.deleteTexture(t)); [T.fb, T.fbZ, T.fbA].forEach(f => f && gl.deleteFramebuffer(f)); }
+    for (const M of this.shadowMaps || []) if (M) { gl.deleteTexture(M.tex); gl.deleteFramebuffer(M.fb); }
+    this.layers = []; this.tiles = []; this.shadowMaps = [];
   }
 
   // ------------------------------------------------------------ public interface
@@ -132,6 +136,17 @@ export class GPURenderer {
     this.flame = flame;
     this.targetDensity = targetDensity;
     const view = computeView(flame, width, height);
+    // solid rendering: the GPU fills the z-buffer, its attributes and the shadow maps; the finisher worker shades
+    // them (engine/solid-worker.js), as for the CPU. The shadow maps' scales come from a quick CPU probe (Renderer)
+    this.solid = null;
+    if (solidActive(flame)) {
+      const sh = withShadows(flame);
+      this.solid = {
+        withDOF: Math.abs(flame.camDOF || 0) > EPS, legacy: !flame.newCamDOF,
+        sizes: shadowMapSizes(flame, width / flame.width), lights: sh ? lightView(flame).map(l => l.m) : [],
+        bounds: sh ? probeShadowBounds(flame, width, height, this.seedBase + this.gen) : null,
+      };
+    }
     // v1.15 post symmetries / conformal maps: copies drawn by the plot shader, with their count weights for toneMap
     let post = null;
     try { post = gpuPost(flame, view.imageW, view.imageH); } catch (e) { this.lastError = 'post symmetry: ' + (e.message || e); return false; }
@@ -141,24 +156,45 @@ export class GPURenderer {
     try {
       this.freeAll();
       this.view = view;
-      // raster tiles (horizontal strips)
-      const rowsPer = Math.max(1, Math.min(this.maxTex, Math.floor(this.tileBytes / (view.rasterW * 16)), view.rasterH));
+      // raster tiles (horizontal strips). A solid flame's tile is a z-buffer (R32F) and the nearest point's
+      // attributes (RGBA32F x 2: colour + material, position + DOF distance) instead of the histogram
+      const solid = this.solid;
+      const rowsPer = Math.max(1, Math.min(this.maxTex, Math.floor(this.tileBytes / (view.rasterW * (solid ? 36 : 16))), view.rasterH));
       this.tiles = [];
       for (let y0 = 0; y0 < view.rasterH; y0 += rowsPer) {
         const h = Math.min(rowsPer, view.rasterH - y0);
+        if (solid) {
+          const zTex = this.tex(view.rasterW, h, gl.R32F, gl.RED), aTex = this.tex(view.rasterW, h, gl.RGBA32F, gl.RGBA), bTex = this.tex(view.rasterW, h, gl.RGBA32F, gl.RGBA);
+          const fbZ = this.fbo([zTex]);
+          gl.clearBufferfv(gl.COLOR, 0, [ZMIN, 0, 0, 0]);
+          const fbA = this.fbo([aTex, bTex]);
+          gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 1, [ZMIN, ZMIN, ZMIN, 0]);
+          this.tiles.push({ zTex, aTex, bTex, fbZ, fbA, y0, h });
+          continue;
+        }
         const tex = this.tex(view.rasterW, h, gl.RGBA32F, gl.RGBA);
         const fb = this.fbo([tex]);
         gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
         this.tiles.push({ tex, fb, y0, h });
       }
+      // shadow maps (ShadowCalculator): one light-space z-buffer per shadow-casting light, its scale fixed in advance
+      this.shadowMaps = [];
+      if (solid) solid.sizes.forEach((sz, i) => {
+        const b = solid.bounds && solid.bounds[i];
+        if (!(sz > 0) || !b) { this.shadowMaps.push(null); return; }
+        if (sz > this.maxTex) throw new Error(`shadow map ${sz}px is over the GPU texture limit ${this.maxTex}`);
+        const tex = this.tex(sz, sz, gl.R32F, gl.RED), fb = this.fbo([tex]);
+        gl.clearBufferfv(gl.COLOR, 0, [ZMIN, 0, 0, 0]);
+        this.shadowMaps.push({ tex, fb, size: sz, b, m: solid.lights[i] });
+      });
       // per-layer state + programs
       const { SW, SH } = this;
       const init1 = new Float32Array(SW * SH * 4);
       for (let i = 0; i < SW * SH; i++) init1[i * 4 + 1] = -1; // fuse < 0 => reset on first pass
       // depth of field: projected in the plot shader (gpuDOF; the shapes it can't do never get here)
-      const dof = view.project3D ? gpuDOF(flame) : null;
+      const dof = view.project3D && !solid ? gpuDOF(flame) : null;
       this.dof = dof && !dof.problem ? dofUniforms(flame, dof) : null;
-      const plot = plotShaders(flame, view, post, dof);
+      const plot = plotShaders(flame, view, post, dof, solid);
       this.plotProg = this.program(plot.vs, plot.fs);
       this.instances = plot.instances; this.symCode = plot.symCode; this.symN = plot.symN;
       this.layers = [];
@@ -190,7 +226,8 @@ export class GPURenderer {
       return false;
     }
     const n = view.rasterW * view.rasterH * 4;
-    if (!this.acc || this.acc.length !== n) { this.acc = null; this.acc = new Float32Array(n); }
+    if (this.solid) { this.acc = null; this.startFinisher(flame, width); }   // no histogram for a solid flame
+    else if (!this.acc || this.acc.length !== n) { this.acc = null; this.acc = new Float32Array(n); }
     this.samples = 0; this.image = null; this.passCount = 0;
     this.running = true; this.done = false;
     this.startTime = performance.now();
@@ -224,6 +261,7 @@ export class GPURenderer {
 
   destroy() {
     this.stop();
+    if (this.finisher) { this.finisher.terminate(); this.finisher = null; }
     this.freeAll();
     if (this.gl) { for (const p of this.progs.values()) this.gl.deleteProgram(p.pr); const lc = this.gl.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext(); }
     this.gl = null; this.progs = new Map();
@@ -306,6 +344,7 @@ export class GPURenderer {
       L.cur ^= 1;
       // plot (not while every walker is still warming up: the first FUSE + 1 passes can't plot anything)
       if (this.passCount <= FUSE) continue;
+      if (this.solid) { this.solidPlot(L, seed); continue; }
       const Q = this.plotProg, q = Q.u;
       gl.useProgram(Q.pr);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.blendEquation(gl.FUNC_ADD);
@@ -360,6 +399,121 @@ export class GPURenderer {
     gl.uniform1ui(q.uSeed, (seed ^ 0x5bd1e995) >>> 0);
   }
 
+  // FlameIterator.projectSolid for one layer's points: z-buffer, then the attributes of the points that are now
+  // the nearest, then the shadow maps
+  solidPlot(L, seed) {
+    const gl = this.gl, v = this.view, { SW, SH } = this, S = this.solid;
+    const Q = this.plotProg, q = Q.u;
+    gl.useProgram(Q.pr);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, L.p0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, L.p1[L.cur]);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, L.palTex);
+    gl.uniform1i(q.uP0, 0); gl.uniform1i(q.uP1, 1); gl.uniform1i(q.uPal, 2); gl.uniform1i(q.uZ, 3);
+    this.plotUniforms(q, L, seed);
+    gl.uniform1f(q.uBws, v.bws);
+    if (S.withDOF) {
+      const area = Number(this.flame.camDOFArea ?? 0.5), f = this.flame;
+      gl.uniform4f(q.uSd, area, area / 2.25, 1.0 / (Number(f.camDOFExponent ?? 2) || 2), Number(f.camZ) || 0);
+      if (q.uSf) gl.uniform3f(q.uSf, Number(f.focusX) || 0, Number(f.focusY) || 0, Number(f.focusZ) || 0);
+    }
+    for (const T of this.tiles) {
+      gl.uniform1f(q.uTile0, T.y0); gl.uniform1f(q.uTileH, T.h);
+      gl.viewport(0, 0, v.rasterW, T.h);
+      // the z-buffer: the largest camera z per cell
+      gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbZ);
+      gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE);
+      gl.uniform1i(q.uPass, 0);
+      gl.drawArraysInstanced(gl.POINTS, 0, SW * SH, this.instances);
+      // the attributes of the points whose z the z-buffer now holds
+      gl.disable(gl.BLEND);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbA);
+      gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, T.zTex);
+      gl.uniform1i(q.uPass, 1);
+      gl.drawArraysInstanced(gl.POINTS, 0, SW * SH, this.instances);
+      gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, null);
+    }
+    gl.enable(gl.BLEND); gl.blendEquation(gl.MAX);
+    gl.uniform1i(q.uPass, 2);
+    for (const M of this.shadowMaps) {
+      if (!M) continue;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, M.fb);
+      gl.viewport(0, 0, M.size, M.size);
+      gl.uniformMatrix3fv(q.uLM, false, Float32Array.from(M.m));
+      gl.uniform4f(q.uLS, M.b.xs, M.b.ys, M.b.xc, M.b.yc);
+      gl.uniform1f(q.uLN, M.size);
+      gl.drawArraysInstanced(gl.POINTS, 0, SW * SH, this.instances);
+    }
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.disable(gl.BLEND);
+  }
+
+  // ------------------------------------------------------------ solid flames: shading in the finisher worker
+  startFinisher(flame, width) {
+    if (!this.finisher) {
+      this.finisher = new Worker(SOLID_URL, { type: 'module' });
+      this.finisher.onmessage = (e) => this.onFinished(e.data);
+      this.finisher.onerror = (e) => { console.error('solid worker error', e.message || e); this.finBusy = false; };
+    }
+    this.finBusy = false; this.finPending = false;
+    const S = this.solid;
+    this.finisher.postMessage({ type: 'init', gen: this.gen, view: this.view, opts: { withDOF: S.withDOF, shadowSizes: S.sizes, bounds: S.bounds } });
+  }
+  // one float texture as floats: RED reads where the GPU allows it, RGBA (stride 4) otherwise
+  readFloat(fb, w, h, chans) {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    if (chans === 1 && this.redRead === undefined) {
+      this.redRead = gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_FORMAT) === gl.RED && gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_TYPE) === gl.FLOAT;
+    }
+    const st = chans === 1 && this.redRead ? 1 : 4;
+    const out = new Float32Array(w * h * st);
+    gl.readPixels(0, 0, w, h, st === 1 ? gl.RED : gl.RGBA, gl.FLOAT, out);
+    return { data: out, stride: st };
+  }
+  solidReadback() {
+    const gl = this.gl, v = this.view, n = v.rasterW * v.rasterH;
+    let zs = 0;
+    const zt = [], A = new Float32Array(n * 4), B = new Float32Array(n * 4);
+    for (const T of this.tiles) {
+      const z = this.readFloat(T.fbZ, v.rasterW, T.h, 1); zs = z.stride; zt.push(z.data);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbA);
+      gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(0, 0, v.rasterW, T.h, gl.RGBA, gl.FLOAT, A, T.y0 * v.rasterW * 4);
+      gl.readBuffer(gl.COLOR_ATTACHMENT1); gl.readPixels(0, 0, v.rasterW, T.h, gl.RGBA, gl.FLOAT, B, T.y0 * v.rasterW * 4);
+    }
+    let z = zt[0];
+    if (zt.length > 1) { z = new Float32Array(n * zs); let o = 0; for (const t of zt) { z.set(t, o); o += t.length; } }
+    const maps = this.shadowMaps.map(M => M ? this.readFloat(M.fb, M.size, M.size, 1) : null);
+    return { z, zStride: zs, A, B, maps };
+  }
+  solidTone() {
+    if (this.finBusy) { this.finPending = true; return; }
+    const t0 = performance.now();
+    const d = this.solidReadback();
+    this.readMs = performance.now() - t0;
+    this.finBusy = true; this.finPending = false;
+    this.reqFinal = !!this.done;
+    this.lastTone = performance.now();
+    const tr = [d.z.buffer, d.A.buffer, d.B.buffer];
+    d.maps.forEach(m => { if (m) tr.push(m.data.buffer); });
+    this.finisher.postMessage({ type: 'load', gen: this.gen, d }, tr);
+    this.finisher.postMessage({ type: 'tone', gen: this.gen, flame: JSON.parse(JSON.stringify(this.flame)), final: this.reqFinal });
+  }
+  onFinished(m) {
+    if (m.type !== 'image') return;
+    this.finBusy = false;
+    if (m.gen === this.gen && m.img && this.view) {
+      this.image = m.img;
+      this.toneCost = this.toneCost * 0.7 + ((m.ms || 0) + (this.readMs || 0)) * 0.3;
+      this.lastTone = performance.now();
+      // a render that only wants its finished image (toneLive off) gets only an image asked for once it was done
+      if (this.toneLive || this.reqFinal) this.onImage(this.image, this.view.imageW, this.view.imageH);
+      this.reportProgress();
+    }
+    if (this.finPending && this.gl) this.solidTone();
+  }
+
   readback() {
     const gl = this.gl, v = this.view;
     for (const T of this.tiles) {
@@ -371,6 +525,7 @@ export class GPURenderer {
 
   toneNow(final) {
     if (!this.view || !this.gl || !this.tiles || !this.tiles.length) return;
+    if (this.solid) { this.solidTone(); return; }
     const t0 = performance.now();
     this.readback();
     const dens = Math.max(this.density(), 1e-6);
