@@ -349,8 +349,10 @@ export function packLayer(flame, L) {
 // first call warms it up, as prefuseIter), the sub-flame's transforms are compiled into the shader with the main
 // flame's transform code (xformFunc) and its parameters and next-transform tables go into the parameter texture after
 // the variation's own. What the GPU leaves out (subflameProblems) keeps the flame on the CPU.
-const SUBFLAME = new Set(['subflame_wf', 'pre_subflame_wf']);
+const SUBFLAME = new Set(['subflame_wf', 'pre_subflame_wf', 'ringsubflame', 'glynns3subfl']);
 const SF_STATE = 5;
+// ringsubflame keeps the last point it made (oldx, oldy: drawn again inside the ring with hide_inner) in two more
+const sfStates = (n) => n === 'ringsubflame' ? SF_STATE + 2 : SF_STATE;
 const SF_PARAMS = ['scale', 'angle', 'offset_x', 'offset_y', 'offset_z', 'colorscale_z', 'color_mode'];
 const sfCache = new Map();
 // the sub-flame as the CPU instance reads it: the "flame" resource's first flame (or JWildfire's default), its first
@@ -378,7 +380,21 @@ function sfParams(v) {
   const f = createVariation(resolveName(v.name));
   for (let k = 0; k < 2; k++) for (const [pn, pv] of Object.entries(v.params || {})) { try { f.setParameter(pn, pv); } catch (e) { } }
   const names = f.getParameterNames(), vals = f.getParameterValues();
-  return SF_PARAMS.map(pn => Number(vals[names.indexOf(pn)]));
+  const base = SF_PARAMS.map(pn => Number(vals[names.indexOf(pn)]));
+  // the ring variations' own values, as their init() derives them (engine/variations/subflame.js), after the base 7
+  if (f.getName() === 'ringsubflame') {
+    const r1 = f.radius + f.thickness, r2 = (f.radius * f.radius) / r1;
+    // [8] radius1 radius2 gamma absPow cA hide radius cropradius contrast zero
+    return [...base, r1, r2, r1 / (r1 + r2), Math.abs(f.pow), Math.max(-1.0, Math.min(f.scatter_area, 1.0)), f.hide, f.radius, f.cropradius, f.contrast, f.zero];
+  }
+  if (f.getName() === 'glynns3subfl') {
+    let r1 = 0, r2 = 0, gamma = 0, phi10 = 0, delta = 0;
+    if (f.type === 0) { r1 = f.radius + f.thickness; r2 = (f.radius * f.radius) / r1; gamma = r1 / (r1 + r2); }
+    else { phi10 = Math.PI * f.phi1 / 180.0; gamma = f.thickness * (2.0 * f.radius + f.thickness) / (f.radius + f.thickness); delta = Math.PI * f.phi2 / 180.0 - phi10; }
+    // [8] weight show radius thickness contrast absPow type radius1 radius2 gamma phi10 delta
+    return [...base, f.weight, f.show, f.radius, f.thickness, f.contrast, Math.abs(f.pow), f.type, r1, r2, gamma, phi10, delta];
+  }
+  return base;
 }
 function subflameProblems(v, n) {
   const sf = subflameOf(v);
@@ -403,7 +419,7 @@ function xformStates(xf) {
     if (!v.amount && v.amount !== 0) continue;
     const n = resolveName(v.name);
     if (SUBFLAME.has(n)) {
-      st += SF_STATE;
+      st += sfStates(n);
       const sf = subflameOf(v);
       if (sf) for (const x of [...sf.L.xforms, ...sf.L.finalXForms]) st += xformStates(x);
       continue;
@@ -448,7 +464,7 @@ function packSubflame(v, n, arr, st) {
   const pb = arr.length;
   for (let i = 0; i < 256; i++) { const c = sf.L.palette[i] || [0, 0, 0]; arr.push(c[0] * 200.0 / 256.0, c[1] * 200.0 / 256.0, c[2] * 200.0 / 256.0); }
   const slot = st.init.length;
-  for (let i = 0; i < SF_STATE; i++) st.init.push(0);
+  for (let i = 0; i < sfStates(n); i++) st.init.push(0);
   const xfs = sf.L.xforms.map(x => packXForm(x, false, arr, st));
   const fin = sf.L.finalXForms.map(x => packXForm(x, true, arr, st));
   const nb = arr.length;
@@ -468,63 +484,62 @@ function subflameFuncs(v) {
 }
 // one transform() of the variation (SubFlameWFFunc.subflameIter, then transform / PreSubFlameWFFunc.transform and
 // setColor) in the middle of a transform: the main transform's S_ / T_ globals are kept aside meanwhile
-function subflameCode(v) {
-  const sb = v.sub, id = sb.id, o = v.off, s = v.slot, W = (i) => 'W_st' + (s + i);
+function subflameCode(v, preserveZ) {
+  const sb = v.sub, id = sb.id, o = v.off, s = v.slot, W = (i) => 'W_st' + (s + i), n = v.g.name, A = P(o), X = (i) => P(o + 8 + i);
   const nxt = (cur) => `int(${P(`${sb.nb} + ${cur} * ${TABLE} + int(rnd() * ${TABLE}.0)`)})`;
-  const pre = v.g.name === 'pre_subflame_wf';
-  return `  {
-    float k_x = S_x, k_y = S_y, k_z = S_z, k_px = S_px, k_py = S_py, k_pz = S_pz, k_pal = S_pal, k_x0 = S_x0, k_y0 = S_y0, k_z0 = S_z0;
-    float k_r2 = S_r2, k_r = S_r, k_rinv = S_rinv, k_phi = S_phi, k_theta = S_theta, k_cR = S_cR, k_cG = S_cG, k_cB = S_cB, k_cA = S_cA;
-    bool k_hide = S_doHide, k_rgb = S_useRgb;
-    float k_tx = T_x, k_ty = T_y, k_tz = T_z, k_tcol = T_col, k_trgb = T_rgb; bool k_thide = T_hide;
-    // the walker's sub-flame point
-    T_x = ${W(0)}; T_y = ${W(1)}; T_z = ${W(2)}; T_col = ${W(3)}; T_rgb = -1.0;
-    float sf_c = ${W(4)}; T_hide = mod(sf_c, 2.0) > 0.5; int sf_xf = int(floor(sf_c * 0.5)) - 2;
-    if (sf_xf < -1 || isnan(T_x) || isnan(T_y) || isnan(T_z) || isinf(T_x) || isinf(T_y) || isinf(T_z)) {
-      // prefuseIter: a fresh point, 42 unplotted steps
-      T_x = rnd() - 0.5; T_y = rnd() - 0.5; T_z = 0.0; T_col = rnd(); T_rgb = -1.0; T_hide = false;
-      sf_xf = 0;
-      for (int i = 0; i < 42; i++) { sf_xf = ${nxt('sf_xf')}; if (sf_xf < 0) break; SF${id}_X(sf_xf); }
-    }
-    float q_x = 0.0, q_y = 0.0, q_z = 0.0, q_c = 0.0, q_rgb = -1.0; bool q_h = true;
-    // subflameIter: steps until a transform that is drawn (hidden ones skipped, opaque ones by their opacity), then
-    // the final transforms on a copy of the point
-    for (int it = 0; it < 1000; it++) {
-      if (sf_xf < 0) break;
-      sf_xf = ${nxt('sf_xf')};
-      if (sf_xf < 0) break;
-      SF${id}_X(sf_xf);
-      float op = SF${id}_OP(sf_xf);
-      if (abs(op) <= ${EPS}) continue;
-      if (abs(op - 1.0) > ${EPS} && rnd() > op) continue;
-      float p_x = T_x, p_y = T_y, p_z = T_z, p_col = T_col, p_rgb = T_rgb; bool p_h = T_hide;
-      SF${id}_F();
-      q_x = T_x; q_y = T_y; q_z = T_z; q_c = T_col; q_h = T_hide; q_rgb = T_rgb;
-      T_x = p_x; T_y = p_y; T_z = p_z; T_col = p_col; T_rgb = p_rgb; T_hide = p_h;
-      break;
-    }
-    ${W(0)} = T_x; ${W(1)} = T_y; ${W(2)} = T_z; ${W(3)} = T_col; ${W(4)} = float((sf_xf + 2) * 2) + (T_hide ? 1.0 : 0.0);
-    S_x = k_x; S_y = k_y; S_z = k_z; S_px = k_px; S_py = k_py; S_pz = k_pz; S_pal = k_pal; S_x0 = k_x0; S_y0 = k_y0; S_z0 = k_z0;
-    S_r2 = k_r2; S_r = k_r; S_rinv = k_rinv; S_phi = k_phi; S_theta = k_theta; S_cR = k_cR; S_cG = k_cG; S_cB = k_cB; S_cA = k_cA;
-    S_doHide = k_hide; S_useRgb = k_rgb;
-    T_x = k_tx; T_y = k_ty; T_z = k_tz; T_col = k_tcol; T_rgb = k_trgb; T_hide = k_thide;
-    // scale, rotation (degrees), offsets; colorscale_z lifts by the colour
-    float sf_s = ${P(o + 1)}, sf_a = ${P(o + 2)} * PI / 180.0;
-    float sf_x = sf_s * q_x, sf_y = sf_s * q_y;
-    float Qx = sf_x * cos(sf_a) - sf_y * sin(sf_a) + ${P(o + 3)};
-    float Qy = sf_x * sin(sf_a) + sf_y * cos(sf_a) + ${P(o + 4)};
-    float Qz = sf_s * q_z + ${P(o + 5)} + ${P(o + 6)} * q_c;
-    ${pre ? 'S_x = Qx; S_y = Qy; S_z = Qz;' : 'S_px += Qx; S_py += Qy; S_pz += Qz;'}
-    // the sub-flame point's RGB: its gradient's colour at the step's gradient index (the transforms' colour step,
-    // T_rgb as the main flame's walkers carry it; black before any)
-    float qR = 0.0, qG = 0.0, qB = 0.0;
-    if (q_rgb >= 0.0) {
-      float sf_v = q_rgb * 254.0 + 0.5;
-      int sf_ci = isnan(sf_v) ? 0 : int(clamp(trunc(sf_v), 0.0, 255.0));
-      qR = ${P(`${sb.pb} + 3 * sf_ci`)}; qG = ${P(`${sb.pb} + 3 * sf_ci + 1`)}; qB = ${P(`${sb.pb} + 3 * sf_ci + 2`)};
-    }
-    // setColor
-    if (!q_h) {
+  // subflameIter: the sub-flame point's next step (Qx Qy Qz after scale, rotation and offsets; q_c, q_h; qR qG qB)
+  const step = `{
+      float k_x = S_x, k_y = S_y, k_z = S_z, k_px = S_px, k_py = S_py, k_pz = S_pz, k_pal = S_pal, k_x0 = S_x0, k_y0 = S_y0, k_z0 = S_z0;
+      float k_r2 = S_r2, k_r = S_r, k_rinv = S_rinv, k_phi = S_phi, k_theta = S_theta, k_cR = S_cR, k_cG = S_cG, k_cB = S_cB, k_cA = S_cA;
+      bool k_hide = S_doHide, k_rgb = S_useRgb;
+      float k_tx = T_x, k_ty = T_y, k_tz = T_z, k_tcol = T_col, k_trgb = T_rgb; bool k_thide = T_hide;
+      // the walker's sub-flame point
+      T_x = ${W(0)}; T_y = ${W(1)}; T_z = ${W(2)}; T_col = ${W(3)}; T_rgb = -1.0;
+      float sf_c = ${W(4)}; T_hide = mod(sf_c, 2.0) > 0.5; int sf_xf = int(floor(sf_c * 0.5)) - 2;
+      if (sf_xf < -1 || isnan(T_x) || isnan(T_y) || isnan(T_z) || isinf(T_x) || isinf(T_y) || isinf(T_z)) {
+        // prefuseIter: a fresh point, 42 unplotted steps
+        T_x = rnd() - 0.5; T_y = rnd() - 0.5; T_z = 0.0; T_col = rnd(); T_rgb = -1.0; T_hide = false;
+        sf_xf = 0;
+        for (int i = 0; i < 42; i++) { sf_xf = ${nxt('sf_xf')}; if (sf_xf < 0) break; SF${id}_X(sf_xf); }
+      }
+      float q_x = 0.0, q_y = 0.0, q_z = 0.0, q_rgb = -1.0;
+      // steps until a transform that is drawn (hidden ones skipped, opaque ones by their opacity), then the final
+      // transforms on a copy of the point
+      for (int it = 0; it < 1000; it++) {
+        if (sf_xf < 0) break;
+        sf_xf = ${nxt('sf_xf')};
+        if (sf_xf < 0) break;
+        SF${id}_X(sf_xf);
+        float op = SF${id}_OP(sf_xf);
+        if (abs(op) <= ${EPS}) continue;
+        if (abs(op - 1.0) > ${EPS} && rnd() > op) continue;
+        float p_x = T_x, p_y = T_y, p_z = T_z, p_col = T_col, p_rgb = T_rgb; bool p_h = T_hide;
+        SF${id}_F();
+        q_x = T_x; q_y = T_y; q_z = T_z; q_c = T_col; q_h = T_hide; q_rgb = T_rgb;
+        T_x = p_x; T_y = p_y; T_z = p_z; T_col = p_col; T_rgb = p_rgb; T_hide = p_h;
+        break;
+      }
+      ${W(0)} = T_x; ${W(1)} = T_y; ${W(2)} = T_z; ${W(3)} = T_col; ${W(4)} = float((sf_xf + 2) * 2) + (T_hide ? 1.0 : 0.0);
+      S_x = k_x; S_y = k_y; S_z = k_z; S_px = k_px; S_py = k_py; S_pz = k_pz; S_pal = k_pal; S_x0 = k_x0; S_y0 = k_y0; S_z0 = k_z0;
+      S_r2 = k_r2; S_r = k_r; S_rinv = k_rinv; S_phi = k_phi; S_theta = k_theta; S_cR = k_cR; S_cG = k_cG; S_cB = k_cB; S_cA = k_cA;
+      S_doHide = k_hide; S_useRgb = k_rgb;
+      T_x = k_tx; T_y = k_ty; T_z = k_tz; T_col = k_tcol; T_rgb = k_trgb; T_hide = k_thide;
+      // scale, rotation (degrees), offsets; colorscale_z lifts by the colour
+      float sf_s = ${P(o + 1)}, sf_a = ${P(o + 2)} * PI / 180.0;
+      float sf_x = sf_s * q_x, sf_y = sf_s * q_y;
+      Qx = sf_x * cos(sf_a) - sf_y * sin(sf_a) + ${P(o + 3)};
+      Qy = sf_x * sin(sf_a) + sf_y * cos(sf_a) + ${P(o + 4)};
+      Qz = sf_s * q_z + ${P(o + 5)} + ${P(o + 6)} * q_c;
+      // the sub-flame point's RGB: its gradient's colour at the step's gradient index (the transforms' colour step,
+      // T_rgb as the main flame's walkers carry it; black before any)
+      if (q_rgb >= 0.0) {
+        float sf_v = q_rgb * 254.0 + 0.5;
+        int sf_ci = isnan(sf_v) ? 0 : int(clamp(trunc(sf_v), 0.0, 255.0));
+        qR = ${P(`${sb.pb} + 3 * sf_ci`)}; qG = ${P(`${sb.pb} + 3 * sf_ci + 1`)}; qB = ${P(`${sb.pb} + 3 * sf_ci + 2`)};
+      }
+    }`;
+  // SubFlameWFFunc.setColor
+  const setColor = `if (!q_h) {
       S_doHide = false;
       int sf_cm = int(${P(o + 7)});
       if (sf_cm == -2) { S_useRgb = true; S_cR = (qR + 0.5) / 256.0; S_cG = (qG + 0.5) / 256.0; S_cB = (qB + 0.5) / 256.0; S_pal = q_c; }
@@ -533,8 +548,67 @@ function subflameCode(v) {
       else if (sf_cm == 2) S_pal = qG / 255.0;
       else if (sf_cm == 3) S_pal = qB / 255.0;
       else if (sf_cm == 4) S_pal = (0.2990 * qR + 0.5880 * qG + 0.1130 * qB) / 255.0;
-    } else S_doHide = true;
-  }`;
+    } else S_doHide = true;`;
+  const L = ['  {', '    float Qx = 0.0, Qy = 0.0, Qz = 0.0, q_c = 0.0, qR = 0.0, qG = 0.0, qB = 0.0; bool q_h = true;'];
+  if (n === 'subflame_wf' || n === 'pre_subflame_wf') {
+    L.push('    ' + step);
+    L.push(n === 'pre_subflame_wf' ? '    S_x = Qx; S_y = Qy; S_z = Qz;' : '    S_px += Qx; S_py += Qy; S_pz += Qz;');
+    L.push('    ' + setColor);
+  } else if (n === 'ringsubflame') {
+    // RingSubFlameFunc.transform: inside the ring a circle (or the last point), outside the sub-flame point,
+    // sometimes inverted in the ring, then cropped at outerradius
+    L.push('    ' + step);
+    L.push(`    float rg_r = sqrt(Qx * Qx + Qy * Qy), rg_al = ${X(6)} / rg_r;
+    if (rg_r < ${X(0)}) {
+      if (${X(5)} == 0.0) {
+        float rg_phi = 2.0 * PI * rnd();
+        float rg_rr = rnd() < ${X(2)} ? ${X(0)} : ${X(1)};
+        S_px += ${A} * rg_rr * cos(rg_phi); S_py += ${A} * rg_rr * sin(rg_phi);
+      } else { S_px = ${W(5)}; S_py = ${W(6)}; }
+    } else if (rnd() > ${X(8)} * c_pow(rg_al, ${X(3)})) { S_px += ${A} * Qx; S_py += ${A} * Qy; }
+    else { S_px += ${A} * rg_al * rg_al * Qx; S_py += ${A} * rg_al * rg_al * Qy; }
+    ${W(5)} = S_px; ${W(6)} = S_py;
+    float rg_rad = sqrt(S_px * S_px + S_py * S_py), rg_ang = atan(S_py, S_px);
+    float rg_rdc = ${X(7)} + rnd() * 0.5 * ${X(4)};
+    bool rg_esc = rg_rad > ${X(7)}, rg_cr0 = ${X(9)} == 1.0;
+    S_doHide = false;
+    if (rg_cr0 && rg_esc) { S_px = 0.0; S_py = 0.0; q_h = true; }
+    else if (rg_cr0) { S_px = ${A} * S_px; S_py = ${A} * S_py; }
+    else if (rg_esc) { S_px = ${A} * rg_rdc * cos(rg_ang); S_py = ${A} * rg_rdc * sin(rg_ang); }
+    else { S_px = ${A} * S_px; S_py = ${A} * S_py; }`);
+    L.push('    ' + setColor);
+  } else {
+    // GlynnS3SubflWFFunc.transform: glynnSim3's ring on the affine point (weight of the time) or the sub-flame point
+    L.push(`    float gs_r = sqrt(S_x * S_x + S_y * S_y), gs_al = ${X(2)} / gs_r;
+    float gs_tx = 0.0, gs_ty = 0.0, gs_nx = 0.0, gs_ny = 0.0;
+    bool gs_t0 = ${X(6)} == 0.0;
+    bool gs_inner = gs_t0 ? gs_r < ${X(7)} : gs_r < ${X(2)};
+    if (gs_inner && ${X(1)} == 1.0) {
+      if (!gs_t0) {
+        float gs_rr = ${X(2)} + ${X(3)} - ${X(9)} * rnd();
+        float gs_ph = ${X(10)} + ${X(11)} * rnd();
+        gs_tx = gs_rr * cos(gs_ph); gs_ty = gs_rr * sin(gs_ph);
+      } else {
+        float gs_phi = 2.0 * PI * rnd();
+        float gs_rr = rnd() < ${X(9)} ? ${X(7)} : ${X(8)};
+        gs_tx = gs_rr * cos(gs_phi); gs_ty = gs_rr * sin(gs_phi);
+      }
+    }
+    if (gs_inner) {
+      if (${X(1)} == 1.0) { gs_nx += ${A} * gs_tx; gs_ny += ${A} * gs_ty; }
+      else { gs_nx += ${A} * S_x; gs_ny += ${A} * S_y; }
+    } else if (rnd() > ${X(4)} * c_pow(gs_al, ${X(5)})) { gs_nx += ${A} * S_x; gs_ny += ${A} * S_y; }
+    else { gs_nx += ${A} * gs_al * gs_al * S_x; gs_ny += ${A} * gs_al * gs_al * S_y; }
+    if (rnd() < ${X(0)}) {
+      S_px = gs_nx; S_py = gs_ny;${preserveZ ? `\n      S_pz += ${A} * S_z;` : ''}
+    } else {
+      ${step}
+      S_px += Qx * ${A}; S_py += Qy * ${A}; S_pz += Qz * ${A};
+      ${setColor}
+    }`);
+  }
+  L.push('  }');
+  return L.join('\n');
 }
 
 // ------------------------------------------------------------------ the v1.15 colour types (engine/colortypes.js)
@@ -687,7 +761,7 @@ function xformFunc(name, x, preserveZ) {
     for (const v of grp) {
       if (v.g.quad) { lines.push(quadCode(v, b, preserveZ)); continue; }
       if (v.g.plot) { lines.push(plotCode(v.g.name, v.g.v, v.off, P)); continue; }
-      if (v.g.subflame) { lines.push(subflameCode(v)); if (gi === 0) lines.push('  precalc(); S_useRgb = false;'); continue; }
+      if (v.g.subflame) { lines.push(subflameCode(v, preserveZ)); if (gi === 0) lines.push('  precalc(); S_useRgb = false;'); continue; }
       let code = gi === 0 && v.g.prio === 2 ? v.g.inv : preserveZ ? (v.g.codeZ || v.g.code) : v.g.code;
       if (preserveZ && v.g.zAdd) code += '\nS_pz += @AMT@ * S_z;';
       // xform->a..f = x' = a*x + b*y + c, y' = d*x + e*y + f  (coefs[0..5] = 00 01 10 11 20 21)
