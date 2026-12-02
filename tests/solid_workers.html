@@ -1,0 +1,37 @@
+<!doctype html><meta charset=utf-8><title>solid finisher: AO shared between helper workers</title>
+<script type=module>
+// The finisher worker (engine/solid-worker.js) with 3 helper workers against solidImage in one thread: the same image
+// (each cell's AO depends only on its surroundings), for a first image and one after more points (only the cells near
+// the changes worked out again).
+import { parseFlames } from '../engine/flamexml.js';
+import { FlameIterator } from '../engine/iterator.js';
+import { applySolidRenderingDefaults, solidImage, SolidRaster, shadowMapSizes } from '../engine/solid.js';
+window.run = async () => {
+  const fl = parseFlames(await (await fetch('../examples/TINA0026.flame')).text()).flames[0];
+  fl.solidRendering = true; applySolidRenderingDefaults(fl); fl.solidShadowType = 'SMOOTH';
+  const it = new FlameIterator(fl, ...(window.SIZE || [300, 220]), 5), R = it.solidR, out = [];
+  const w = new Worker(new URL('../engine/solid-worker.js', import.meta.url), { type: 'module' });
+  const ask = (msg) => new Promise(res => { w.onmessage = (e) => res(e.data); w.postMessage(msg); });
+  const { solid, ...view } = it.view;
+  // the finisher's raster gets the same points as R, as a GPU render's buffers
+  const send = () => {
+    const n = R.n, A = new Float32Array(n * 4), B = new Float32Array(n * 4);
+    for (let c = 0; c < n; c++) { A.set([R.r[c], R.g[c], R.b[c], R.mat[c]], c * 4); B.set([R.ox[c], R.oy[c], R.oz[c], 0], c * 4); }
+    const maps = R.maps.map(m => { if (!m) return null; const S = m.size, T = new Float32Array(S * S); for (let px = 0; px < S; px++) for (let py = 0; py < S; py++) T[py * S + px] = m.z[px * S + py]; return { data: T, stride: 1 }; });
+    w.postMessage({ type: 'load', gen: 1, d: { z: R.z.slice(), zStride: 1, A, B, maps } });
+  };
+  for (const steps of [60, 40]) {
+    for (let k = 0; k < steps; k++) it.iterate(20000, null);
+    // the shadow maps' scales: the finisher's raster takes them as the GPU renderer does, from bounds known in advance
+    if (steps === 60) w.postMessage({ type: 'init', gen: 1, view, opts: { withDOF: false, shadowSizes: R.maps.map(m => m ? m.size : 0), bounds: R.bounds() }, aoHelpers: +(window.HELPERS ?? 3) });
+    send();
+    const m = await ask({ type: 'tone', gen: 1, flame: JSON.parse(JSON.stringify(fl)), final: true });
+    const ref = solidImage(fl, R, it.view, null, true);
+    let diff = 0, lit = 0; for (let i = 0; i < ref.length; i++) { diff = Math.max(diff, Math.abs(ref[i] - m.img[i])); if (i % 4 === 0 && ref[i] + ref[i + 1] + ref[i + 2] > 30) lit++; }
+    out.push({ steps, maxDiff: diff, lit, ms: Math.round(m.ms) });
+  }
+  w.terminate();
+  return out;
+};
+window.ready = true;
+</script>

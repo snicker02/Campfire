@@ -167,8 +167,9 @@ export class Renderer {
   scheduleTone(force) {
     if (this.toneTimer) return;
     const now = performance.now();
-    // don't spend more than ~1/4 of the time tone mapping
-    const minGap = force ? 0 : Math.max(60, this.toneCost * 4);
+    // don't spend more than ~1/4 of the time tone mapping; a solid flame is shaded in its own worker, one image at a
+    // time, so it can ask again as soon as the last one is back
+    const minGap = force ? 0 : this.solid ? Math.max(60, this.toneCost) : Math.max(60, this.toneCost * 4);
     const wait = Math.max(0, this.lastTone + minGap - now);
     this.toneTimer = setTimeout(() => { this.toneTimer = null; this.doTone(); }, wait);
   }

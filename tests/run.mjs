@@ -473,6 +473,28 @@ for (const st of GENERATORS) {
     for (let i = 0; i < img.length; i += 4) { if (img[i] + img[i + 1] + img[i + 2] > 30) lit++; if (img[i] !== img[i]) finite = false; }
     ok(finite && lit > 300 && !it.warnings.size, `solid: a ${label} solid flame renders (${lit} lit pixels)`);
   }
+  // the renderers' fast AO and smooth shadows (exact: false): kept between images, only cells near changes worked out
+  // again, which must give what a fresh pass gives; close to the exact (JWildfire) form up to the jitter's noise
+  {
+    const g = mkFlame(); g.solidShadowType = 'SMOOTH'; g.solidShadowSmoothRadius = 3;
+    const it = new FlameIterator(g, 96, 72, 9), R = it.solidR;
+    for (let k = 0; k < 8; k++) it.iterate(5000, null);
+    let N = S.computeNormals(R);
+    S.computeAO(g, R, N, false);
+    for (let k = 0; k < 4; k++) it.iterate(5000, null);
+    let changed = 0; for (let c = 0; c < R.n; c++) changed += R.changed[c];
+    N = S.computeNormals(R);
+    const inc = S.computeAO(g, R, N, false).slice();
+    R.aoCache = null;
+    const fresh = S.computeAO(g, R, N, false), exact = S.computeAO(g, R, N, true);
+    let same = true, d = 0, m = 0, cnt = 0;
+    for (let c = 0; c < R.n; c++) if (N.nx[c] !== S.ZMIN) { if (inc[c] !== fresh[c]) same = false; d += Math.abs(fresh[c] - exact[c]); m += exact[c]; cnt++; }
+    ok(same && changed > 50 && cnt > 500, `solid: fast AO after more points (${changed} cells changed) = AO worked out afresh (${cnt} cells)`);
+    ok(d / cnt < 0.1 * (m / cnt) + 1e-4, `solid: fast AO close to JWildfire's (mean difference ${(d / cnt).toExponential(2)}, mean AO ${(m / cnt).toExponential(2)})`);
+    const v1 = S.computeShadows(g, R, N, false), v0 = S.computeShadows(g, R);
+    let sd = 0; for (let i = 0; i < v0.length; i++) if (v0[i]) for (let c = 0; c < R.n; c++) if (N.nx[c] !== S.ZMIN) sd = Math.max(sd, Math.abs(v0[i][c] - v1[i][c]));
+    ok(v0.some(v => v) && sd < 1e-5, `solid: smooth shadows split into row and column passes = JWildfire's 2D loop (max difference ${sd.toExponential(1)})`);
+  }
   // GPU solid rendering (engine/gpu): the flame isn't sent to the CPU, the walker's material is state slot 0, and
   // the buffers a GPU render reads back (z with an RGBA stride, interleaved attributes, shadow maps in texel order)
   // load into the finisher's raster as the same z-buffer and shadow map
