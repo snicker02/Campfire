@@ -53,8 +53,9 @@ for (const f of fs.readdirSync(path.join(root, 'tools/gpu_manual')).filter(f => 
 const CHECK = process.env.GPU_CHECK ? new Set(process.env.GPU_CHECK.split(',')) : null; // check these variations only (manual snippets and dump entries; 'all' = every manual snippet), write nothing
 const L0 = srcs.flatMap(f => fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse));
 // hand-written snippets that go before JWildfire's own code (checked on more parameter sets than it): the crops
-// that remember their last point (post_smartcrop's JWildfire code is checked only at its defaults)
-const MANUAL_FIRST = new Set(['post_smartcrop', 'post_point_crop', 'dc_fractcolor']);
+// that remember their last point (post_smartcrop's JWildfire code is checked only at its defaults), and blur3D
+// (JWildfire's GPU code draws its angles' sines and cosines from different random numbers)
+const MANUAL_FIRST = new Set(['post_smartcrop', 'post_point_crop', 'dc_fractcolor', 'blur3D']);
 for (let i = L0.length - 1; i >= 0; i--) if (MANUAL_FIRST.has(L0[i].name) && !L0[i].auto && manual.some(m => m.name === L0[i].name)) L0.splice(i, 1);
 const L = (CHECK ? [...manual, ...L0.filter(x => !x.auto), ...L0.filter(x => x.auto)].filter(x => CHECK.has(x.name) || (CHECK.has('all') && x.manual)) : [...L0.filter(x => !x.auto), ...manual, ...L0.filter(x => x.auto)]).filter(x => x.gpu && x.code && x.name);
 for (const x of L) { x.key = x.cls + (x.auto ? '|auto' : x.manual ? '|manual' : '') + (x.src ? '|' + x.src : ''); x.cls = x.cls.replace(/^auto:/, ''); }

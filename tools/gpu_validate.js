@@ -18,11 +18,12 @@ const f32 = Math.fround;
 function mkRand(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return (s >>> 8) / 16777216; }; }
 
 export async function validate(cands) {
-  // JWildfire's own meshes and presets (obj_mesh_primitive_wf, lsystem3D_js) are fetched before their tables are built
-  { const M = await import('../engine/variations/meshes.js');
+  // JWildfire's own meshes, presets and pictures (obj_mesh_primitive_wf, lsystem3D_js, the brushes) are fetched
+  // before their tables are built
+  { const M = await import('../engine/variations/images.js');
     for (const c of cands) for (const set of [{}, ...(c.sets || [])]) {
       const params = { primitive: 0, presetId: 1, ...set };
-      await M.ensureFlameMeshes({ layers: [{ xforms: [{ variations: [{ name: c.name, params }] }] }] }).catch(() => false);
+      await M.ensureFlameImages({ layers: [{ xforms: [{ variations: [{ name: c.name, params, res: {} }] }] }] }).catch(() => false);
     } }
   const cv = document.createElement('canvas');
   const gl = cv.getContext('webgl2');
@@ -120,6 +121,7 @@ void main() {
   g_pi = int(gl_FragCoord.x); g_ri = 0; g_s = uint(g_pi + int(gl_FragCoord.y) * 4096); g_s = g_s * 747796405u + 2891336453u; g_s = (((g_s >> ((g_s >> 28u) + 4u)) ^ g_s) * 277803737u); g_s = (g_s >> 22u) ^ g_s;
   vec4 a = texelFetch(uIn, ivec2(${stat ? 'int(gl_FragCoord.y)' : 'g_pi'}, 0), 0);
   float S_x = a.x, S_y = a.y, S_z = a.z, S_pal = a.w;
+  float aCol = a.w;   // the affine point's colour (pAffineTP.color; xformFunc's aCol)
   ${c.prio > 0 ? 'float S_px = 0.7 * a.x + 0.13, S_py = 0.7 * a.y - 0.21, S_pz = 0.7 * a.z + 0.09;' : 'float S_px = 0.1, S_py = 0.2, S_pz = 0.05;'} bool S_doHide = false;
   bool S_useRgb = false; float S_cR = 0.0, S_cG = 0.0, S_cB = 0.0, S_cA = 0.0;
   float S_x0 = S_x, S_y0 = S_y, S_z0 = S_z;
@@ -127,7 +129,7 @@ void main() {
   float S_phi = atan(S_x, S_y); float S_theta = 0.5 * PI - S_phi; if (S_theta > PI) S_theta -= 2.0 * PI;
   ${(c.state || []).map((v, i) => `float W_st${i} = ${Number(v).toFixed(8)};`).join(' ')}
   {
-${body.replace(/@ST([0-6])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) => `uX[${(q ? 6 : 0) + 'abcdef'.indexOf(l)}]`).replace(/@TB@/g, '0').replace(/@AMT@/g, 'uP[0]').replace(/@P:([^@]+)@/g, (m, p) => `uP[${1 + pn.indexOf(p)}]`)}
+${body.replace(/@ST([0-9]|10)@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) => `uX[${(q ? 6 : 0) + 'abcdef'.indexOf(l)}]`).replace(/@TB@/g, '0').replace(/@AMT@/g, 'uP[0]').replace(/@P:([^@]+)@/g, (m, p) => `uP[${1 + pn.indexOf(p)}]`)}
   }
   o0 = vec4(S_px, S_py, S_pz, S_pal); o1 = vec4(S_x, S_y, S_z, S_doHide ? 1.0 : 0.0);
   o2 = S_useRgb ? vec4(1.0, float(c_dc8(S_cR)), float(c_dc8(S_cG)), float(c_dc8(S_cB))) : vec4(0.0);
