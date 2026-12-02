@@ -252,6 +252,18 @@ for (const st of GENERATORS) {
   ok(back.res && back.res.flame === DFLT_FLAME_XML, 'a sub-flame round-trips through .flame');
 }
 
+// 7f) camera angles in .flame: JWildfire keeps pitch, yaw and bank ("cam_roll") in radians, roll ("rotate") in degrees;
+//     Campfire up to 0.8.8 wrote degrees (cam_pitch, cam_yaw, cam_bank) and still reads those files as it wrote them
+{
+  const j = parseFlames('<flame version="JWildfire V8.50" size="100 100" cam_pitch="0.9250245035569946" cam_yaw="-0.5" cam_roll="0.25" rotate="30"><xform weight="1" linear="1" coefs="1 0 0 1 0 0"/></flame>').flames[0];
+  ok(Math.abs(j.camPitch - 53) < 1e-9 && Math.abs(j.camYaw + 0.5 * 180 / Math.PI) < 1e-9 && Math.abs(j.camBank - 0.25 * 180 / Math.PI) < 1e-9 && j.camRoll === 30, 'JWildfire camera angles: pitch / yaw / bank in radians, roll in degrees');
+  const old = parseFlames('<flame version="Campfire 0.8.8" size="100 100" cam_pitch="53" cam_yaw="10" cam_bank="5"><xform weight="1" linear="1" coefs="1 0 0 1 0 0"/></flame>').flames[0];
+  ok(old.camPitch === 53 && old.camYaw === 10 && old.camBank === 5, 'Campfire 0.8.8 files keep their camera angles (degrees)');
+  const xml = flameToXML(old, '0.8.9');
+  const back = parseFlames(xml).flames[0];
+  ok(/cam_pitch="0\.925/.test(xml) && !/cam_bank=/.test(xml) && Math.abs(back.camPitch - 53) < 1e-9 && Math.abs(back.camYaw - 10) < 1e-9 && Math.abs(back.camBank - 5) < 1e-9, 'camera angles are written in radians, as JWildfire reads them, and read back');
+}
+
 // 8) variations written for JWildfire that aren't in its repository yet (tools/jwf_extra, translated by
 //    tools/j2js.mjs): same outputs as the Java classes (tests/extra_java_cases.jsonl.gz, tools/build_extra.sh);
 //    dynamic parameter lists and the ifs_tile spec resource round-trip through .flame
