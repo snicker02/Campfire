@@ -9,6 +9,7 @@
 // them with the flame (imagePayload / registerImages). A variation whose image isn't there uses its default picture
 // (JWildfire's red / yellow / cyan / blue gradient), as JWildfire does when a file is missing.
 import { EXTRA_CLASSES as MORE } from './morevars.js';
+import { dofVariation } from '../dofshapes.js';
 
 // in node (tests, tools/jwf_more): files and inflate, to read the bundled pictures synchronously
 const NODE = typeof process !== 'undefined' && !!(process.versions && process.versions.node) && typeof window === 'undefined' && typeof self === 'undefined';
@@ -256,6 +257,8 @@ const BUNDLED_VARS = new Set(['wangtiles', 'brush_stroke_wf', 'post_brush_stroke
 async function ensureBundled(flame) {
   const vars = [];
   for (const L of flame.layers || []) for (const xf of [...(L.xforms || []), ...(L.finalXForms || [])]) for (const v of xf.variations || []) if (BUNDLED_VARS.has(v.name)) vars.push([v, L]);
+  const dv = dofVariation(flame);
+  if (dv && BUNDLED_VARS.has(dv.name)) vars.push([dv, { palette: [] }]);
   if (!vars.length) return false;
   const { createVariation, applyResources } = await import('./registry.js');
   missing.clear();
@@ -281,6 +284,8 @@ async function ensureBundled(flame) {
 
 // does the flame have pictures to decode or fetch before it renders?
 export function flameUsesImages(flame) {
+  const dv = dofVariation(flame); // the DOF brush-stroke shape draws JWildfire's brushes too
+  if (dv && BUNDLED_VARS.has(dv.name)) return true;
   for (const L of flame.layers || []) for (const xf of [...(L.xforms || []), ...(L.finalXForms || [])]) for (const v of xf.variations || []) {
     if (BUNDLED_VARS.has(v.name)) return true;
     for (const [rn, val] of Object.entries(v.res || {})) if (val && typeof val === 'string' && (rn === 'inlined_image' || named.has(val))) return true;

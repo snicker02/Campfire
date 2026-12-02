@@ -293,6 +293,62 @@ for (const st of GENERATORS) {
   ok(/yzCoefs="0\.7 0\.3/.test(xml) && /zxPost=/.test(xml) && ['yz', 'zx', 'yzPost', 'zxPost'].every(k => g[k].every((v, i) => Math.abs(v - m[k][i]) < 1e-12)), 'yzCoefs / yzPost / zxCoefs / zxPost written and read back (JWildfire\'s attribute names)');
 }
 
+// 7h) depth of field: JWildfire's FlameRendererView DOF code with its own blur shapes, on seeded camera-space points
+//     (tools/harness/dof, saved in tests/dof_java_cases.json); the .flame attributes; a render with each shape
+{
+  const { createDOF } = await import('../engine/dof.js');
+  const { DOF_SHAPES, applyDOFShapeDefaults } = await import('../engine/dofshapes.js');
+  const { newFlame, newXForm, newVariation, is3dProjectionRequired } = await import('../engine/flame.js');
+  const { ensureFlameImages } = await import('../engine/variations/images.js');
+  const G = JSON.parse(fs.readFileSync(path.join(here, 'dof_java_cases.json'), 'utf8'));
+  const cases = [];
+  let cur = null;
+  for (const line of G.cases.split('\n')) {
+    const t = line.trim().split(/\s+/);
+    if (t[0] === 'case') cur = { id: t[1], shape: t[2], seed: +t[3], set: {}, pts: [] };
+    else if (t[0] === 'set') cur.set[t[1]] = +t[2];
+    else if (t[0] === 'pt') cur.pts.push(t.slice(1).map(Number));
+    else if (t[0] === 'end') cases.push(cur);
+  }
+  const java = new Map(G.java.map(o => [o.case, o]));
+  const close = (a, b) => a === b || Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+  const byShape = new Map();
+  for (const c of cases) {
+    let seed = c.seed | 0;
+    const rnd = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296.0; };
+    const ctx = { random: (n) => n === undefined ? rnd() : Math.trunc(rnd() * n), isPreserveZCoordinate: () => false, isPreview: () => false, getFrame: () => 1, getThreadId: () => 0, getRandGen: () => ({ random: rnd }) };
+    const S = c.set, f = { camDOF: S.camDOF, newCamDOF: !!S.newCamDOF, camZ: S.camZ || 0, focusX: S.focusX || 0, focusY: S.focusY || 0, focusZ: S.focusZ || 0, camDOFArea: S.camDOFArea ?? 0.5, camDOFExponent: S.camDOFExponent ?? 2, camDOFShape: c.shape, camDOFScale: S.camDOFScale ?? 1, camDOFAngle: S.camDOFAngle || 0, camDOFFade: S.camDOFFade || 0 };
+    for (let i = 1; i <= 6; i++) f['camDOFParam' + i] = S['p' + i] || 0;
+    const dof = createDOF(f, ctx, rnd, new Set());
+    const o = new Float64Array(2), J = java.get(c.id);
+    let good = !!dof && !!J && !J.error;
+    if (good) c.pts.forEach((p, i) => { dof.apply(p[0], p[1], p[2], p[3], o); if (!close(o[0], J.out[i][0]) || !close(o[1], J.out[i][1])) good = false; });
+    byShape.set(c.shape, (byShape.get(c.shape) ?? true) && good);
+  }
+  for (const [shape, good] of byShape) ok(good, `DOF ${shape}: as JWildfire on ${cases.filter(c => c.shape === shape).length * 40} points (legacy and new DOF, rotation, fade, scale, parameters)`);
+  // file attributes and defaults
+  const j = parseFlames('<flame version="JWildfire V8" size="100 100" cam_dof="0.4" new_dof="1" cam_xfocus="0.2" cam_yfocus="-0.1" cam_zfocus="0.3" cam_dof_area="0.3" cam_dof_exponent="1.5" cam_dof_shape="FLOWER" cam_dof_scale="1.5" cam_dof_rotate="30" cam_dof_fade="0" cam_dof_param1="0.4" cam_dof_param2="7"><xform weight="1" linear3D="1" coefs="1 0 0 1 0 0"/></flame>').flames[0];
+  const back = parseFlames(flameToXML(j, '0.9.1')).flames[0];
+  ok(['camDOF', 'newCamDOF', 'focusX', 'focusY', 'focusZ', 'camDOFArea', 'camDOFExponent', 'camDOFShape', 'camDOFScale', 'camDOFAngle', 'camDOFFade', 'camDOFParam1', 'camDOFParam2'].every(k => back[k] === j[k]) && j.camDOFShape === 'FLOWER' && j.newCamDOF === true && j.focusZ === 0.3, 'DOF attributes read and written back (cam_dof, new_dof, cam_?focus, cam_dof_*)');
+  const off = flameToXML(parseFlames('<flame size="10 10"><xform weight="1" linear="1" coefs="1 0 0 1 0 0"/></flame>').flames[0], '0.9.1');
+  const plain = parseFlames('<flame size="10 10" cam_dof="0.2" cam_dof_shape="NOPE"><xform weight="1" linear="1" coefs="1 0 0 1 0 0"/></flame>').flames[0];
+  ok(!/dof|focus/.test(off) && plain.camDOFShape === 'BUBBLE' && plain.camDOFScale === 1 && plain.camDOFFade === 1 && is3dProjectionRequired(plain), 'DOF off: nothing written; an unknown shape reads as the bubble with its defaults (scale 1, fade 1); DOF turns the 3D camera on');
+  // a small render with every shape (sub-flame included: its flame is JWildfire's default sub-flame)
+  for (const name of Object.keys(DOF_SHAPES)) {
+    const f = newFlame(); f.width = 64; f.height = 48; f.pixelsPerUnit = 20; f.camPitch = 40; f.camDOF = 0.6; f.newCamDOF = true; f.camDOFArea = 0.2;
+    applyDOFShapeDefaults(f, name);
+    const L = f.layers[0];
+    L.xforms = [newXForm({ weight: 1, coefs: [0.5, 0, 0, 0.5, 0.5, 0], variations: [newVariation('linear3D', 1)] }), newXForm({ weight: 1, coefs: [0.5, 0, 0, 0.5, -0.5, 0.3], variations: [newVariation('julia3D', 0.8)] })];
+    await ensureFlameImages(f);
+    const it = new FlameIterator(f, 64, 48, 5);
+    const acc = new Float32Array(it.view.rasterW * it.view.rasterH * 4);
+    it.iterate(20000, acc);
+    let hits = 0, finite = true;
+    for (let i = 3; i < acc.length; i += 4) { hits += acc[i]; if (!Number.isFinite(acc[i - 1])) finite = false; }
+    ok(it.dof && it.dof.shape === name && hits > 1000 && finite && !it.warnings.size, `DOF ${name}: renders (${hits} hits${it.warnings.size ? ', ' + [...it.warnings] : ''})`);
+  }
+}
+
 // 8) variations written for JWildfire that aren't in its repository yet (tools/jwf_extra, translated by
 //    tools/j2js.mjs): same outputs as the Java classes (tests/extra_java_cases.jsonl.gz, tools/build_extra.sh);
 //    dynamic parameter lists and the ifs_tile spec resource round-trip through .flame

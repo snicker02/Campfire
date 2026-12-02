@@ -12,6 +12,7 @@ import { COLOR_TYPES, isDiffusionVariant, isPattern } from '../colortypes.js';
 import { QUADS, QUAD_NAME, parseSub } from '../variations/quadcf.js';
 import { isPlot, plotProblem, plotCode, plotInstance } from './plotgpu.js';
 import { PF_GLSL } from '../variations/formula.js';
+import { DOF_SHAPES, DOF_SHAPE_LABELS, dofActive, dofShapeOf, dofParams, dofVariation } from '../dofshapes.js';
 
 // quad_cf: its four quadrants' variations ({q, name, params, res}) from the model variation's resources
 function quadSubs(v) { return QUADS.map(q => ({ q, ...parseSub(v.res && v.res[q + '_variation'], q) })); }
@@ -81,6 +82,8 @@ export function gpuUnsupportedReason(flame) {
   if (kind === 'QUASI' || kind === 'SPACE') bad.add('post symmetry ' + t + ' (CPU only)');
   if (basic && flame.postSymmetryCut) bad.add('Cut with point / axis symmetry (CPU only)');
   if (flame.trailMode && flame.trailMode !== 'OFF') bad.add('trail mode (CPU only)');
+  const dof = gpuDOF(flame);
+  if (dof && dof.problem) bad.add(dof.problem);
   for (const L of flame.layers) {
     if (!L.visible || !L.xforms.length) continue;
     // variations that keep state between iterations share MAX_STATE floats per walker
@@ -585,11 +588,100 @@ void main() {
 `;
 }
 
+// ------------------------------------------------------------------ depth of field
+// FlameRendererView.project's DOF in the plot shader, with the blur shapes whose variation has table-free GPU
+// code (the rest stay on the CPU, engine/dof.js). Returns null (DOF off), { problem }, or { name, sh, g, values }.
+const DOF_GPU_KINDS = new Set(['bubble', 'add', 'rect', 'unit', 'flower', 'taurus']);
+export function gpuDOF(flame) {
+  if (!dofActive(flame)) return null;
+  const name = dofShapeOf(flame), sh = DOF_SHAPES[name];
+  const no = { problem: 'DOF shape ' + (DOF_SHAPE_LABELS[name] || name) + ' (CPU only)' };
+  if (!DOF_GPU_KINDS.has(sh.kind)) return no;
+  if (!sh.v) return { name, sh, g: null, values: new Float32Array(4) };
+  const g = GPU_VARS[resolveName(sh.v)];
+  if (!g || g.table || g.fn || g.state || g.manual && g.table) return no;
+  const pv = paramValues(dofVariation(flame), g);
+  const values = new Float32Array(4 * Math.max(1, Math.ceil(g.params.length / 4)));
+  pv.forEach((v, i) => { values[i] = v; });
+  return { name, sh, g, values };
+}
+// the uniforms: uDof0 = (camDOF / 10, scale, sin, cos of the rotation), uDof1 = (fade, area, fade band, 1 / exponent),
+// uDof2 = (focus x, y, z, camZ), uDofP = the variation's parameters (GPU order)
+export function dofUniforms(flame, dof) {
+  const rot = Number(flame.camDOFAngle) || 0, a = rot * 2 * Math.PI / 360.0;
+  let fade = Number(flame.camDOFFade) || 0; fade = fade < 0 ? 0 : fade > 1 ? 1 : fade;
+  const area = Number(flame.camDOFArea ?? 0.5);
+  return {
+    d0: [0.1 * flame.camDOF, (Number(flame.camDOFScale ?? 1) || 0) * (dof.sh.scaleMod || 1), Math.sin(a), Math.cos(a)],
+    d1: [fade, area, area / 2.25, 1.0 / (Number(flame.camDOFExponent ?? 2) || 2)],
+    d2: [Number(flame.focusX) || 0, Number(flame.focusY) || 0, Number(flame.focusZ) || 0, Number(flame.camZ) || 0],
+    p: dof.values,
+  };
+}
+function dofGLSL(flame, dof) {
+  const { sh, g } = dof;
+  const E = 1e-8;
+  let fade = Number(flame.camDOFFade) || 0; fade = fade < 0 ? 0 : fade > 1 ? 1 : fade;
+  const fadeCode = fade <= E ? 'return 1.0;' : fade >= 1.0 - E ? 'return rnd();' : 'return rnd() <= uDof1.x ? rnd() : 1.0;';
+  const rotate = Math.abs(Number(flame.camDOFAngle) || 0) > E && sh.rot;
+  const P = (n) => { const i = g.params.indexOf(n); return `uDofP[${i >> 2}].${'xyzw'[i & 3]}`; };
+  const varCode = g ? g.code.replace(/@AMT@/g, 'AMT').replace(/@P:([^@]+)@/g, (m, n) => P(n)).split('\n').map(l => '    ' + l).join('\n') : '';
+  const pre = `S_r2 = S_x * S_x + S_y * S_y; S_r = sqrt(S_r2); S_rinv = 1.0 / S_r;
+  S_phi = atan(S_x, S_y); S_theta = 0.5 * PI - S_phi; if (S_theta > PI) S_theta -= 2.0 * PI;`;
+  let body;
+  const dr = 'uDof0.x * dist * uDof0.y';
+  if (sh.kind === 'bubble') {
+    body = `float dr = dofFade() * ${dr};
+  float a = 6.283185307179586 * rnd();
+  return (c.xy + dr * vec2(cos(a), sin(a))) / zr;`;
+  } else {
+    let setup;
+    if (sh.kind === 'add' || sh.kind === 'rect') setup = `float AMT = ${sh.abs ? `abs(${dr} * dofFade())` : `${dr} * dofFade()`};
+  S_x = c.x; S_y = c.y; S_z = c.z;`;
+    else if (sh.kind === 'unit') setup = `float f = dofFade();
+  float AMT = abs(${dr} * ${sh.fadeOnce ? 'f' : 'dofFade()'});
+  S_x = (1.0 - 2.0 * rnd()) * f; S_y = (1.0 - 2.0 * rnd()) * f; S_z = c.z;`;
+    else if (sh.kind === 'flower') setup = `float AMT = abs(${dr} * dofFade()) * 2.0;
+  S_x = 1.0 - 2.0 * rnd(); S_y = 1.0 - 2.0 * rnd(); S_z = 0.0;`;
+    else setup = `float f = dofFade();
+  float AMT = abs(${dr} * f) * 0.25;
+  S_x = (2.0 * PI - 4.0 * rnd() * PI) * f; S_y = (2.0 * PI - 4.0 * rnd() * PI) * f; S_z = c.z;`;
+    body = `float S_x, S_y, S_z, S_px = c.x, S_py = c.y, S_pz = c.z, S_pal = 0.0, S_r2, S_r, S_rinv, S_phi, S_theta; bool S_doHide = false;
+  ${setup}
+  ${pre}
+  {
+${varCode}
+  }
+  ${sh.kind === 'rect' ? `S_px = S_x + (S_px - S_x) * ${fmtF(dofParams(flame).width)};` : ''}
+  ${rotate ? 'vec2 dd = vec2(S_px, S_py) - c.xy; S_px = c.x + dd.x * uDof0.w - dd.y * uDof0.z; S_py = c.y + dd.x * uDof0.z + dd.y * uDof0.w;' : ''}
+  return vec2(S_px, S_py) / zr;`;
+  }
+  const legacy = !flame.newCamDOF;
+  const project = legacy ? `float zd = uDof2.w - c.z;
+  if (zd > 0.0) return dofBlur(c, zd, zr);` : `vec3 dd = c - uDof2.xyz;
+  float dist = pow(dot(dd, dd), uDof1.w);
+  if (dist > uDof1.y) return dofBlur(c, dist, zr);
+  float am = uDof1.y - uDof1.z;
+  if (dist > am) { float t = clamp((dist - am) / uDof1.z, 0.0, 1.0); return dofBlur(c, t * t * t * (t * (t * 6.0 - 15.0) + 10.0) * dist, zr); }`;
+  return {
+    decl: `uniform vec4 uDof0, uDof1, uDof2;${g ? `\nuniform vec4 uDofP[${dof.values.length / 4}];` : ''}`,
+    funcs: `float dofFade() { ${fadeCode} }
+vec2 dofBlur(vec3 c, float dist, float zr) {
+  ${body}
+}
+vec2 dofProject(vec3 c, float zr) {
+  ${project}
+  return c.xy / zr;
+}`,
+  };
+}
+
 // ------------------------------------------------------------------ plot shaders
 // one vertex per walker (x one instance per post-symmetry copy); projection and binning match
 // FlameIterator.projectSym/project exactly, raster row sy lands in readPixels row sy.
-export function plotShaders(flame, view, post = null) {
+export function plotShaders(flame, view, post = null, dof = null) {
   const sym = flame.postSymmetryType || 'NONE';
+  const D = dof && !dof.problem && view.project3D ? dofGLSL(flame, dof) : null;
   // v1.15 post symmetry / conformal map snippets (gpuPost): parameters in vec4 uniform arrays, read by constant index
   const snips = post ? post.snippets : [];
   const postDecl = snips.map((sn, k) => `uniform vec4 uPost${k}[${sn.values.length / 4}];`).join('\n');
@@ -610,7 +702,8 @@ uniform int uSym; uniform vec2 uSymC; uniform float uSymHalf, uSymCa, uSymSa; un
 uniform float uAA, uAAr, uBws, uBhs; uniform uint uSeed;
 out vec4 vCol;
 ${postDecl}
-${snips.length ? GLSL_PRELUDE : ''}
+${D ? D.decl : ''}
+${snips.length || D ? GLSL_PRELUDE : ''}
 uint g_s;
 float rnd() {
   g_s = g_s * 747796405u + 2891336453u;
@@ -619,6 +712,7 @@ float rnd() {
   return float(w >> 8) * (1.0 / 16777216.0);
 }
 void off() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 1.0; vCol = vec4(0.0); }
+${D ? D.funcs : ''}
 void main() {
   ivec2 t = ivec2(gl_VertexID % uW, gl_VertexID / uW);
   vec4 a = texelFetch(uP0, t, 0);
@@ -652,7 +746,8 @@ ${postCode}
     vec3 c = uCam * vec3(x, y, z) + uCamPos;
     float zr = 1.0 - uPersp * c.z + uCamPos.z;
     if (zr < 1e-8) { off(); return; }
-    px = c.x / zr; py = c.y / zr;
+${D ? `    g_s = uint(gl_VertexID) * 2246822519u ^ uint(gl_InstanceID) * 3266489917u ^ (uSeed * 668265263u); rnd(); rnd();
+    vec2 pp = dofProject(c, zr); px = pp.x; py = pp.y;` : '    px = c.x / zr; py = c.y / zr;'}
   }
   float fx = px * uA.x + py * uA.y + uA.z;
   float fy = py * uB.x - px * uB.y + uB.z;

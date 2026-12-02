@@ -5,7 +5,7 @@
 // and tone mapped by the same toneMap() as the CPU path.
 import { computeView } from '../iterator.js';
 import { toneMap, achievedDensity } from '../tonemap.js';
-import { gpuUnsupportedReason, layerKey, packLayer, iterateShader, plotShaders, gpuPost, PAR_W, TABLE, FUSE } from './glslgen.js';
+import { gpuUnsupportedReason, layerKey, packLayer, iterateShader, plotShaders, gpuPost, gpuDOF, dofUniforms, PAR_W, TABLE, FUSE } from './glslgen.js';
 
 const EPS = 1e-8;
 const TILE_BYTES = 256 * 1024 * 1024;
@@ -155,7 +155,10 @@ export class GPURenderer {
       const { SW, SH } = this;
       const init1 = new Float32Array(SW * SH * 4);
       for (let i = 0; i < SW * SH; i++) init1[i * 4 + 1] = -1; // fuse < 0 => reset on first pass
-      const plot = plotShaders(flame, view, post);
+      // depth of field: projected in the plot shader (gpuDOF; the shapes it can't do never get here)
+      const dof = view.project3D ? gpuDOF(flame) : null;
+      this.dof = dof && !dof.problem ? dofUniforms(flame, dof) : null;
+      const plot = plotShaders(flame, view, post, dof);
       this.plotProg = this.program(plot.vs, plot.fs);
       this.instances = plot.instances; this.symCode = plot.symCode; this.symN = plot.symN;
       this.layers = [];
@@ -337,6 +340,10 @@ export class GPURenderer {
     gl.uniform1i(q.uSym, this.symCode);
     gl.uniform1i(q.uSymN, this.symN || 1);
     if (this.post) this.post.snippets.forEach((sn, k) => gl.uniform4fv(q['uPost' + k], sn.values));
+    if (this.dof) {
+      gl.uniform4fv(q.uDof0, this.dof.d0); gl.uniform4fv(q.uDof1, this.dof.d1); gl.uniform4fv(q.uDof2, this.dof.d2);
+      if (q.uDofP) gl.uniform4fv(q.uDofP, this.dof.p);
+    }
     if (this.symCode) {
       gl.uniform2f(q.uSymC, f.postSymmetryCentreX, f.postSymmetryCentreY);
       if (this.symCode === 1) gl.uniform1f(q.uSymDa, 2 * Math.PI / Math.min(64, Math.max(1, f.postSymmetryOrder | 0)));
