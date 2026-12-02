@@ -657,6 +657,22 @@ for (const st of GENERATORS) {
   ok(B === 12 && bt[75] > 1000 && bt[74] === 74 + 2 * (B + 1) && Math.abs(sumOf(8 + 12) - SY * g) < 1e-9 && Math.abs(sumOf(2) - 32768 * 0.666 * g) < 1e-9, `GPU table: brush_stroke_wf (${bt.length} numbers)`);
 }
 
+// 7o) the picture variations on the GPU (0.10.0): the picture as the variation's table, packed RGB + alpha per pixel
+{
+  const { instanceTable } = await import('../engine/gpu/gputables.js');
+  const { GPU_VARS } = await import('../engine/gpu/gpuvars.js');
+  const { createVariation } = await import('../engine/variations/registry.js');
+  const NAMES = ['colormap_wf', 'post_colormap_wf', 'displacemap_wf', 'post_displacemap_wf', 'post_bumpmap_wf', 'plane_wf', 'grid3d_wf', 'hamid_js'];
+  ok(NAMES.every(n => GPU_VARS[n]), 'picture variations, grid3d_wf, hamid_js on the GPU: ' + NAMES.filter(n => !GPU_VARS[n]).join(', '));
+  const t = instanceTable('colormap_wf', {}, {});
+  const f = createVariation('colormap_wf'); f.init({ random: () => 0.5, isPreserveZCoordinate: () => false }, null, null, 1);
+  const px = f.colorMap.pixels, w = f.colorMap.imageWidth;
+  const at = (i) => [t[4 + 2 * i], t[5 + 2 * i]];
+  ok(t[0] === w && t[2] === 1 && [0, 1000, 65535].every(i => at(i)[0] === (px[i] & 0xFFFFFF) && at(i)[1] === ((px[i] >>> 24) & 255)), 'GPU table: colormap_wf\'s default picture, packed');
+  const pl = instanceTable('plane_wf', {}, {});
+  ok(pl[0] === 4 && pl[1] === 8 && pl[2] === 0 && pl[3] === 0 && pl.length === 12, 'GPU table: plane_wf without pictures');
+}
+
 // 8) variations written for JWildfire that aren't in its repository yet (tools/jwf_extra, translated by
 //    tools/j2js.mjs): same outputs as the Java classes (tests/extra_java_cases.jsonl.gz, tools/build_extra.sh);
 //    dynamic parameter lists and the ifs_tile spec resource round-trip through .flame

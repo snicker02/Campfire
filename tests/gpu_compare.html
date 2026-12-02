@@ -4,7 +4,7 @@ import { parseFlames } from '../engine/flamexml.js';
 import { FlameIterator } from '../engine/iterator.js';
 import { toneMap, achievedDensity } from '../engine/tonemap.js';
 import { GPURenderer } from '../engine/gpu/gpurenderer.js';
-import { ensureFlameImages } from '../engine/variations/images.js';
+import { ensureFlameImages, loadNamedImage, namedImageInfo } from '../engine/variations/images.js';
 const W = 320, H = 240; let DENS = 40;
 function cpuRender(flame, seed = 1234) {
   const it = new FlameIterator(flame, W, H, seed);
@@ -43,6 +43,9 @@ window.compare = async (files) => {
     // a path with a folder (tests/mesh/...) is fetched as it is, a bare name from examples/
     const fl = parseFlames(await (await fetch(f.includes('/') ? f : '../examples/' + f)).text()).flames[0]; if (window.MOD) window.MOD(fl);
     // pictures and meshes the flame's variations read (JWildfire's primitives, presets) first, as the app does
+    // pictures a flame names (plane_wf's colormap_filename, ...): tests/images/<name>, for the session as in the app
+    for (const L of fl.layers) for (const xf of [...L.xforms, ...L.finalXForms]) for (const v of xf.variations) for (const val of Object.values(v.res || {}))
+      if (typeof val === 'string' && /^[\w.-]+\.png$/.test(val) && !namedImageInfo(val)) { const r = await fetch('images/' + val); if (r.ok) await loadNamedImage(val, await r.blob()); }
     await ensureFlameImages(fl).catch(() => false);
     try {
       const t0 = performance.now(); const c = cpuRender(fl); const t1 = performance.now();
