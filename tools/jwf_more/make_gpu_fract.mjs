@@ -1,5 +1,7 @@
 // make_gpu_fract.mjs — GPU snippets for JWildfire's escape-time fractal variations (fract_dragon_wf, fract_julia_wf,
-// fract_mandelbrot_wf, fract_meteors_wf, fract_pearls_wf, fract_salamander_wf), written to tools/gpu_manual:
+// fract_mandelbrot_wf, fract_meteors_wf, fract_pearls_wf, fract_salamander_wf, and fract_formula_julia_wf /
+// fract_formula_mand_wf, whose step runs their formula from the variation's table: engine/gpu/gputables.js
+// formulaTable), written to tools/gpu_manual:
 //
 //   node tools/jwf_more/make_gpu_fract.mjs
 //
@@ -41,7 +43,77 @@ const V = {
   fract_meteors_wf: { step: 'meteors', seeds: false, sets: [] },
   fract_pearls_wf: { step: 'pearls', seeds: true, sets: [{ xseed: 0.2, yseed: -0.5 }] },
   fract_salamander_wf: { step: 'salamander', seeds: true, sets: [{ xseed: 0.6, yseed: -0.3 }] },
+  // the formula with z the current point and c the seed (julia) or the start point (mand)
+  fract_formula_julia_wf: { formula: true, seeds: true, pow: true, sets: [{ power: 2, xseed: -0.4, yseed: 0.6 }, { power: 4, max_iter: 50 }] },
+  fract_formula_mand_wf: { formula: true, seeds: false, pow: true, sets: [{ power: 3 }, { power: 5, max_iter: 40 }] },
 };
+// AbstractFractFormulaWFFunc.perform_formula on the table's postfix characters: a stack of complex numbers
+const FORMULA_STEP = (cx, cy) => `{
+      float stx[20], sty[20];
+      int sp = 0;
+      int fn = TABLEBI(tb, 0);
+      int fi = 0;
+      for (int guard = 0; guard < 200; guard++) {
+        if (fi >= fn) break;
+        float k = 0.0, pnt = 0.0;
+        bool number = false;
+        for (int g2 = 0; g2 < 100; g2++) {
+          int ch = fi < fn ? TABLEBI(tb, 2 + fi) : 0;
+          if (!(ch == 46 || (ch >= 48 && ch <= 57))) break;
+          number = true;
+          if (ch == 46) { pnt = 0.1; fi++; }
+          else if (pnt == 0.0) { k = k * 10.0 + (float)(ch - 48); fi++; }
+          else { k = k + pnt * (float)(ch - 48); fi++; pnt *= 0.1; }
+        }
+        if (number && sp < 20) { stx[sp] = k; sty[sp] = 0.0; sp++; }
+        int op = fi < fn ? TABLEBI(tb, 2 + fi) : 0;
+        fi++;
+        if (op == 122) { stx[sp] = x1; sty[sp] = y1; sp++; }
+        else if (op == 99) { stx[sp] = ${cx}; sty[sp] = ${cy}; sp++; }
+        else if (op == 105) { stx[sp] = 0.0; sty[sp] = 1.0; sp++; }
+        else if (op == 110) { stx[sp] = (float)pw; sty[sp] = 0.0; sp++; }
+        else if (op == 120) { stx[sp] = x1; sty[sp] = 0.0; sp++; }
+        else if (op == 121) { stx[sp] = 0.0; sty[sp] = y1; sp++; }
+        else if (op == 97) { stx[sp] = ${cx}; sty[sp] = 0.0; sp++; }
+        else if (op == 98) { stx[sp] = 0.0; sty[sp] = ${cy}; sp++; }
+        else if (op == 43 || op == 45 || op == 42 || op == 47 || op == 94) {
+          sp--; float hx = stx[sp], hy = sty[sp];
+          sp--; float ax = stx[sp], ay = sty[sp];
+          float rx = 0.0, ry = 0.0;
+          if (op == 43) { rx = ax + hx; ry = ay + hy; }
+          else if (op == 45) { rx = ax - hx; ry = ay - hy; }
+          else if (op == 42) { rx = hx * ax - hy * ay; ry = hx * ay + ax * hy; }
+          else if (op == 47) { float da = hx * hx + hy * hy; rx = (ax * hx + ay * hy) / da; ry = (ay * hx - ax * hy) / da; }
+          else {
+            // z ^ k: k the exponent's real part; a whole k below 2 or above 3 takes ^4 and multiplies on (JWildfire's)
+            float kk = hx;
+            if (kk == truncf(kk)) {
+              if (kk == 2.0) { rx = ax * ax - ay * ay; ry = 2.0 * ax * ay; }
+              else if (kk == 3.0) { rx = ax * ax * ax - 3.0 * ax * ay * ay; ry = 3.0 * ax * ax * ay - ay * ay * ay; }
+              else {
+                rx = ax * ax * ax * ax + ay * ay * ay * ay - 6.0 * ax * ax * ay * ay;
+                ry = 4.0 * ax * ay * (ax * ax - ay * ay);
+                for (int j = 4; j < 4096; j++) {
+                  if ((float)j >= kk) break;
+                  float xa = ax * rx - ay * ry;
+                  float ya = ax * ry + rx * ay;
+                  rx = xa; ry = ya;
+                }
+              }
+            } else {
+              float da = powf(ax * ax + ay * ay, kk / 2.0);
+              float v = ax == 0.0 ? (ay >= 0.0 ? 0.5 * M_PI : -0.5 * M_PI) : atan2f(ay, ax);
+              rx = da * cosf(v * kk); ry = da * sinf(v * kk);
+            }
+          }
+          stx[sp] = rx; sty[sp] = ry; sp++;
+        }
+        else if (op == 178) { sp--; float hx = stx[sp], hy = sty[sp]; stx[sp] = hx * hx - hy * hy; sty[sp] = 2.0 * hx * hy; sp++; }
+        else if (op == 179) { sp--; float hx = stx[sp], hy = sty[sp]; stx[sp] = hx * hx * hx - 3.0 * hx * hy * hy; sty[sp] = 3.0 * hx * hx * hy - hy * hy * hy; sp++; }
+      }
+      sp--;
+      x1 = stx[sp]; y1 = sty[sp];
+    }`;
 // the common options, checked on every one of them
 const COMMON = [
   { z_logscale: 1, z_fill: 0.5, scalez: 2.0, offsetz: 0.1, direct_color: 1 },
@@ -51,14 +123,16 @@ const COMMON = [
 
 for (const [name, v] of Object.entries(V)) {
   const P = (p) => `__${name}_${p}`;
-  const stepCode = v.pw
+  const stepCode = v.formula ? FORMULA_STEP(v.seeds ? 'p1' : 'sx', v.seeds ? 'p2' : 'sy')
+    : v.pw
     ? `if (pw == 2) { ${STEP[v.pw[0]]} } else if (pw == 3) { ${STEP[v.pw[1]]} } else if (pw == 4) { ${STEP[v.pw[2]]} } else { ${STEP[v.pw[3]]} }`
     : STEP[v.step];
   const fn = `${name}_iter`;
-  const src = `// ${name} (${name.replace(/_wf$/, '').replace(/^fract_/, 'Fract').replace(/^Fract(.)/, (m, c) => 'Fract' + c.toUpperCase())}WFFunc.java), normal mode: escape-time iteration from a random
+  const cls = { fract_formula_julia_wf: 'FractFormulaJuliaWFFunc', fract_formula_mand_wf: 'FractFormulaMandWFFunc' }[name];
+  const src = `// ${name} (${cls ? cls : name.replace(/_wf$/, '').replace(/^fract_/, 'Fract').replace(/^Fract(.)/, (m, c) => 'Fract' + c.toUpperCase()) + "WFFunc"}.java), normal mode: escape-time iteration from a random
 // start point, kept if its iteration count passes the clip limits. Generated by tools/jwf_more/make_gpu_fract.mjs from
 // the Java (AbstractFractWFFunc.transformIterate, Iterator.iterate / nextIteration).
-${[...v.sets, ...COMMON].map(s => '// set: ' + JSON.stringify(s)).join('\n')}
+${v.formula ? '// table\n' : ''}${[...v.sets, ...COMMON].map(s => '// set: ' + JSON.stringify(s)).join('\n')}
 __doHide = false;
 int maxIter = (int)${P('max_iter')};
 int mci = (int)${P('max_clip_iter')};
@@ -76,7 +150,7 @@ for (int i = 0; i < mci; i++) {
     x0 = (${P('xmax')} - ${P('xmin')}) * RANDFLOAT() + ${P('xmin')};
     y0 = (${P('ymax')} - ${P('ymin')}) * RANDFLOAT() + ${P('ymin')};
   }
-  iterCount = ${fn}(x0, y0, maxIter, ${v.seeds ? `${P('xseed')}, ${P('yseed')}` : '0.0, 0.0'}, ${v.pw ? `(int)${P('power')}` : '2'});
+  iterCount = ${fn}(x0, y0, maxIter, ${v.seeds ? `${P('xseed')}, ${P('yseed')}` : '0.0, 0.0'}, ${v.pw || v.pow ? `(int)${P('power')}` : '2'}${v.formula ? ', TBASE()' : ''});
   if ((cmax < 0 && iterCount >= (maxIter + cmax)) || (cmin > 0 && iterCount <= cmin)) {
     if (i == mci - 1) {
       hide = true;
@@ -119,7 +193,7 @@ if (hide) {
 }
 // helpers
 // Iterator.iterate: the iteration count (one more than the steps taken), bailing out at |z|^2 >= 4
-__device__ int ${fn}(float sx, float sy, int maxIter, float p1, float p2, int pw) {
+__device__ int ${fn}(float sx, float sy, int maxIter, float p1, float p2, int pw${v.formula ? ', int tb' : ''}) {
   float x1 = sx;
   float y1 = sy;
   float xs = 0.0;

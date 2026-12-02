@@ -44,7 +44,9 @@ export function variationNames() { return [...byName.keys()].filter(n => !INTERN
 // compile) has it translated as __init$0; `new C()` only runs the field initialisers
 export function constructVariation(C) {
   const inst = new C();
-  if (Object.prototype.hasOwnProperty.call(C.prototype, '__init$0') && C.prototype.__init$0.length === 0 && !INTERNAL.has(inst.getName())) inst.__init$0();
+  // (or inherits one: fract_formula_julia_wf / fract_formula_mand_wf get their initParams() from
+  // AbstractFractFormulaWFFunc's constructor, as Java's implicit super() runs it)
+  if (typeof C.prototype.__init$0 === 'function' && C.prototype.__init$0.length === 0 && !INTERNAL.has(inst.getName())) inst.__init$0();
   return inst;
 }
 export function createVariation(name) {
