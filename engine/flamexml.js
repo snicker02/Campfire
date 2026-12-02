@@ -430,7 +430,7 @@ function flameAttrsXML(f, appVersion) {
   return s;
 }
 
-export function flameToXML(f, appVersion = '0.10.4') {
+export function flameToXML(f, appVersion = '0.10.5') {
   if (f.layers.length === 1) {
     const L = f.layers[0];
     let s = `<flame${flameAttrsXML(f, appVersion)}>\n`;

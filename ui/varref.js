@@ -3,7 +3,7 @@
 // Search covers names, authors and variables; the current transform's variations are one tap away.
 import { el } from './widgets.js';
 
-const DATA = 'assets/sheets/variations.json?v=0.10.4';
+const DATA = 'assets/sheets/variations.json?v=0.10.5';
 let data = null, box = null, rowsEl = null, q = null, statusSel = null, countEl = null, chipsEl = null, exact = '';
 
 async function load() {
@@ -30,9 +30,9 @@ function build() {
   const table = el('table', { class: 'vrtable' },
     el('thead', {}, el('tr', {}, ...['Name', 'Author', 'GPU (JWF)', '3D', 'FX', 'Campfire', 'Version', '#', 'Variables'].map((h) => el('th', { text: h })))),
     rowsEl);
-  box = el('div', { class: 'vref', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'JWildfire variations sheet', hidden: true },
+  box = el('div', { class: 'vref', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Campfire/JWildfire variations sheet', hidden: true },
     el('div', { class: 'vrpanel' },
-      el('div', { class: 'vrhead' }, el('b', { text: 'JWildfire Variations' }), el('span', { class: 'muted vrfile', text: data.file }), dl, close),
+      el('div', { class: 'vrhead' }, el('b', { text: 'Campfire/JWildfire Variations' }), el('span', { class: 'muted vrfile', text: data.file }), dl, close),
       el('div', { class: 'vrbar' }, q, statusSel, countEl),
       chipsEl,
       el('div', { class: 'vrscroll' }, table)));
