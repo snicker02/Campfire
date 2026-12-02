@@ -17,6 +17,7 @@ export function newXForm(opts = {}) {
     color: 0,
     colorSymmetry: 0,
     colorType: null,            // null = JWF default (DIFFUSION for xforms, NONE for finals)
+    targetColor: [0, 0, 0],     // TARGET colour type: the colour points move towards (0..255, XForm.targetColor)
     opacity: 1,
     material: 0, materialSpeed: 0, // solid rendering: the material index each point takes (as colour / symmetry)
     coefs: identity6(),         // xyCoeff00 01 10 11 20 21

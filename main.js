@@ -20,7 +20,7 @@ import { traceContours, contoursSVG } from './engine/relief.js';
 import { COLOR_TYPES } from './engine/colortypes.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.9.4';
+const VERSION = '0.9.5';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -472,11 +472,24 @@ function buildXforms() {
     props.append(mr, ms);
   }
   // the colour types (DIFFUSION, NONE, CYCLIC and the v1.15 diffusion variants and patterns)
-  const ctOpts = [['', isF ? 'default (none)' : 'default (diffusion)'], ...COLOR_TYPES.map(c => [c, c.toLowerCase()])];
+  const CT_LABEL = { TARGET: 'target (colour)', TARGETG: 'target (gradient)' };
+  const ctOpts = [['', isF ? 'default (none)' : 'default (diffusion)'], ...COLOR_TYPES.map(c => [c, CT_LABEL[c] || c.toLowerCase()])];
   if (xf.colorType && !COLOR_TYPES.includes(xf.colorType)) ctOpts.push([xf.colorType, xf.colorType.toLowerCase() + ' (as diffusion)']);
-  const ctRow = selectRow('Color mode', ctOpts, () => xf.colorType || '', (v) => { xf.colorType = v || null; changed('render', true); });
-  ctRow.title = 'Diffusion variants (mirror, opposite, circular, lighten, darken, pingpong, contrast, geometric, quadratic): Color = target, Speed = how much of the old colour is kept. Patterns (radial, angular, spiral, checker, mosaic, voronoi): Color = phase, Speed = frequency';
+  const ctRow = selectRow('Color mode', ctOpts, () => xf.colorType || '', (v) => { const was = xf.colorType; xf.colorType = v || null; changed('render', true); if ((was === 'TARGET') !== (v === 'TARGET')) buildXforms(); });
+  ctRow.title = 'JWildfire: distance = the gradient at Color plus the distance this transform moves the point (times Symmetry + 1); target (colour) / target (gradient) = the point\'s colour moves towards a colour (Target colour, or the gradient at Color), Symmetry = how much of the old colour is kept. Diffusion variants (mirror, opposite, circular, lighten, darken, pingpong, contrast, geometric, quadratic): Color = target, Speed = how much of the old colour is kept. Patterns (radial, angular, spiral, checker, mosaic, voronoi): Color = phase, Speed = frequency';
   props.append(ctRow);
+  if (xf.colorType === 'TARGET') {
+    // XForm.targetColor (0..255)
+    const hx = (v) => Math.max(0, Math.min(255, v | 0)).toString(16).padStart(2, '0');
+    const tc = () => xf.targetColor || [0, 0, 0];
+    const inp = el('input', { type: 'color', value: '#' + tc().map(hx).join('') });
+    const read = () => [1, 3, 5].map(i => parseInt(inp.value.slice(i, i + 2), 16));
+    inp.addEventListener('input', () => { xf.targetColor = read(); changed('render', false); });
+    inp.addEventListener('change', () => { xf.targetColor = read(); changed('render', true); });
+    const tr = el('div', { class: 'row' }, el('label', { text: 'Target colour' }), inp);
+    tr.title = 'The colour this transform\'s points move towards (color type target)';
+    props.append(tr);
+  }
   buildAffine();
 }
 $('selLayer').addEventListener('change', () => { app.layerIdx = +$('selLayer').value; app.sel = { kind: 'x', i: 0 }; resetPalAdjust(); buildAll(); overlay.draw(); });

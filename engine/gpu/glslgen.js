@@ -97,6 +97,8 @@ export function gpuUnsupportedReason(flame) {
     for (const xf of [...L.xforms, ...L.finalXForms]) {
       const ct = xf.colorType;
       if (ct && !COLOR_TYPES.includes(ct)) bad.add('color type ' + ct);
+      // TARGET / TARGETG blend the point's RGB towards a colour, step by step: more than a walker carries
+      if (ct === 'TARGET' || ct === 'TARGETG') bad.add('color type ' + ct + ' (CPU only)');
       for (const v of xf.variations) {
         if (!v.amount && v.amount !== 0) continue;
         const n = resolveName(v.name);
@@ -223,6 +225,7 @@ function packXForm(xf, fin, arr, st) {
   // target (diffusion variants) or the phase (patterns) instead of c2
   if (isDiffusionVariant(colorType)) c2 = xf.color;
   else if (isPattern(colorType)) { c1 = 1; c2 = xf.color; }
+  else if (colorType === 'DISTANCE') { c1 = 1; c2 = xf.color; } // [37] = Color, the distance's starting index
   else if (colorType !== 'DIFFUSION') { c1 = 1; c2 = 0; }
   // XForm.material1 / material2: the walker's material moves like the colour (FlameIterator, solid rendering)
   const ms = Number(xf.materialSpeed) || 0;
@@ -445,6 +448,7 @@ function xformFunc(name, x, preserveZ) {
   if (ct === 'CYCLIC') lines.push(`  float aCol = c_fmod(T_col + ${P(b + 38)}, 1.0); if (aCol < 0.0) aCol += 1.0;`);
   else if (DV.includes(ct)) lines.push(`  float aCol = cf_diffuse(${DV.indexOf(ct)}, T_col, ${P(b + 36)}, ${P(b + 37)});`);
   else if (['RADIAL', 'ANGULAR', 'SPIRAL', 'CHECKER', 'MOSAIC', 'VORONOI'].includes(ct)) lines.push('  float aCol = T_col;');
+  else if (ct === 'DISTANCE') lines.push('  float aCol = T_col; float dOx = T_x, dOy = T_y, dOz = T_z;   // TransformationInitStep: oldx / oldy / oldz');
   else lines.push(`  float aCol = T_col * ${P(b + 36)} + ${P(b + 37)};`);
   // affine (XY, then YZ, then ZX, then the offsets — as XForm.transformPoint)
   lines.push(`  float x = T_x, y = T_y, z = T_z, nx, ny, nz;
@@ -485,7 +489,13 @@ function xformFunc(name, x, preserveZ) {
   // a direct colour (the dc_ variations) skips the gradient step, whatever the colour type, as on the CPU
   // (XForm.transformPoint: !rgbColor); it travels in T_rgb as -1 - (R * 65536 + G * 256 + B) (c_rgbpack)
   if (x.vars.some(v => v.g.rgb)) lines.push('  if (S_useRgb) T_rgb = c_rgbpack(S_cR, S_cG, S_cB); else {');
-  if (PT.includes(ct)) lines.push(`  T_col = cf_pattern(${PT.indexOf(ct)}, T_x, T_y, ${P(b + 37)}, ${P(b + 38)}); T_rgb = T_col;`);
+  // DISTANCE (TransformationDistanceColorStep): entry (int)((Color + distance moved * (Symmetry + 1)) * 254 + 0.5) % 256,
+  // as an index the plot shader reads back exactly (idx / 254); JWildfire would stop on a negative one: wrapped here
+  if (ct === 'DISTANCE') lines.push(`  { vec3 dd = vec3(T_x - dOx, T_y - dOy, T_z - dOz);
+    float v = (${P(b + 37)} + length(dd) * (${P(b + 38)} + 1.0)) * 254.0 + 0.5;
+    float t = isnan(v) ? 0.0 : v >= 2147483647.0 ? 255.0 : trunc(v);
+    T_rgb = (t - 256.0 * floor(t / 256.0)) / 254.0; }`);
+  else if (PT.includes(ct)) lines.push(`  T_col = cf_pattern(${PT.indexOf(ct)}, T_x, T_y, ${P(b + 37)}, ${P(b + 38)}); T_rgb = T_col;`);
   else if (ct === 'PINGPONG') lines.push('  T_rgb = cf_pingpong(S_pal);');
   else if (ct === 'CONTRAST') lines.push('  T_rgb = cf_contrast(S_pal);');
   else if (x.colorType !== 'NONE') lines.push('  T_rgb = max(S_pal, 0.0);'); // a negative index is entry 0 (CPU), and never reads as a direct colour

@@ -498,6 +498,31 @@ for (const st of GENERATORS) {
   ok(back.solidRendering && back.solidShadowType === 'FAST' && back.layers[0].xforms[0].material === 0.6 && back.layers[0].xforms[0].materialSpeed === 0.2 && back.solidLights.length === 2 && back.spatialOversampling === 2, 'solid: settings, lights, materials and transform material saved and read back');
 }
 
+// 7k) JWildfire's TARGET, TARGETG and DISTANCE colour types: transformPoint against TransformationInitStep +
+//     TransformationTargetColorStep / TransformationDistanceColorStep on seeded points (tools/harness/targetcolor,
+//     saved in tests/target_java_cases.jsonl.gz); in place (src = dst); .flame targetcolor; GPU support
+{
+  const { execFileSync } = await import('child_process');
+  try { const o = execFileSync(process.execPath, [new URL('../tools/harness/targetcolor/targetcheck.mjs', import.meta.url).pathname, new URL('./target_java_cases.jsonl.gz', import.meta.url).pathname], { encoding: 'utf8' }); ok(/"bad":0/.test(o), 'TARGET / TARGETG / DISTANCE colour steps match the Java: ' + o.trim()); }
+  catch (e) { ok(false, 'TARGET / TARGETG / DISTANCE colour steps: ' + (e.stdout || e.message).split('\n').slice(0, 4).join(' / ')); }
+  const { _compileXForm, _transformPoint } = await import('../engine/iterator.js');
+  const { newXForm, newFlame } = await import('../engine/flame.js');
+  const pal = new Float64Array(768).map((v, i) => (i * 37 % 256) * 200 / 256);
+  const layer = { getXForms: () => [], getFinalXForms: () => [], getPalette: () => [], getWeight: () => 1 };
+  const m = newXForm({ variations: [], post: [0.9, 0.1, 0.2, 1.1, 0.05, 0.4], colorType: 'DISTANCE', color: 0.2, colorSymmetry: 0.3, coefs: [0.7, 0.2, -0.1, 0.8, 0.3, -0.2] });
+  const xf = _compileXForm(m, false, {}, layer, new Set());
+  const a = new XYZPoint(), b = new XYZPoint(), c = new XYZPoint();
+  a.x = 0.4; a.y = -0.3; a.z = 0.1; a.color = 0.5; c.assign(a);
+  _transformPoint(xf, {}, a, b, pal); _transformPoint(xf, {}, c, c, pal);
+  ok(b.redColor === c.redColor && b.greenColor === c.greenColor && b.x === c.x && b.redColor > 0, 'DISTANCE: the distance from the incoming point also when transforming in place');
+  const fl = newFlame(); fl.layers[0].xforms = [newXForm({ colorType: 'TARGET', targetColor: [12, 200, 255], color: 0.4 }), newXForm({ colorType: 'TARGETG' }), newXForm({ colorType: 'DISTANCE' })];
+  const xml = flameToXML(fl), back = parseFlames(xml).flames[0].layers[0].xforms;
+  ok(/targetcolor="0\.047058823529411764 0\.7843137254901961 1"/.test(xml) && back[0].targetColor.join() === '12,200,255' && back[0].color === 0.4 && back[1].colorType === 'TARGETG' && back[2].colorType === 'DISTANCE', 'TARGET colour type: targetcolor written as JWildfire does and read back');
+  const G = await import('../engine/gpu/glslgen.js');
+  const only = (t) => { const g = newFlame(); g.layers[0].xforms = [newXForm({ colorType: t })]; return G.gpuUnsupportedReason(g); };
+  ok(only('DISTANCE') === null && /TARGET \(CPU only\)/.test(String(only('TARGET'))) && /TARGETG \(CPU only\)/.test(String(only('TARGETG'))), 'colour types on the GPU: DISTANCE yes, TARGET / TARGETG on the CPU');
+}
+
 // 8) variations written for JWildfire that aren't in its repository yet (tools/jwf_extra, translated by
 //    tools/j2js.mjs): same outputs as the Java classes (tests/extra_java_cases.jsonl.gz, tools/build_extra.sh);
 //    dynamic parameter lists and the ifs_tile spec resource round-trip through .flame
