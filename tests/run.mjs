@@ -264,6 +264,35 @@ for (const st of GENERATORS) {
   ok(/cam_pitch="0\.925/.test(xml) && !/cam_bank=/.test(xml) && Math.abs(back.camPitch - 53) < 1e-9 && Math.abs(back.camYaw - 10) < 1e-9 && Math.abs(back.camBank - 5) < 1e-9, 'camera angles are written in radians, as JWildfire reads them, and read back');
 }
 
+// 7g) the YZ and ZX affines (JWildfire's XY / YZ / ZX edit planes): one step through all six, as
+//     TransformationAffineFullStep / TransformationPostAffineStep compose them, and the .flame round trip
+{
+  const { _compileXForm, _transformPoint } = await import('../engine/iterator.js');
+  const { newXForm, newVariation } = await import('../engine/flame.js');
+  const m = newXForm({ weight: 1, variations: [newVariation('linear3D', 1)] });
+  m.coefs = [0.8, 0.1, -0.2, 0.9, 0.15, -0.1]; m.yz = [0.7, 0.3, -0.4, 0.6, 0.05, 0.2]; m.zx = [0.9, -0.25, 0.35, 0.75, -0.3, 0.12];
+  m.post = [1.1, 0.05, 0.1, 0.95, 0.02, 0.03]; m.yzPost = [0.85, -0.15, 0.2, 1.05, -0.07, 0.11]; m.zxPost = [0.95, 0.3, -0.1, 0.8, 0.04, -0.09];
+  const ctx = { random: () => 0.5, isPreserveZCoordinate: () => true, isPreview: () => false, getFrame: () => 1, getThreadId: () => 0 };
+  const rt = _compileXForm(m, false, ctx, { getXForms: () => [], getFinalXForms: () => [], getPalette: () => [], getWeight: () => 1 }, new Set());
+  const src = new XYZPoint(); src.x = 0.37; src.y = -0.21; src.z = 0.44; src.color = 0.5;
+  const dst = new XYZPoint();
+  _transformPoint(rt, ctx, src, dst, new Float64Array(768));
+  const step = (p, xy, yz, zx) => {
+    let [x, y, z] = p, n;
+    n = [xy[0] * x + xy[2] * y, xy[1] * x + xy[3] * y]; x = n[0]; y = n[1];
+    n = [yz[0] * y + yz[2] * z, yz[1] * y + yz[3] * z]; y = n[0]; z = n[1];
+    n = [zx[0] * x + zx[2] * z, zx[1] * x + zx[3] * z]; x = n[0]; z = n[1];
+    return [x + xy[4] + zx[4], y + xy[5] + yz[4], z + yz[5] + zx[5]];
+  };
+  const want = step(step([0.37, -0.21, 0.44], m.coefs, m.yz, m.zx), m.post, m.yzPost, m.zxPost);
+  ok(Math.abs(dst.x - want[0]) < 1e-12 && Math.abs(dst.y - want[1]) < 1e-12 && Math.abs(dst.z - want[2]) < 1e-12, `YZ / ZX affines and post affines as JWildfire applies them (${dst.x.toFixed(6)}, ${dst.y.toFixed(6)}, ${dst.z.toFixed(6)})`);
+  const f = parseFlames('<flame size="100 100"><xform weight="1" linear3D="1" coefs="1 0 0 1 0 0"/></flame>').flames[0];
+  Object.assign(f.layers[0].xforms[0], { yz: m.yz, zx: m.zx, yzPost: m.yzPost, zxPost: m.zxPost });
+  const xml = flameToXML(f, '0.9.0');
+  const g = parseFlames(xml).flames[0].layers[0].xforms[0];
+  ok(/yzCoefs="0\.7 0\.3/.test(xml) && /zxPost=/.test(xml) && ['yz', 'zx', 'yzPost', 'zxPost'].every(k => g[k].every((v, i) => Math.abs(v - m[k][i]) < 1e-12)), 'yzCoefs / yzPost / zxCoefs / zxPost written and read back (JWildfire\'s attribute names)');
+}
+
 // 8) variations written for JWildfire that aren't in its repository yet (tools/jwf_extra, translated by
 //    tools/j2js.mjs): same outputs as the Java classes (tests/extra_java_cases.jsonl.gz, tools/build_extra.sh);
 //    dynamic parameter lists and the ifs_tile spec resource round-trip through .flame

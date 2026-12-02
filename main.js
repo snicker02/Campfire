@@ -17,7 +17,7 @@ import { traceContours, contoursSVG } from './engine/relief.js';
 import { COLOR_TYPES } from './engine/colortypes.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.8.9';
+const VERSION = '0.9.0';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -28,6 +28,7 @@ const app = {
   sel: { kind: 'x', i: 0 },
   showTriangles: false,
   editPost: false,
+  editPlane: 'XY',             // which 2D slice of the 3D affine the triangles and fields edit (JWildfire's XY / YZ / ZX)
   triMode: 'move',
   paused: false,
   history: [], hpos: -1,
@@ -35,6 +36,16 @@ const app = {
   previewQ: 50, previewRes: 1,
 };
 app.layer = () => app.flame.layers[Math.min(app.layerIdx, app.flame.layers.length - 1)];
+// The affine being edited: JWildfire keeps three 2D affines per transform, applied in turn (XY, then YZ on (y, z),
+// then ZX on (x, z)), each with a pre and a post version; the XY / YZ / ZX buttons pick which one the triangles edit
+const PLANE_KEYS = { XY: ['coefs', 'post'], YZ: ['yz', 'yzPost'], ZX: ['zx', 'zxPost'] };
+const PLANE_AXES = { XY: ['x', 'y'], YZ: ['y', 'z'], ZX: ['x', 'z'] };
+app.affOf = (xf) => {
+  const k = PLANE_KEYS[app.editPlane][app.editPost ? 1 : 0];
+  if (!Array.isArray(xf[k]) || xf[k].length < 6) xf[k] = identity6();
+  return xf[k];
+};
+app.planeAxes = () => PLANE_AXES[app.editPlane];
 app.curXf = () => {
   const L = app.layer();
   const list = app.sel.kind === 'f' ? L.finalXForms : L.xforms;
@@ -463,9 +474,10 @@ function buildAffine() {
   affineRows = [];
   const xf = app.curXf();
   if (!xf) return;
-  const c = () => app.editPost ? xf.post : xf.coefs;
-  const labels = [['X', 0, 1], ['Y', 2, 3], ['O', 4, 5]];
-  box.append(el('span'), el('span', { text: 'x' }), el('span', { text: 'y' }));
+  const c = () => app.affOf(xf);
+  const [a1, a2] = app.planeAxes();
+  const labels = [[a1.toUpperCase(), 0, 1], [a2.toUpperCase(), 2, 3], ['O', 4, 5]];
+  box.append(el('span'), el('span', { text: a1 }), el('span', { text: a2 }));
   for (const [lab, a, b] of labels) {
     box.append(el('span', { text: lab }));
     for (const idx of [a, b]) {
@@ -480,13 +492,18 @@ function buildAffine() {
 }
 function refreshAffine() {
   const xf = app.curXf(); if (!xf) return;
-  const c = app.editPost ? xf.post : xf.coefs;
+  const c = app.affOf(xf);
   for (const [inp, idx] of affineRows) if (document.activeElement !== inp) inp.value = fmtNum(c[idx], 7);
 }
 $('cbPost').addEventListener('change', () => { app.editPost = $('cbPost').checked; buildAffine(); overlay.draw(); });
+document.querySelectorAll('#editPlane button').forEach(b => b.addEventListener('click', () => {
+  app.editPlane = b.dataset.p;
+  document.querySelectorAll('#editPlane button').forEach(x => x.classList.toggle('on', x === b));
+  buildAffine(); overlay.draw();
+}));
 document.querySelectorAll('[data-aff]').forEach(b => b.addEventListener('click', () => {
   const xf = app.curXf(); if (!xf) return;
-  const c = app.editPost ? xf.post : xf.coefs;
+  const c = app.affOf(xf);
   const op = b.dataset.aff;
   const rot = (deg) => { const a = deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a); const n = [c[0] * ca - c[1] * sa, c[0] * sa + c[1] * ca, c[2] * ca - c[3] * sa, c[2] * sa + c[3] * ca]; c[0] = n[0]; c[1] = n[1]; c[2] = n[2]; c[3] = n[3]; };
   if (op === 'rotL') rot(-15); else if (op === 'rotR') rot(15);

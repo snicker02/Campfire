@@ -38,7 +38,7 @@ export class Overlay {
   local(e) { const r = this.cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
 
   // ------------------------------------------------------------ drawing
-  coefsOf(xf) { return this.app.editPost ? xf.post : xf.coefs; }
+  coefsOf(xf) { return this.app.affOf(xf); }
   // JWildfire draws triangles in Apophysis's layout (FlamePanel / AbstractControlShape.affineTransformedX/Y):
   // O = (c20, c21) and X = O + (c00, c01) sit where they act on the image, but the Y corner is O - (c10, c11),
   // so an identity transform shows Y pointing up. Same here, so triangles look and drag like JWildfire's.
@@ -81,7 +81,7 @@ export class Overlay {
       for (const [k, p] of Object.entries(P)) {
         g.beginPath(); g.arc(p[0], p[1], r, 0, Math.PI * 2);
         g.fillStyle = k === 'O' ? col : '#111'; g.fill(); g.strokeStyle = col; g.stroke();
-        if (isSel) { g.fillStyle = '#fff'; g.font = '11px system-ui'; g.fillText(k, p[0] + 8, p[1] - 6); }
+        if (isSel) { g.fillStyle = '#fff'; g.font = '11px system-ui'; g.fillText(k === 'O' ? 'O' : this.app.planeAxes()[k === 'X' ? 0 : 1].toUpperCase(), p[0] + 8, p[1] - 6); }
       }
       g.fillStyle = col; g.font = (isSel ? 'bold ' : '') + '12px system-ui';
       g.fillText((it.kind === 'f' ? 'F' : '') + (it.i + 1), (P.O[0] + P.X[0] + P.Y[0]) / 3 - 4, (P.O[1] + P.X[1] + P.Y[1]) / 3 + 4);
