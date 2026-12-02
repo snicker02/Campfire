@@ -742,6 +742,29 @@ for (const st of GENERATORS) {
   ok(Math.abs(t[0] - 4 * Math.PI) < 1e-5, 'inversion table: the rhodonea\'s period (5/2: 4 pi)');
 }
 
+// 7t) the editing grid (0.10.7): snapping in flame units
+{
+  const G = await import('../ui/grid.js');
+  const M = { ppu: 200, W: 800, H: 600, toW: (sx, sy) => [(sx - 400) / 200, (sy - 300) / 200], P: (x, y) => [x * 200 + 400, y * 200 + 300] };
+  const g = G.gridOf({ ...G.GRID_DEFAULTS, on: true, type: 'square', size: 1, sub: 4 });
+  const r = G.gridSnap(g, 0.5, 0.26, 0.24, M);
+  ok(Math.abs(r.x - 0.25) < 1e-12 && Math.abs(r.y - 0.25) < 1e-12, 'grid: a point near a node snaps onto it');
+  const far = G.gridSnap(g, 0.5, 0.125, 0.125, M);
+  ok(far.x === 0.125 && far.y === 0.125, 'grid: out of reach, no pull');
+  ok(Math.abs(G.snapAngle(g, 0.5, 44 * Math.PI / 180) - Math.PI / 4) < 1e-12 && G.snapAngle(g, 0, 0.3) === 0.3, 'grid: rotation snaps to 15° steps within the tolerance');
+  ok(Math.abs(G.snapLength(g, 0.5, 0.74, M) - 0.75) < 1e-12, 'grid: scaling snaps to the spacing');
+  let fine = true;
+  for (const [t] of G.GRID_TYPES) {
+    const gt = G.gridOf({ ...G.GRID_DEFAULTS, on: true, type: t, angle: 17 });
+    const tg = G.gridSnapTargets(gt, 0.37, -0.81, M);
+    if (!tg.points.length || [...tg.points, ...tg.lines.flatMap(l => l.pts)].some(p => !isFinite(p.x) || !isFinite(p.y))) fine = false;
+    const sn = G.gridSnap(gt, 1, 0.37, -0.81, M);
+    if (!isFinite(sn.x) || !isFinite(sn.y)) fine = false;
+  }
+  ok(fine, 'grid: every type gives finite snap targets');
+  ok(G.gridOf({ on: false }) === null, 'grid: off');
+}
+
 // 8) variations written for JWildfire that aren't in its repository yet (tools/jwf_extra, translated by
 //    tools/j2js.mjs): same outputs as the Java classes (tests/extra_java_cases.jsonl.gz, tools/build_extra.sh);
 //    dynamic parameter lists and the ifs_tile spec resource round-trip through .flame
