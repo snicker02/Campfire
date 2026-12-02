@@ -9,7 +9,11 @@ for (const [key, an, pv, formula] of tsv) {
   const P = pv.split(',').map(Number);
   let js;
   try {
-    const f = compileFormula(formula, args);
+    // knots3D / sattractor3D: their code declares pi and param_a..param_h (compileJavaMethods compiles it bare)
+    const eight = /^(Knots3D|SAttractor3D)\//.test(key);
+    const PN = ['param_a', 'param_b', 'param_c', 'param_d', 'param_e', 'param_f', 'param_g', 'param_h'];
+    const g = eight ? compileFormula(formula, [...args, 'pi', ...PN], { bare: true }) : null;
+    const f = eight ? (...a) => g(...a.slice(0, args.length), Math.PI, ...a[args.length]) : compileFormula(formula, args);
     js = [];
     for (let k = 0; k < 24; k++) {
       const a = -2.3 + 0.21 * k, b = 1.7 - 0.13 * k, c = 0.4 + 0.07 * k * (k % 3 - 1);

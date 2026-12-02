@@ -7,7 +7,7 @@ public class PlotDump {
     return String.valueOf(o);
   }
   public static void main(String[] a) throws Exception {
-    String[] types = {"ParPlot2D", "YPlot2D", "YPlot3D", "PolarPlot2D", "PolarPlot3D", "IsoSFPlot3D"};
+    String[] types = {"ParPlot2D", "YPlot2D", "YPlot3D", "PolarPlot2D", "PolarPlot3D", "IsoSFPlot3D", "Knots3D", "SAttractor3D"};
     StringBuilder out = new StringBuilder("{\n");
     for (int t = 0; t < types.length; t++) {
       Class<?> c = Class.forName("org.jwildfire.create.tina.variation.plot." + types[t] + "WFFuncPresets");

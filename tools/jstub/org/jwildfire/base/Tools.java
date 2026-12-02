@@ -13,4 +13,20 @@ public class Tools {
   // (and `new Random()` by new Random(harnessRandomSeed()): j2jsrt's Random() seeds itself from Math.random() this way)
   public static long harnessRandomSeed() { return (long) Math.floor(harnessRandom() * 281474976710656.0); }
   public static int randomInt(int bound) { return (int) (harnessRandom() * bound); } // validation harness: seeded (JWildfire: new Random().nextInt)
+  // JWildfire's: a text resource beside a class, line by line (the plot presets knots3D / sattractor3D read)
+  // (tools/build_plots.sh puts its own in place of this one, up to the end marker)
+  public static String getRessourceAsString(Class<?> parent, String ressource) throws Exception {
+    try (java.io.InputStream is = parent.getResourceAsStream(ressource)) {
+      StringBuffer content = new StringBuffer();
+      String lineFeed = System.getProperty("line.separator");
+      String line;
+      java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(is, "utf-8"));
+      while ((line = in.readLine()) != null) {
+        content.append(line).append(lineFeed);
+      }
+      in.close();
+      return content.toString();
+    }
+  }
+  // getRessourceAsString end
 }

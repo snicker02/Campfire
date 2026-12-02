@@ -1,6 +1,7 @@
 // render-worker.js — runs FlameIterator in a loop and ships histogram deltas to the main thread.
 import { FlameIterator } from './iterator.js';
 import { registerImages } from './variations/images.js';
+import { missingTexts, ensureFlameMeshes } from './variations/meshes.js';
 
 let gen = -1, it = null, acc = null, running = false, spare = [];
 let lastPost = 0, postEvery = 120, maxPost = 600, chunk = 20000, samplesSincePost = 0;
@@ -46,6 +47,13 @@ self.onmessage = (e) => {
   const m = e.data;
   if (m.type === 'start') {
     gen = m.gen;
+    // JWildfire's own meshes (obj_mesh_primitive_wf, lsystem3D_js's presets) are fetched here before the first start
+    // that needs them; the start goes on once they're in (or failed: the variation's default mesh)
+    if (!m.meshesReady && missingTexts(m.flame).length) {
+      running = false;
+      ensureFlameMeshes(m.flame).catch(() => false).then(() => { if (gen === m.gen) self.onmessage({ data: { ...m, meshesReady: true } }); });
+      return;
+    }
     try {
       registerImages(m.images);
       it = new FlameIterator(m.flame, m.width, m.height, m.seed, m.solid ? { solid: m.solid } : {});

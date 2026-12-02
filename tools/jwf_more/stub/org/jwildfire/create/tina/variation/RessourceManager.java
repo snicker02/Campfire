@@ -21,6 +21,7 @@ public class RessourceManager {
   private static final Map<String, Object> ressourceMap = new HashMap<String, Object>();
 
   public static void clearAll() {
+    textMap.clear();
     imageMapByName.clear();
     imageMapByHash.clear();
     ressourceMap.clear();
@@ -73,6 +74,58 @@ public class RessourceManager {
     java.net.URL url = ClassLoader.getSystemResource(pKey);
     if (url == null) throw new java.io.FileNotFoundException(pKey);
     return decode(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(url.toURI())));
+  }
+
+  // texts: OBJ files the user loaded (by file name) and JWildfire's bundled ones (by class path from org/jwildfire/ on).
+  // In the browser engine/variations/meshes.js hands them in ahead of the render (fetching is asynchronous); the test
+  // harness reads bundled ones from the class path and a user's from the disk (never reached in the browser).
+  private static final Map<String, String> textMap = new HashMap<String, String>();
+
+  public static void addText(String pName, String pText) {
+    textMap.put(pName, pText);
+  }
+
+  public static boolean hasText(String pName) {
+    return pName != null && textMap.get(pName) != null;
+  }
+
+  /** An OBJ file the user loaded, by its file name; a file that isn't there throws (the variation's default mesh). */
+  public static String getObjText(String pFilename) throws Exception {
+    if (pFilename == null || pFilename.length() == 0) {
+      throw new IllegalStateException();
+    }
+    String res = textMap.get(pFilename);
+    if (res == null) {
+      res = loadFileText(pFilename);
+      textMap.put(pFilename, res);
+    }
+    return res;
+  }
+
+  /** A text file that ships with JWildfire, by its class path (from "org/jwildfire/" on). */
+  public static String getBundledText(String pPath) throws Exception {
+    int p = pPath.indexOf("org/jwildfire/");
+    String key = p >= 0 ? pPath.substring(p) : pPath;
+    String res = textMap.get(key);
+    if (res == null) {
+      res = loadBundledText(key);
+      textMap.put(key, res);
+    }
+    return res;
+  }
+
+  // the test harness's class-path reader (never reached in the browser)
+  private static String loadBundledText(String pKey) throws Exception {
+    java.net.URL url = ClassLoader.getSystemResource(pKey);
+    if (url == null) throw new java.io.FileNotFoundException(pKey);
+    return loadFileText(java.nio.file.Paths.get(url.toURI()).toString());
+  }
+
+  // the test harness's file reader
+  private static String loadFileText(String pFilename) throws Exception {
+    java.io.File f = new java.io.File(pFilename);
+    if (!f.exists()) throw new java.io.FileNotFoundException(pFilename);
+    return new String(java.nio.file.Files.readAllBytes(f.toPath()), "ISO-8859-1");
   }
 
   public static void addImageByHash(int pHashCode, WFImage img) {

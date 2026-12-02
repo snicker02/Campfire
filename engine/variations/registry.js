@@ -6,6 +6,7 @@ import { QuadCFFunc, setQuadFactory } from './quadcf.js';
 import { SUBFLAME_CLASSES } from './subflame.js';
 import { EXTRA_CLASSES as MORE_ALL, MORE_VALIDATED } from './morevars.js';
 import { resourceValue, resourceText } from './images.js';
+import './meshes.js'; // the mesh variations' texts and knots3D / sattractor3D's formula compiler and presets (hooks into morevars.js)
 // morevars.js: the JWildfire variations tools/j2js.mjs translates (with the js.glsl helpers), checked against the
 // compiled Java by tools/jwf_more/build.mjs; only the validated classes are registered
 const MORE = Object.fromEntries(MORE_VALIDATED.map(c => [c, MORE_ALL[c]]));
@@ -39,9 +40,16 @@ for (const C of [POSTSYM.PostSymmetryGroupWFFunc, POSTSYM.ConformalMapWFFunc]) {
 export const INTERNAL_CLASSES = { PostSymmetryGroupWFFunc: POSTSYM.PostSymmetryGroupWFFunc, ConformalMapWFFunc: POSTSYM.ConformalMapWFFunc };
 export function isInternalVariation(name) { return INTERNAL.has(name); }
 export function variationNames() { return [...byName.keys()].filter(n => !INTERNAL.has(n)).sort(); }
+// a JWildfire variation whose own no-arg constructor does work (knots3D, sattractor3D: random preset, formula
+// compile) has it translated as __init$0; `new C()` only runs the field initialisers
+export function constructVariation(C) {
+  const inst = new C();
+  if (Object.prototype.hasOwnProperty.call(C.prototype, '__init$0') && C.prototype.__init$0.length === 0 && !INTERNAL.has(inst.getName())) inst.__init$0();
+  return inst;
+}
 export function createVariation(name) {
   const C = byName.get(resolveName(name));
-  return C ? new C() : null;
+  return C ? constructVariation(C) : null;
 }
 setQuadFactory(createVariation);
 

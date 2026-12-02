@@ -9,6 +9,7 @@ import { buildSolid } from './ui/solidpanel.js';
 import { QUADS, QUAD_LABELS, QUAD_NAME, parseSub, subText, QUAD_COLOR_DEFAULTS } from './engine/variations/quadcf.js';
 import { variationNames, variationInfo, defaultParams, variationCount, hasVariation, resolveName, createVariation, newVariationState, variationResources, applyResources, isDynamicVariation } from './engine/variations/registry.js';
 import { ensureFlameImages, flameUsesImages, imageInfo, fileToHex, resType, loadNamedImage, namedImageInfo, IMAGE_RES, IMAGE_NAME_RES } from './engine/variations/images.js';
+import { loadObjFile, objInfo, MESH_PRIMITIVES, OBJ_RES } from './engine/variations/meshes.js';
 import { SCRIPT_LIST } from './engine/scripts/list.js';
 import { GENERATOR_LIST, SYMMETRY_LIST, GRADIENT_LIST } from './engine/randgen/list.js';
 import { GENERATORS, goodRandomFlame, mutateFlame, fitView, randomPalette, PALETTE_PRESETS, presetPalette, NICE, randomVariation } from './engine/random.js';
@@ -20,7 +21,7 @@ import { traceContours, contoursSVG } from './engine/relief.js';
 import { COLOR_TYPES } from './engine/colortypes.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.9.6';
+const VERSION = '0.9.7';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -612,6 +613,9 @@ function buildVars() {
     if (resolveName(v.name) === QUAD_NAME) { buildQuadCard(card, v); box.append(card); return; }
     const inst = info ? syncVariation(v) : null; // also fills v.res for the formula variations
     const formulaVar = !!(inst && inst.isFormulaRessource);
+    // text resources beside a preset parameter (knots3D / sattractor3D's formulas, lsystem3D_js's grammar): the preset
+    // loads them, and an edited one goes in after the parameters (JWildfire then unlinks the preset)
+    const textPreset = !!(inst && inst.getRessourceNames && inst.getRessourceNames() && inst.getRessourceNames().some(rn => resType(inst, rn) === 'BYTEARRAY') && inst.getParameterNames().some(n => /^preset_?id$/i.test(n)));
     if (formulaVar) {
       // the plot variations' formulas: Java expressions over their own variables (see formulaArgs())
       const err = el('div', { class: 'muted ferr' });
@@ -634,6 +638,7 @@ function buildVars() {
       const rnames = inst.getRessourceNames();
       if (rnames.some(rn => [IMAGE_RES, IMAGE_NAME_RES].includes(resType(inst, rn)))) { buildImageRows(card, v, inst); }
       for (const rn of rnames) {
+        if (resType(inst, rn) === OBJ_RES) { buildObjRow(card, v, rn); continue; }
         if ([IMAGE_RES, IMAGE_NAME_RES, 'HREF', 'REFERENCE', 'FLAME_FILENAME'].includes(resType(inst, rn))) continue;
         // a sub-flame variation's flame: load one from a file, or take the flame being edited (its XML)
         if (rn === 'flame' && SUBFLAME_VARS.has(v.name)) {
@@ -655,7 +660,7 @@ function buildVars() {
         ta.value = (v.res && v.res[rn]) || '';
         ta.addEventListener('change', () => {
           v.res = { ...(v.res || {}), [rn]: ta.value };
-          syncVariation(v);
+          syncVariation(v, textPreset);
           buildVars(); changed('render', true);
         });
         card.append(el('label', { class: 'frow' }, el('span', { text: rn }), ta));
@@ -672,8 +677,9 @@ function buildVars() {
         const span = Math.max(1, Math.abs(cur) * 2);
         const set = (val, fin) => {
           v.params[p.name] = val;
-          // a preset id loads that preset's formulas and ranges; editing a range unlinks the preset
-          if (formulaVar && fin) { syncVariation(v); buildVars(); }
+          // a preset id loads that preset's formulas and ranges; editing a range unlinks the preset (the plot
+          // variations; knots3D, sattractor3D and lsystem3D_js load their formulas / grammar the same way)
+          if ((formulaVar || (textPreset && /^preset_?id$/i.test(p.name))) && fin) { syncVariation(v); buildVars(); }
           else if (dyn && fin && inst.dynamicParameterExpansion(p.name)) { syncVariation(v); buildVars(); }
           else if (fin && syncLinked(v, p.name)) buildVars();
           changed('render', fin);
@@ -681,6 +687,11 @@ function buildVars() {
         const smin = p.name === 'preset_id' ? -1 : isInt ? Math.min(-10, Math.floor(cur) - 5) : -span;
         const smax = p.name === 'preset_id' && formulaVar ? inst.presetCount() - 1 : isInt ? Math.max(10, Math.ceil(cur) + 5) : span;
         card.append(numRow(p.name, { get: () => v.params[p.name], set, int: isInt, step: isInt ? 1 : 0.01, slider: true, smin, smax }));
+        // obj_mesh_primitive_wf: which of JWildfire's shapes the number picks
+        if (v.name === 'obj_mesh_primitive_wf' && p.name === 'primitive') {
+          const i = Math.trunc(v.params.primitive);
+          card.append(el('div', { class: 'muted', text: i >= 0 && i < MESH_PRIMITIVES.length ? `${i}: ${MESH_PRIMITIVES[i]} (0 – ${MESH_PRIMITIVES.length - 1}: ${MESH_PRIMITIVES.join(', ')})` : `no such primitive: a cube (0 – ${MESH_PRIMITIVES.length - 1})` }));
+        }
       }
     }
     box.append(card);
@@ -784,6 +795,27 @@ function buildImageRows(card, v, inst) {
     const clear = el('button', { text: 'Clear', disabled: name ? null : true, onclick: () => { v.res = { ...(v.res || {}), [rn]: '' }; done(); } });
     card.append(el('div', { class: 'row' }, el('label', { text: rn.replace(/_filename$/, '') }), el('span', { class: 'muted', text: what }), load, clear));
   }
+}
+// an OBJ file a mesh variation reads (obj_mesh_wf, dla3d_wf's node and junction meshes): the flame keeps only its
+// file name, as JWildfire's; Load reads the file for this session (engine/variations/meshes.js)
+function buildObjRow(card, v, rn) {
+  const name = v.res && v.res[rn];
+  const oi = name ? objInfo(name) : null;
+  const what = !name ? 'none (a cube)' : oi ? `${name}: ${oi.vertices} vertices, ${oi.faces} faces` : `${name} (not loaded: a cube)`;
+  const tip = !name ? 'No OBJ file: JWildfire\'s default cube' : oi ? `${name}: ${oi.vertices} vertices, ${oi.faces} faces. Kept for this session only: the flame saves just the file name, as JWildfire does` : `${name} isn't loaded in this session: load it (until then the variation uses a cube)`;
+  const load = el('button', { text: 'Load…', title: 'Pick an OBJ mesh file; the flame keeps only its file name, as in JWildfire', onclick: () => {
+    const fi = el('input', { type: 'file', accept: '.obj,text/plain' });
+    fi.addEventListener('change', async () => {
+      const file = fi.files[0]; if (!file) return;
+      try { await loadObjFile(file.name, file); } catch (e) { toast('Can\'t read ' + file.name); return; }
+      v.res = { ...(v.res || {}), [rn]: file.name };
+      syncVariation(v); buildVars(); changed('render', true);
+    });
+    fi.click();
+  } });
+  const clear = el('button', { text: 'Clear', disabled: name ? null : true, onclick: () => { v.res = { ...(v.res || {}), [rn]: '' }; syncVariation(v); buildVars(); changed('render', true); } });
+  card.append(el('div', { class: 'row' }, el('label', { text: rn.replace(/_filename$/, '').replace(/_/g, ' ') }), load, clear),
+    el('div', { class: 'muted', text: what, title: tip, style: 'margin:-2px 0 4px 98px;font-size:12px;overflow-wrap:anywhere' }));
 }
 // the variations that run a flame of their own (engine/variations/subflame.js)
 const SUBFLAME_VARS = new Set(['subflame_wf', 'pre_subflame_wf', 'ringsubflame', 'glynns3subfl']);

@@ -77,15 +77,17 @@ function tokenize(src) {
 
 // compile one Java expression. vars: names of the double arguments (e.g. ['u', 'v']).
 // Returns (args..., params) => number, where params = [param_a .. param_f].
-export function compileFormula(expr, vars) {
+// opts.bare: no param_a..param_f / pi from P (the caller declares every name in vars); opts.types: a name's Java type
+// ('int' or 'double', default double)
+export function compileFormula(expr, vars, opts = {}) {
   const toks = tokenize(String(expr || '').replace(/;\s*$/, ''));
   if (!toks.length) fail('empty formula');
   let p = 0;
   const peek = (k = 0) => toks[p + k];
   const isOp = (v, k = 0) => { const t = peek(k); return t && t.k === 'op' && t.v === v; };
   const expect = (v) => { if (!isOp(v)) fail(`expected "${v}"`); p++; };
-  const LOCALS = new Map(vars.map(v => [v, D]));
-  for (const n of ['param_a', 'param_b', 'param_c', 'param_d', 'param_e', 'param_f', 'pi']) LOCALS.set(n, D);
+  const LOCALS = new Map(vars.map(v => [v, opts.types && opts.types[v] === 'int' ? I : D]));
+  if (!opts.bare) for (const n of ['param_a', 'param_b', 'param_c', 'param_d', 'param_e', 'param_f', 'pi']) LOCALS.set(n, D);
   const num = (e) => { if (e.type === 'bool') fail('number expected'); return e; };
   const asD = (e) => num(e).code;
 
@@ -195,13 +197,67 @@ export function compileFormula(expr, vars) {
   const e = ternary();
   if (p < toks.length) fail(`unexpected "${peek().v}"`);
   if (e.type === 'bool') fail('formula gives true / false, not a number');
-  const body = `const v_pi = ${Math.PI}; const [v_param_a, v_param_b, v_param_c, v_param_d, v_param_e, v_param_f] = P; return ${e.code};`;
+  const body = opts.bare ? `return ${e.code};` : `const v_pi = ${Math.PI}; const [v_param_a, v_param_b, v_param_c, v_param_d, v_param_e, v_param_f] = P; return ${e.code};`;
   // eslint-disable-next-line no-new-func
   const f = new Function('R', ...vars.map(v => 'v_' + v), 'P', body);
   return (...a) => f(RT, ...a);
 }
 
 export { FormulaError };
+
+// The class bodies knots3D and sattractor3D compile with janino (Knots3DFormulaEvaluator /
+// SAttractor3DFormulaEvaluator.compile): `import static ...MathLib.*;` then methods
+//   public double NAME(int|double a, ...) { double v = EXPR; ... return EXPR; }
+// Each statement's expression compiles with compileFormula, with the names declared so far in scope. Returns
+// { NAME: (...args) => number }; anything else in the code throws, as a janino compile error does.
+export function compileJavaMethods(code) {
+  let src = String(code).replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
+  src = src.replace(/^\s*import\s+static\s+org\.jwildfire\.base\.mathlib\.MathLib\.\*\s*;/m, ' ');
+  const out = {};
+  const re = /public\s+double\s+(\w+)\s*\(([^)]*)\)\s*\{/g;
+  let m, last = 0;
+  while ((m = re.exec(src))) {
+    if (src.slice(last, m.index).trim()) fail('unexpected code: ' + src.slice(last, m.index).trim().slice(0, 40));
+    // the method body: up to its matching brace
+    let depth = 1, i = re.lastIndex;
+    for (; i < src.length && depth; i++) { if (src[i] === '{') depth++; else if (src[i] === '}') depth--; }
+    if (depth) fail('missing }');
+    const body = src.slice(re.lastIndex, i - 1);
+    last = re.lastIndex = i;
+    const names = [], types = {};
+    for (const p of m[2].split(',').map(x => x.trim()).filter(Boolean)) {
+      const pm = p.match(/^(int|double)\s+(\w+)$/);
+      if (!pm) fail('parameter ' + p);
+      names.push(pm[2]); types[pm[2]] = pm[1];
+    }
+    const nArgs = names.length;
+    const steps = [];
+    let ret = null;
+    for (const st of body.split(';').map(x => x.trim()).filter(Boolean)) {
+      if (ret) fail('code after return');
+      let sm;
+      if ((sm = st.match(/^(int|double)\s+(\w+)\s*=\s*([\s\S]+)$/))) {
+        const f = compileFormula(sm[3], names.slice(), { bare: true, types: { ...types } });
+        steps.push(f); names.push(sm[2]); types[sm[2]] = sm[1];
+      } else if ((sm = st.match(/^return\b([\s\S]+)$/))) ret = compileFormula(sm[1], names.slice(), { bare: true, types: { ...types } });
+      else fail('statement ' + st.slice(0, 40));
+    }
+    if (!ret) fail('missing return');
+    const isInt = names.map(n => types[n] === 'int');
+    out[m[1]] = (...a) => {
+      const vals = a.slice(0, nArgs);
+      for (let k = 0; k < nArgs; k++) if (isInt[k]) vals[k] = vals[k] | 0;
+      for (let k = 0; k < steps.length; k++) {
+        let v = steps[k](...vals);
+        if (isInt[nArgs + k]) v = RT.toInt(v) | 0;
+        vals.push(v);
+      }
+      return ret(...vals);
+    };
+  }
+  if (src.slice(last).trim()) fail('unexpected code: ' + src.slice(last).trim().slice(0, 40));
+  return out;
+}
 
 // JEP-style constant expressions in the preset files ("2.0 * pi") — same compiler, no variables
 export function evalConst(expr) { return compileFormula(expr, [])([0, 0, 0, 0, 0, 0]); }

@@ -42,16 +42,25 @@ const read = (p) => { if (!srcCache.has(p)) srcCache.set(p, fs.readFileSync(p, '
 // Campfire's own versions in tools/jwf_more/stub come first (RessourceManager, GradientCreator); tools/jstub's
 // RenderColor is JWildfire's
 const STUB_ROOT = path.join(here, 'stub'), JSTUB = path.join(root, 'tools/jstub');
+// JS-only replacements (tools/jwf_more/jsonly): classes the JavaScript gets in place of JWildfire's while the Java it is
+// checked against keeps JWildfire's (the janino formula compilers and the preset store of knots3D / sattractor3D,
+// whose JavaScript versions are filled in at run time by engine/variations/meshes.js)
+const JSONLY = path.join(here, 'jsonly');
+let jsMode = false;
 const fileOf = (pkg, c) => {
-  for (const r of [STUB_ROOT, src, JSTUB]) {
-    if (r === STUB_ROOT && /^org\.jwildfire\.image\./.test(pkg + '.')) continue;
+  for (const r of [...(jsMode ? [JSONLY] : []), STUB_ROOT, src, JSTUB]) {
+    if ((r === STUB_ROOT || r === JSONLY) && /^org\.jwildfire\.image\./.test(pkg + '.')) continue;
     if (r === JSTUB && !/^(odk|hehl)\./.test(pkg + '.') && !(pkg === 'org.jwildfire.create.tina.palette' && c === 'RenderColor')) continue;
     const p = path.join(r, ...pkg.split('.'), c + '.java'); if (fs.existsSync(p)) return p;
     const q = path.join(r, ...pkg.split('.')) + '.java'; if (/^[A-Z]/.test(pkg.split('.').pop()) && fs.existsSync(q)) return q;
   }
   return null;
 };
-export function deps(file) {
+export function deps(file, js = false) {
+  jsMode = js;
+  try { return deps0(file); } finally { jsMode = false; }
+}
+function deps0(file) {
   const out = [];
   const seen = new Set([path.basename(file, '.java')]);
   const add = (c, p) => { if (seen.has(c) || PROVIDED.has(c)) return; seen.add(c); walk(p); out.push(p); };
@@ -94,17 +103,22 @@ for (const f of files.sort()) {
   if (!name || have.has(name)) continue;
   if (only && !new RegExp(only).test(f)) continue;
   const cls = path.basename(f, '.java');
-  const bases = deps(path.join(vdir, f));
+  // Campfire's copy of a variation (tools/jwf_more/stub/.../variation/...: the few lines that read JWildfire's class
+  // path or disk changed) takes the original's place, for the JavaScript and the Java it is checked against alike
+  const own = path.join(STUB_ROOT, 'org/jwildfire/create/tina/variation', f);
+  const vpath = fs.existsSync(own) ? own : path.join(vdir, f);
+  const bases = deps(vpath);
+  const jsBases = deps(vpath, true);
   // the js.glsl helpers and Campfire's image classes, when it or a class it needs uses either
-  const texts = [s, ...bases.map(b => fs.readFileSync(b, 'utf8'))];
+  const texts = [fs.readFileSync(vpath, 'utf8'), ...jsBases.map(b => fs.readFileSync(b, 'utf8'))];
   const needHelpers = texts.some(t => /js\.glsl|org\.jwildfire\.image/.test(t));
-  const extra = [...new Set([...(needHelpers ? HELPERS : []), ...bases])];
+  const extra = [...new Set([...(needHelpers ? HELPERS : []), ...jsBases])];
   let ok = false, err = '';
   try {
-    execFileSync('node', [path.join(root, 'tools/j2js.mjs'), '/tmp/try_one.js', ...extra, path.join(vdir, f)], { stdio: 'pipe', timeout: 60000 });
+    execFileSync('node', [path.join(root, 'tools/j2js.mjs'), '/tmp/try_one.js', ...extra, vpath], { stdio: 'pipe', timeout: 60000 });
     ok = true;
   } catch (e) { err = String(e.stderr || e.message).trim().split('\n').pop().slice(0, 160); }
-  res.push({ file: f, cls, name, glsl: extra.includes(HELPERS[0]), bases: bases.map(b => path.basename(b, '.java')), deps: bases, ok, err });
+  res.push({ file: f, path: vpath, cls, name, glsl: extra.includes(HELPERS[0]), bases: bases.map(b => path.basename(b, '.java')), deps: bases, jsDeps: jsBases, ok, err });
   process.stderr.write(ok ? '.' : 'x');
 }
 fs.writeFileSync(out, JSON.stringify(res, null, 1));
