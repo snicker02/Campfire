@@ -677,6 +677,25 @@ for (const st of GENERATORS) {
   ok(pl[0] === 4 && pl[1] === 8 && pl[2] === 0 && pl[3] === 0 && pl.length === 12, 'GPU table: plane_wf without pictures');
 }
 
+// 7p) fract_formula_julia_wf / fract_formula_mand_wf (0.10.2): their defaults come from initParams() (JWildfire runs it
+//     in AbstractFractWFFunc's constructor), and on the GPU their formula runs from the table
+{
+  const { createVariation } = await import('../engine/variations/registry.js');
+  const { instanceTable } = await import('../engine/gpu/gputables.js');
+  const { gpuUnsupportedReason } = await import('../engine/gpu/glslgen.js');
+  const { parseFlames } = await import('../engine/flamexml.js');
+  const { GPU_VARS } = await import('../engine/gpu/gpuvars.js');
+  const fj = createVariation('fract_formula_julia_wf'), fm = createVariation('fract_formula_mand_wf');
+  const pv = (f, n) => f.getParameterValues()[f.getParameterNames().indexOf(n)];
+  ok(pv(fj, 'power') === 3 && pv(fj, 'xseed') === 0.1 && pv(fj, 'max_iter') === 30 && pv(fm, 'power') === 2 && pv(fm, 'xmin') === -2.35, 'fract_formula_*: JWildfire\'s defaults (initParams)');
+  ok(GPU_VARS.fract_formula_julia_wf && GPU_VARS.fract_formula_mand_wf, 'fract_formula_* on the GPU');
+  const t = instanceTable('fract_formula_julia_wf', {}, { formula: '((z^n)+c)' });
+  ok(Array.from(t).join(',') === '5,1,122,110,94,99,43', 'GPU table: the default formula, postfix');
+  const hex = (x) => Buffer.from(x).toString('hex');
+  const bad = parseFlames(`<flame name="f" size="100 100" scale="40"><xform weight="1" color="0" coefs="1 0 0 1 0 0" fract_formula_julia_wf="1" fract_formula_julia_wf_formula="${hex('(z*z)/(c+1.5)')}" /></flame>`).flames[0];
+  ok(/can't evaluate/.test(String(gpuUnsupportedReason(bad))), 'a formula JWildfire would overrun stays on the CPU');
+}
+
 // 8) variations written for JWildfire that aren't in its repository yet (tools/jwf_extra, translated by
 //    tools/j2js.mjs): same outputs as the Java classes (tests/extra_java_cases.jsonl.gz, tools/build_extra.sh);
 //    dynamic parameter lists and the ifs_tile spec resource round-trip through .flame

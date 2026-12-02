@@ -81,7 +81,8 @@ function drawPrimitives(f, extra) {
 export const MESH_MAX = 1 << 23;
 export const MESH_GPU_VARS = ['obj_mesh_wf', 'obj_mesh_primitive_wf', 'terrain3D', 'lsystem3D_js', 'knots3D', 'sattractor3D'];
 const INIT_ONCE = new Set([...MESH_GPU_VARS, 'metaballs3d_wf', 'dla3d_wf', 'brush_stroke_wf', 'post_brush_stroke_wf',
-  'colormap_wf', 'post_colormap_wf', 'displacemap_wf', 'post_displacemap_wf', 'post_bumpmap_wf', 'plane_wf']);
+  'colormap_wf', 'post_colormap_wf', 'displacemap_wf', 'post_displacemap_wf', 'post_bumpmap_wf', 'plane_wf',
+  'fract_formula_julia_wf', 'fract_formula_mand_wf']);
 const MESH_HDR = 8;
 export function meshTable(f) {
   const m = f.mesh, hdr = new Float32Array(MESH_HDR);
@@ -206,6 +207,34 @@ function planeTable(f) {
   t.set(cb, 4); t.set(db, 4 + cb.length);
   return t;
 }
+// fract_formula_julia_wf / fract_formula_mand_wf: the formula as prepare_formula() leaves it (AbstractFractFormulaWFFunc:
+// postfix, one character each, numbers in digits), which the GPU code runs as perform_formula() does. [0] length,
+// [1] 1 if its stack stays within JWildfire's 20 complex numbers and never runs short (else the CPU: the Java would
+// throw), then the characters
+function formulaTable(f) {
+  const form = f.form || [];
+  let n = 0;
+  while (n < form.length && form[n] !== 0) n++;
+  // the stack depth, as perform_formula walks it
+  let d = 0, ok = true, max = 0;
+  const isNum = (c) => c === 46 || (c >= 48 && c <= 57);
+  for (let i = 0; i < n && ok;) {
+    let num = false;
+    while (i < n && isNum(form[i])) { num = true; i++; }
+    if (num) d++;
+    const c = i < n ? form[i] : 0; i++;
+    const ch = String.fromCharCode(c);
+    if ('zcinxyab'.includes(ch) && c !== 0) d++;
+    else if ('+-*/^'.includes(ch) && c !== 0) { if (d < 2) ok = false; d--; }
+    else if (c === 0xb2 || c === 0xb3) { if (d < 1) ok = false; }
+    max = Math.max(max, d);
+  }
+  if (d < 1 || max > 20) ok = false;
+  const t = new Float32Array(2 + n);
+  t[0] = n; t[1] = ok ? 1 : 0;
+  for (let i = 0; i < n; i++) t[2 + i] = form[i];
+  return t;
+}
 export const TURTLE_MAX = 1 << 20; // floats: larger curves render on the CPU (glslgen.js CPU_ONLY_WHEN)
 export const GPU_TABLES = {
   // crackle: its cell-centre cache (21 x 21 cells around the origin, x y; what init() computes), then JWildfire's
@@ -229,6 +258,7 @@ export const GPU_TABLES = {
   brush_stroke_wf: brushTable, post_brush_stroke_wf: brushTable,
   colormap_wf: imageTable, post_colormap_wf: imageTable, displacemap_wf: imageTable, post_displacemap_wf: imageTable, post_bumpmap_wf: imageTable,
   plane_wf: planeTable,
+  fract_formula_julia_wf: formulaTable, fract_formula_mand_wf: formulaTable,
   // mobius3D_with_inverse: the matrix a b c d and its inverse (quaternions n0..n3)
   mobius3D_with_inverse(f) { const t = []; for (const m of [f.mobius, f.mobius_inverse]) for (const q of m) t.push(q.n0, q.n1, q.n2, q.n3); return Float32Array.from(t); },
   // brownian_js: its path's moveTo / lineTo list (N, x..., y..., code...)

@@ -86,10 +86,17 @@ const PLANE = { test: (p) => {
   const t = meshTab(p);
   return !t ? 'picture not read' : t[2] < 0 || t[3] < 0 ? 'HDR or very large picture' : false;
 }, why: 'picture' };
+// fract_formula_*: buddhabrot mode (as the other fract_*), or a formula whose stack the Java would overrun
+const FORMULA = { test: (p) => {
+  if (BUDDHA.test(p)) return 'buddhabrot mode';
+  const t = meshTab(p);
+  return !t ? 'formula not read' : t[1] !== 1 ? 'a formula JWildfire can\'t evaluate (unbalanced, or deeper than 20)' : false;
+}, why: 'formula' };
 const DLA3D = { test: (p) => { const t = meshTab(p); return !t ? 'cluster not built' : t[1] === 1 ? 'node / junction meshes' : false; }, why: 'node / junction meshes' };
 export const CPU_ONLY_WHEN = {
   obj_mesh_wf: MESH, obj_mesh_primitive_wf: MESH, terrain3D: MESH, lsystem3D_js: MESH, knots3D: MESH, sattractor3D: MESH,
   metaballs3d_wf: METABALLS, dla3d_wf: DLA3D,
+  fract_formula_julia_wf: FORMULA, fract_formula_mand_wf: FORMULA,
   colormap_wf: IMAGE, post_colormap_wf: IMAGE, displacemap_wf: IMAGE, post_displacemap_wf: IMAGE, post_bumpmap_wf: IMAGE, plane_wf: PLANE,
   curliecue: DRAWN, gpattern: DRAWN, taprats: DRAWN, mandala: DRAWN, mandala2: DRAWN, pointgrid_wf: DRAWN, pointgrid3d_wf: DRAWN, szubieta: DRAWN, sunflower: DRAWN,
   ringer: RINGER_HIDE, nBlur: NBLUR_STRIPES, mandelbrot: MANDEL_POINTS, point_mirror_symmetry: PMS_CROP,
