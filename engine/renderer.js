@@ -10,7 +10,7 @@ const SOLID_URL = new URL('./solid-worker.js', import.meta.url);
 
 // a solid flame with shadows: the shadow maps' scales from the first 40960 points of a quick run, as JWildfire
 // takes them from its render's first points, so that every worker's maps line up
-function probeShadowBounds(flame, w, h, seed) {
+export function probeShadowBounds(flame, w, h, seed) {
   const it = new FlameIterator(flame, w, h, seed, { solid: { mode: 'probe' } });
   const R = it.solidR, need = R.maps.map(m => !!m);
   for (let k = 0; k < 500; k++) {

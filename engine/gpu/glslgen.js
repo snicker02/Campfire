@@ -82,19 +82,18 @@ export function gpuUnsupportedReason(flame) {
   if (kind === 'QUASI' || kind === 'SPACE') bad.add('post symmetry ' + t + ' (CPU only)');
   if (basic && flame.postSymmetryCut) bad.add('Cut with point / axis symmetry (CPU only)');
   if (flame.trailMode && flame.trailMode !== 'OFF') bad.add('trail mode (CPU only)');
-  if (flame.solidRendering) bad.add('solid rendering (CPU only)');
   const dof = gpuDOF(flame);
   if (dof && dof.problem && !flame.solidRendering) bad.add(dof.problem);
   for (const L of flame.layers) {
     if (!L.visible || !L.xforms.length) continue;
     // variations that keep state between iterations share MAX_STATE floats per walker
-    let st = 0;
+    let st = flame.solidRendering ? 1 : 0; // solid rendering: the walker's material takes one
     for (const xf of [...L.xforms, ...L.finalXForms]) for (const v of xf.variations) {
       if (!v.amount && v.amount !== 0) continue;
       const gs = resolveName(v.name) === QUAD_NAME ? quadSubs(v).map(s => GPU_VARS[resolveName(s.name)]) : [GPU_VARS[resolveName(v.name)]];
       for (const g of gs) if (g && g.state) st += g.state.length;
     }
-    if (st > MAX_STATE) bad.add('more than ' + MAX_STATE + ' state values (dc_dmodulus, post_point_crop, ...) in one layer');
+    if (st > MAX_STATE) bad.add('more than ' + MAX_STATE + ' state values (dc_dmodulus, post_point_crop, ...' + (flame.solidRendering ? ', the solid material' : '') + ') in one layer');
     for (const xf of [...L.xforms, ...L.finalXForms]) {
       const ct = xf.colorType;
       if (ct && !COLOR_TYPES.includes(ct)) bad.add('color type ' + ct);
@@ -205,13 +204,13 @@ export function layerKey(flame, L) {
     return n;
   };
   const xk = (xf, fin) => [xf.colorType || (fin ? 'NONE' : 'DIFFUSION'), xf.variations.filter(v => v.amount || v.amount === 0).map(vk)];
-  return JSON.stringify([!!flame.preserveZ, L.xforms.map(x => xk(x, false)), L.finalXForms.map(x => xk(x, true))]);
+  return JSON.stringify([!!flame.preserveZ, !!flame.solidRendering, L.xforms.map(x => xk(x, false)), L.finalXForms.map(x => xk(x, true))]);
 }
 
 // ------------------------------------------------------------------ parameter packing
 // per xform: [0..5] coefs, [6..11] yz, [12..17] zx, [18..23] post, [24..29] yzPost, [30..35] zxPost,
-//            [36] c1, [37] c2, [38] colorSymmetry, [39] opacity, then per variation: amount, params...
-const XF_FIXED = 40;
+//            [36] c1, [37] c2, [38] colorSymmetry, [39] opacity, [40] material1, [41] material2 (solid rendering),
+//            then per variation: amount, params...
 
 function packXForm(xf, fin, arr, st) {
   const base = arr.length;
@@ -225,7 +224,9 @@ function packXForm(xf, fin, arr, st) {
   if (isDiffusionVariant(colorType)) c2 = xf.color;
   else if (isPattern(colorType)) { c1 = 1; c2 = xf.color; }
   else if (colorType !== 'DIFFUSION') { c1 = 1; c2 = 0; }
-  arr.push(c1, c2, sym, xf.opacity);
+  // XForm.material1 / material2: the walker's material moves like the colour (FlameIterator, solid rendering)
+  const ms = Number(xf.materialSpeed) || 0;
+  arr.push(c1, c2, sym, xf.opacity, (1 + ms) * 0.5, (Number(xf.material) || 0) * (1 - ms) * 0.5);
   const vars = [];
   for (const v of xf.variations) {
     if (!v.amount && v.amount !== 0) continue;
@@ -276,7 +277,8 @@ function packQuad(v, arr, st) {
 
 export function packLayer(flame, L) {
   const arr = [];
-  const st = { init: [] };
+  // solid rendering: state slot 0 is the walker's material (W_st0), the variations' slots follow
+  const st = { init: flame.solidRendering ? [0] : [] };
   const xfs = L.xforms.map(x => packXForm(x, false, arr, st));
   const fin = L.finalXForms.map(x => packXForm(x, true, arr, st));
   // next-xform tables (same as Layer.refreshModWeightTables)
@@ -309,7 +311,7 @@ export function packLayer(flame, L) {
     const c = L.palette[i] || [0, 0, 0];
     pal[i * 4] = c[0] * 200.0 / 256.0; pal[i * 4 + 1] = c[1] * 200.0 / 256.0; pal[i * 4 + 2] = c[2] * 200.0 / 256.0; pal[i * 4 + 3] = 1;
   }
-  return { par, parH: h, next, nXf: n, xfs, fin, pal, stateInit: st.init, stateExtra: st.init.length > STATE_BASE };
+  return { par, parH: h, next, nXf: n, xfs, fin, pal, stateInit: st.init, stateExtra: st.init.length > STATE_BASE, solid: !!flame.solidRendering };
 }
 
 // ------------------------------------------------------------------ the v1.15 colour types (engine/colortypes.js)
@@ -500,7 +502,8 @@ export function iterateShader(flame, packed) {
   const addFn = (v) => { if (v.g.fn) helpers.add(v.g.fn); for (const s of v.subs || []) if (s.g.fn) helpers.add(s.g.fn); };
   packed.xfs.forEach((x, i) => { x.vars.forEach(addFn); funcs.push(xformFunc('XF' + i, x, preserveZ)); });
   packed.fin.forEach((x, i) => { x.vars.forEach(addFn); funcs.push(xformFunc('FIN' + i, x, preserveZ)); });
-  const dispatch = packed.xfs.map((x, i) => `${i ? 'else ' : ''}if (k == ${i}) XF${i}();`).join('\n    ');
+  // solid rendering: the material of the point a transform makes (XForm.transformPoint), kept if the point is good
+  const dispatch = packed.xfs.map((x, i) => `${i ? 'else ' : ''}if (k == ${i}) ${packed.solid ? `{ XF${i}(); nmat = W_st0 * ${P(x.base + 40)} + ${P(x.base + 41)}; }` : `XF${i}();`}`).join('\n    ');
   const finals = packed.fin.map((x, i) => `FIN${i}();`).join(' ');
   const opac = packed.xfs.map((x, i) => `${i ? 'else ' : ''}if (k == ${i}) op = ${P(x.base + 39)};`).join(' ');
   return `#version 300 es
@@ -545,7 +548,7 @@ void main() {
   g_s = g_s * 747796405u + 2891336453u ^ uSeed; rnd(); g_s ^= uSeed * 2654435761u; rnd();
   float px = s0.x, py = s0.y, pz = s0.z, pcol = s0.w;
   int xf = int(s1.x); float fuse = s1.y, prgb = s1.z; bool phide = mod(s1.w, 2.0) > 0.5; float nbad = floor(s1.w * 0.5);   // s1.w: hide + 2 * bad points in a row
-  bool plot = false;
+  bool plot = false;${packed.solid ? '\n  float nmat = W_st0;' : ''}
   float qx = 0.0, qy = 0.0, qz = 0.0, qrgb = 0.0;
   bool reset = fuse < 0.0;
   if (!reset && !(fuse <= 0.0 && uDens2 < 1.0 && rnd() > uDens2)) {   // warm-up iterations ignore layer density, like preFuse
@@ -563,7 +566,7 @@ void main() {
       if (isBad && fuse <= 0.0) { nbad += 1.0; if (nbad > 8.0) reset = true; }
       else {
         if (!isBad) nbad = 0.0;
-        xf = k; px = T_x; py = T_y; pz = T_z; pcol = T_col; prgb = T_rgb; phide = T_hide;
+        xf = k; px = T_x; py = T_y; pz = T_z; pcol = T_col; prgb = T_rgb; phide = T_hide;${packed.solid ? ' W_st0 = nmat;' : ''}
         float op = 1.0;
         ${opac}
         plot = fuse <= 0.0 && abs(op) > ${EPS} && !(abs(op - 1.0) > ${EPS} && rnd() > op);
@@ -579,7 +582,7 @@ void main() {
   if (reset) {
     px = 2.0 * rnd() - 1.0; py = 2.0 * rnd() - 1.0; pz = 0.0; pcol = rnd(); prgb = pcol;
     xf = 0; fuse = ${FUSE}.0; phide = false; plot = false; nbad = 0.0;
-    ${(packed.stateInit || []).map((v, i) => `W_st${i} = ${fmtF(v)};`).join(' ')}
+    ${(packed.stateInit || []).map((v, i) => `W_st${i} = ${fmtF(v)};`).join(' ')}${packed.solid ? ' W_st0 = rnd();   // a fresh material (FlameIterator.preFuse)' : ''}
   }
   o0 = vec4(px, py, pz, pcol);
   o1 = vec4(float(xf), fuse, prgb, (phide ? 1.0 : 0.0) + 2.0 * nbad);
@@ -680,9 +683,12 @@ vec2 dofProject(vec3 c, float zr) {
 // ------------------------------------------------------------------ plot shaders
 // one vertex per walker (x one instance per post-symmetry copy); projection and binning match
 // FlameIterator.projectSym/project exactly, raster row sy lands in readPixels row sy.
-export function plotShaders(flame, view, post = null, dof = null) {
+// solid ({ withDOF, legacy }): FlameIterator.projectSolid instead, in three passes chosen by uPass: 0 = the z-buffer
+// (camera z, MAX blending), 1 = the nearest point's attributes (only where its z is the z-buffer's), 2 = a light's
+// shadow map (light-space z, MAX blending)
+export function plotShaders(flame, view, post = null, dof = null, solid = null) {
   const sym = flame.postSymmetryType || 'NONE';
-  const D = dof && !dof.problem && view.project3D ? dofGLSL(flame, dof) : null;
+  const D = !solid && dof && !dof.problem && view.project3D ? dofGLSL(flame, dof) : null;
   // v1.15 post symmetry / conformal map snippets (gpuPost): parameters in vec4 uniform arrays, read by constant index
   const snips = post ? post.snippets : [];
   const postDecl = snips.map((sn, k) => `uniform vec4 uPost${k}[${sn.values.length / 4}];`).join('\n');
@@ -701,7 +707,10 @@ uniform float uRW, uRH, uTile0, uTileH;
 uniform mat3 uCam; uniform vec3 uCamPos; uniform float uPersp; uniform int u3D;
 uniform int uSym; uniform vec2 uSymC; uniform float uSymHalf, uSymCa, uSymSa; uniform int uSymRot; uniform float uSymDa; uniform int uSymN;
 uniform float uAA, uAAr, uBws, uBhs; uniform uint uSeed;
-out vec4 vCol;
+${solid ? `uniform int uPass;
+uniform mat3 uLM; uniform vec4 uLS; uniform float uLN;   // shadow pass: light rows, map scale (xs, ys, xc, yc), size
+uniform vec4 uSd; uniform vec3 uSf;   // solid DOF: (area, fade band, 1 / exponent, camZ), focus
+flat out float vZ; flat out vec4 vA, vB;` : 'out vec4 vCol;'}
 ${postDecl}
 ${D ? D.decl : ''}
 ${snips.length || D ? GLSL_PRELUDE : ''}
@@ -712,7 +721,7 @@ float rnd() {
   w = (w >> 22u) ^ w; g_s = w;
   return float(w >> 8) * (1.0 / 16777216.0);
 }
-void off() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 1.0; vCol = vec4(0.0); }
+void off() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 1.0;${solid ? ' vZ = 0.0; vA = vec4(0.0); vB = vec4(0.0);' : ' vCol = vec4(0.0);'} }
 ${D ? D.funcs : ''}
 void main() {
   ivec2 t = ivec2(gl_VertexID % uW, gl_VertexID / uW);
@@ -742,7 +751,50 @@ ${snips.length ? `  // v1.15 post symmetry, then conformal map: one random copy 
   float S_px = x, S_py = y, S_pz = z; bool S_doHide = false;
 ${postCode}
   x = S_px; y = S_py; z = S_pz;` : ''}
-  float px = x, py = y;
+${solid ? `  if (uPass == 2) {
+    // ShadowCalculator.addShadowMapSamples: every point, wherever the camera sees it
+    vec3 l = vec3(x, y, z) * uLM;
+    float lx = trunc(uLS.x * l.x + uLS.z + 0.5), ly = trunc(uLS.y * l.y + uLS.w + 0.5);
+    if (!(lx >= 0.0 && lx < uLN && ly >= 0.0 && ly < uLN)) { off(); return; }
+    vZ = l.z; vA = vec4(0.0); vB = vec4(0.0);
+    gl_Position = vec4(-1.0 + 2.0 * (lx + 0.5) / uLN, -1.0 + 2.0 * (ly + 0.5) / uLN, 0.0, 1.0);
+    gl_PointSize = 1.0;
+    return;
+  }
+  vec3 c = uCam * vec3(x, y, z) + uCamPos;
+  float zr = 1.0 - uPersp * c.z + uCamPos.z;
+  if (zr < 1e-8) { off(); return; }
+  float dofDist = 0.0;   // the distance the post DOF blurs by (FlameRendererView.project without a blur)
+${!solid.withDOF ? '' : solid.legacy ? '  { float zd = uSd.w - c.z; dofDist = zd > 0.0 ? zd : 0.0; }' : `  {
+    vec3 dd = c - uSf;
+    float dist = pow(dot(dd, dd), uSd.z), am = uSd.x - uSd.y;
+    if (dist > uSd.x) dofDist = dist;
+    else if (dist > am) { float t = clamp((dist - am) / uSd.y, 0.0, 1.0); dofDist = t * t * t * (t * (t * 6.0 - 15.0) + 10.0) * dist; }
+  }`}
+  float px = c.x / zr, py = c.y / zr;
+  float fx = px * uA.x + py * uA.y + uA.z;
+  float fy = py * uB.x - px * uB.y + uB.z;
+  if (!(fx >= 0.0 && fx <= uRW && fy >= 0.0 && fy <= uRH)) { off(); return; }
+  float sx = floor(fx + 0.5), sy = floor(fy + 0.5);
+  if (sx >= uRW || sy >= uRH) { off(); return; }
+  float ty = sy - uTile0;
+  if (ty < 0.0 || ty >= uTileH) { off(); return; }
+  vec4 s3 = texelFetch(uP1, t, 0);
+  vec3 col;
+  if (s3.x <= -0.5) {
+    int p = int(round(-s3.x)) - 1;   // a direct colour (c_rgbpack)
+    col = vec3(float(p >> 16), float((p >> 8) & 255), float(p & 255)) * uLw;
+  } else {
+    float fi = trunc(s3.x * 254.0 + 0.5);
+    int idx = isnan(fi) ? 0 : int(clamp(fi, 0.0, 255.0));
+    col = texelFetch(uPal, ivec2(idx, 0), 0).rgb * uLw;
+  }
+  if (!(col.r >= 0.0 && col.g >= 0.0 && col.b >= 0.0)) col = vec3(0.0);
+  vZ = c.z * uBws;
+  vA = vec4(col, s3.y);   // colour, the walker's material (state slot 0)
+  vB = vec4(x, y, z, dofDist);
+  gl_Position = vec4(-1.0 + 2.0 * (sx + 0.5) / uRW, -1.0 + 2.0 * (ty + 0.5) / uTileH, 0.0, 1.0);
+` : `  float px = x, py = y;
   if (u3D == 1) {
     vec3 c = uCam * vec3(x, y, z) + uCamPos;
     float zr = 1.0 - uPersp * c.z + uCamPos.z;
@@ -775,9 +827,21 @@ ${D ? `    g_s = uint(gl_VertexID) * 2246822519u ^ uint(gl_InstanceID) * 3266489
     vCol = vec4(texelFetch(uPal, ivec2(idx, 0), 0).rgb * uLw, 1.0);
   }
   gl_Position = vec4(-1.0 + 2.0 * (sx + 0.5) / uRW, -1.0 + 2.0 * (ty + 0.5) / uTileH, 0.0, 1.0);
-  gl_PointSize = 1.0;
+`}  gl_PointSize = 1.0;
 }`;
-  const fs = `#version 300 es
+  const fs = solid ? `#version 300 es
+precision highp float; precision highp int; precision highp sampler2D;
+uniform int uPass;
+uniform sampler2D uZ;
+flat in float vZ; flat in vec4 vA, vB;
+layout(location=0) out vec4 o0;
+layout(location=1) out vec4 o1;
+void main() {
+  if (uPass != 1) { o0 = vec4(vZ, 0.0, 0.0, 0.0); o1 = vec4(0.0); return; }
+  // RasterFloatIntForSolidRendering.addSamples: the attributes of the point the z-buffer kept
+  if (vZ != texelFetch(uZ, ivec2(gl_FragCoord.xy), 0).r) discard;
+  o0 = vA; o1 = vB;
+}` : `#version 300 es
 precision highp float;
 in vec4 vCol; out vec4 o;
 void main() { o = vCol; }`;
