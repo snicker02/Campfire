@@ -1,6 +1,7 @@
 // flamexml.js — read/write JWildfire, flam3 and Apophysis .flame XML.
 // Attribute names and semantics follow JWildfire's AbstractFlameReader / JWFFlameWriter.
 import { DOF_SHAPES, DOF_SHAPE_NAMES, dofActive, dofShapeOf } from './dofshapes.js';
+import { isSolidAttr, readSolidAttrs, writeSolidAttrs } from './solid.js';
 import { newFlame, newLayer, newXForm, identity6, isIdentity, PALETTE_SIZE, extensionDefaults, jwfDefaultSize } from './flame.js';
 import { POST_SYMMETRY_TYPES, POST_KINDS } from './postsym.js';
 import { hasVariation, resolveName, variationInfo, isKnownUnsupported, createVariation, isDynamicVariation, allParamNames, visibleParams } from './variations/registry.js';
@@ -140,7 +141,7 @@ function extGroupOn(f, g) {
   return false;
 }
 const FLAME_ATTR_MAP = new Map(FLAME_ATTRS.map(a => [a[0], a]));
-const XFORM_CORE = new Set(['name', 'weight', 'color', 'symmetry', 'color_speed', 'color_type', 'opacity', 'coefs', 'post', 'chaos', 'yzCoefs', 'yzPost', 'zxCoefs', 'zxPost', 'animate', 'var_color', 'plotmode']);
+const XFORM_CORE = new Set(['name', 'weight', 'color', 'symmetry', 'color_speed', 'color_type', 'opacity', 'coefs', 'post', 'chaos', 'yzCoefs', 'yzPost', 'zxCoefs', 'zxPost', 'animate', 'var_color', 'plotmode', 'material', 'material_speed']);
 
 // variation resources (JWildfire's Tools.byteArrayToHexString / hexStringToByteArray on UTF-8 bytes)
 const resNameCache = new Map();
@@ -189,6 +190,8 @@ function parseXForm(attrs, isFinal, warnings) {
   if ((v = get('zxCoefs')) !== null) xf.zx = nums(v).slice(0, 6);
   if ((v = get('zxPost')) !== null) xf.zxPost = nums(v).slice(0, 6);
   if ((v = get('chaos')) !== null) xf.modWeights = nums(v);
+  if ((v = get('material')) !== null) xf.material = num(v);            // solid rendering's material index
+  if ((v = get('material_speed')) !== null) xf.materialSpeed = num(v);
   // flam3 'animate', 'var_color' etc. are ignored by JWildfire too
   for (const k of ['animate', 'var_color', 'plotmode']) get(k);
   // variations (attribute order defines application order, as in JWildfire)
@@ -287,9 +290,11 @@ function parseFlameAttrs(f, attrs) {
     if (k === 'center') { const s = nums(val); f.centreX = s[0]; f.centreY = s[1]; continue; }
     if (k === 'background') { const s = nums(val); f.bgColor = [0, 1, 2].map(j => roundColor(255 * (s[j] || 0))); continue; }
     if (k === 'bg_transparency') { f.bgTransparency = parseInt(val, 10) === 1; continue; }
+    if (isSolidAttr(k)) continue; // solid rendering: read together below
     if (k === 'new_linear' || k === 'preserve_z') { if (k === 'preserve_z') f.preserveZ = val === '1'; f.extra[k] = val; continue; }
     f.extra[k] = val;
   }
+  readSolidAttrs(f, attrs);
   if (!(f.spatialOversampling >= 1)) f.spatialOversampling = 1;
   if (f.spatialOversampling > 6) f.spatialOversampling = 6;
 }
@@ -354,6 +359,7 @@ function xformXML(xf, tag, isFinal) {
   s += attr('color', fmt(xf.color));
   s += attr('symmetry', fmt(xf.colorSymmetry));
   if (Math.abs(xf.opacity - 1) > 1e-8) s += attr('opacity', fmt(xf.opacity));
+  if (xf.material || xf.materialSpeed) s += attr('material', fmt(xf.material || 0)) + attr('material_speed', fmt(xf.materialSpeed || 0));
   // variations, duplicates get #index suffixes
   const seen = new Map();
   for (const v of xf.variations) {
@@ -408,12 +414,13 @@ function flameAttrsXML(f, appVersion) {
     const v = f[k] === undefined ? D[k] : f[k];
     s += attr(a, kind === 'e' ? v : kind === 'b' ? (v ? '1' : '0') : kind === 'i' ? String(v | 0) : fmt(v));
   }
-  for (const [k, v] of Object.entries(f.extra || {})) if (!s.includes(` ${k}="`)) s += attr(k, v);
+  s += writeSolidAttrs(f, attr, fmt);
+  for (const [k, v] of Object.entries(f.extra || {})) if (!s.includes(` ${k}="`) && !isSolidAttr(k)) s += attr(k, v);
   if (!('preserve_z' in (f.extra || {}))) s += attr('preserve_z', f.preserveZ ? '1' : '0');
   return s;
 }
 
-export function flameToXML(f, appVersion = '0.9.1') {
+export function flameToXML(f, appVersion = '0.9.2') {
   if (f.layers.length === 1) {
     const L = f.layers[0];
     let s = `<flame${flameAttrsXML(f, appVersion)}>\n`;

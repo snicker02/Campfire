@@ -4,6 +4,7 @@
 // on their prototypes; toModel() turns the result back into plain JSON.
 // Ported from JWildfire (C) Andreas Maschke, GNU LGPL 2.1 or later.
 import { newFlame, newLayer, newXForm, defaultPalette, extensionDefaults, jwfDefaultSize } from '../flame.js';
+import { newMaterial, newLight, defaultMaterials, defaultLights, solidDefaults, applySolidRenderingDefaults, withShadows } from '../solid.js';
 import { POST_SYMMETRY_TYPES } from '../postsym.js';
 import { createVariation, resolveName, variationNames, variationResources, applyResources } from '../variations/registry.js';
 import { CLASSES } from '../variations/generated.js';
@@ -66,7 +67,11 @@ export const ContourMode = enumOf('OFF', 'LINES', 'OVERLAY');
 export const ContourLineColor = enumOf('GRADIENT', 'BLACK', 'WHITE');
 // anything else (filter kernels, solid-render settings, ...) is accepted and ignored
 const anyEnum = () => new Proxy({}, { get: (t, k) => String(k) });
-export const FilterKernelType = anyEnum(), FilteringType = anyEnum(), LightDiffFuncPreset = anyEnum(), ShadowType = anyEnum();
+export const FilterKernelType = anyEnum(), FilteringType = anyEnum();
+// solid rendering (engine/solid.js)
+export const ShadowType = enumOf('OFF', 'FAST', 'SMOOTH');
+export const LightDiffFuncPreset = enumOf('COSA', 'COSA_SQUARE', 'COSA_HALVE', 'COSA_HALVE_SQUARE');
+export const ReflectionMapping = enumOf('SPHERICAL', 'BLINN_NEWELL');
 // a sink object: every method call is accepted, getters return more sinks (solid rendering is not supported)
 function sink() {
   const f = function () { return sink(); };
@@ -74,8 +79,48 @@ function sink() {
 }
 // "Wrap into SubFlame" needs the subflame_wf variation with an embedded flame, which Campfire doesn't have
 export class SubFlameRandomFlameGenerator { embedFlame() { throw new Error('subflame not supported'); } }
-export class MaterialSettings { constructor() { return sink(); } }
-export class DistantLight { constructor() { return sink(); } }
+// JWildfire's MaterialSettings / DistantLight over Campfire's plain material and light objects (engine/solid.js)
+const accessors = (cls, map, bools = {}) => {
+  for (const [J, k] of Object.entries(map)) { cls.prototype['get' + J] = function () { return this[k]; }; cls.prototype['set' + J] = function (v) { this[k] = v; }; }
+  for (const [J, k] of Object.entries(bools)) { cls.prototype['is' + J] = function () { return !!this[k]; }; cls.prototype['set' + J] = function (v) { this[k] = !!v; }; }
+};
+export class MaterialSettings { constructor() { Object.assign(this, newMaterial()); } }
+accessors(MaterialSettings, { Diffuse: 'diffuse', Ambient: 'ambient', Phong: 'phong', PhongSize: 'phongSize', PhongRed: 'phongRed', PhongGreen: 'phongGreen', PhongBlue: 'phongBlue',
+  ReflMapIntensity: 'reflMapIntensity', ReflMapFilename: 'reflMapFilename', ReflectionMapping: 'reflMapping', LightDiffFunc: 'lightDiffFunc' });
+export class DistantLight { constructor() { Object.assign(this, newLight()); } }
+accessors(DistantLight, { Altitude: 'altitude', Azimuth: 'azimuth', Intensity: 'intensity', Red: 'red', Green: 'green', Blue: 'blue', ShadowIntensity: 'shadowIntensity' }, { CastShadows: 'castShadows' });
+// Flame.getSolidRenderSettings(): a view onto the flame's solid fields; its material and light lists are the flame's own
+class SolidRenderSettingsView {
+  constructor(f) { def(this, 'f', f); }
+  getMaterials() {
+    const f = this.f;
+    if (!(f.solidMaterials instanceof List)) f.solidMaterials = listOf((f.solidMaterials || []).map(m => Object.setPrototypeOf(m, MaterialSettings.prototype)));
+    return f.solidMaterials;
+  }
+  getLights() {
+    const f = this.f;
+    if (!(f.solidLights instanceof List)) f.solidLights = listOf((f.solidLights || []).map(l => Object.setPrototypeOf(l, DistantLight.prototype)));
+    return f.solidLights;
+  }
+  getInterpolatedMaterial(i) { const m = this.getMaterials(); return m.length ? m[Math.max(0, Math.min(m.length - 1, Math.trunc(i)))] : null; }
+  setupDefaults() { this.setupDefaultPostBokehOptions(); this.setupDefaultAmbientShadowOptions(); this.setupDefaultHardShadowOptions(); this.setupDefaultMaterials(); this.setupDefaultLights(); }
+  setupDefaultLights() { const l = this.getLights(); l.clear(); for (const x of defaultLights()) l.add(Object.setPrototypeOf(x, DistantLight.prototype)); }
+  setupDefaultMaterials() { const m = this.getMaterials(); m.clear(); for (const x of defaultMaterials()) m.add(Object.setPrototypeOf(x, MaterialSettings.prototype)); }
+  setupDefaultAmbientShadowOptions() { const d = solidDefaults(); for (const k of Object.keys(d)) if (k.startsWith('solidAo')) this.f[k] = d[k]; }
+  setupDefaultHardShadowOptions() { const d = solidDefaults(); for (const k of ['solidShadowType', 'solidShadowmapBias', 'solidShadowmapSize', 'solidShadowSmoothRadius']) this.f[k] = d[k]; }
+  setupDefaultPostBokehOptions() { const d = solidDefaults(); for (const k of Object.keys(d)) if (k.startsWith('postBokeh')) this.f[k] = d[k]; }
+}
+for (const [J, k] of Object.entries({ AoIntensity: 'solidAoIntensity', AoSearchRadius: 'solidAoSearchRadius', AoBlurRadius: 'solidAoBlurRadius', AoRadiusSamples: 'solidAoRadiusSamples',
+  AoAzimuthSamples: 'solidAoAzimuthSamples', AoFalloff: 'solidAoFalloff', AoAffectDiffuse: 'solidAoAffectDiffuse', ShadowType: 'solidShadowType', ShadowmapBias: 'solidShadowmapBias',
+  ShadowmapSize: 'solidShadowmapSize', ShadowSmoothRadius: 'solidShadowSmoothRadius', PostBokehFilterKernel: 'postBokehFilterKernel', PostBokehIntensity: 'postBokehIntensity',
+  PostBokehBrightness: 'postBokehBrightness', PostBokehSize: 'postBokehSize', PostBokehActivation: 'postBokehActivation' })) {
+  SolidRenderSettingsView.prototype['get' + J] = function () { return this.f[k]; };
+  SolidRenderSettingsView.prototype['set' + J] = function (v) { this.f[k] = v; };
+}
+for (const [J, k] of Object.entries({ SolidRenderingEnabled: 'solidRendering', AoEnabled: 'solidAo' })) {
+  SolidRenderSettingsView.prototype['is' + J] = function () { return !!this.f[k]; };
+  SolidRenderSettingsView.prototype['set' + J] = function (v) { this.f[k] = !!v; };
+}
 
 // ------------------------------------------------------------------ variations
 // a model variation {name, amount, params, priority} with the JWildfire Variation API
@@ -358,9 +403,10 @@ export class Flame {
   setBgColorRed(v) { this.bgColor[0] = v; } setBgColorGreen(v) { this.bgColor[1] = v; } setBgColorBlue(v) { this.bgColor[2] = v; }
   getBgColorRed() { return this.bgColor[0]; } getBgColorGreen() { return this.bgColor[1]; } getBgColorBlue() { return this.bgColor[2]; }
   setBgColorType() { }
-  getSolidRenderSettings() { return sink(); }
+  getSolidRenderSettings() { return new SolidRenderSettingsView(this); }
   hashCode() { return (Math.random() * 2147483647) | 0; }
-  setDefaultSolidRenderingSettings() { } // solid (shaded) rendering isn't available
+  setDefaultSolidRenderingSettings() { applySolidRenderingDefaults(this); } // Flame.setDefaultSolidRenderingSettings
+  isWithShadows() { return withShadows(this); }
   // first-layer shortcuts JWildfire keeps for script compatibility
   getPalette() { return this.layers[0].getPalette(); }
   setPalette(p) { this.layers[0].setPalette(p); }

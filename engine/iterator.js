@@ -9,6 +9,7 @@ import { buildChain, javaFlame, needsChain } from './postsym.js';
 import { COLOR_TYPES, isDiffusionVariant, isPattern, diffuse, patternIndex, patternParams, pingPong, contrast } from './colortypes.js';
 import { TrailPlotter } from './trail.js';
 import { createDOF } from './dof.js';
+import { SolidRaster, solidActive, withShadows, shadowMapSizes, lightView } from './solid.js';
 
 const EPS = 1e-8;
 const TABLE = 1024;
@@ -71,6 +72,8 @@ function compileXForm(m, isFinal, ctx, layerProxy, warnings) {
     hasXYP: hasCoeffs(m.post), hasYZP: hasCoeffs(m.yzPost || [1, 0, 0, 1, 0, 0]), hasZXP: hasCoeffs(m.zxPost || [1, 0, 0, 1, 0, 0]),
     drawMode: Math.abs(m.opacity) <= EPS ? 1 : (Math.abs(m.opacity - 1) > EPS ? 2 : 0), // 0 normal 1 hidden 2 opaque
     opacity: m.opacity,
+    // XForm.material1 / material2 (the material index moves like the colour)
+    m1: (1 + (m.materialSpeed || 0)) * 0.5, m2: (m.material || 0) * (1 - (m.materialSpeed || 0)) * 0.5,
     pre: [], norm: [], postv: [],
     next: null,
   };
@@ -123,7 +126,7 @@ function transformPoint(xf, ctx, src, dst, pal, T = TEMPS) {
   else { let c = (src.color + xf.colorSymmetry) % 1.0; if (c < 0) c += 1.0; aT.color = c; }
   aT.rgbColor = false;
   aT.redColor = src.redColor; aT.greenColor = src.greenColor; aT.blueColor = src.blueColor;
-  aT.material = src.material;
+  aT.material = src.material * xf.m1 + xf.m2;
   // affine
   let x = src.x, y = src.y, z = src.z;
   if (xf.hasXY || xf.hasYZ || xf.hasZX) {
@@ -327,7 +330,8 @@ export function pointSymmetry(flame, XYZ = XYZPoint) {
 // ------------------------------------------------------------------ the iterator
 export class FlameIterator {
   // flame: model; acc: Float32Array(rasterW*rasterH*4)
-  constructor(flame, imageW, imageH, seed = 1) {
+  // opts.solid: for a solid flame, { mode: 'full' | 'records', bounds } (engine/solid.js SolidRaster); default 'full'
+  constructor(flame, imageW, imageH, seed = 1, opts = {}) {
     this.flame = flame;
     this.view = computeView(flame, imageW, imageH);
     this.rnd = makeRandom(seed);
@@ -362,11 +366,22 @@ export class FlameIterator {
       const ch = buildChain(javaFlame(flame, imageW, imageH), imageW, imageH, rnd, this.sink, point, XYZPoint);
       this.post = ch.project; this.countScale = ch.countScale;
     } else if (point) { const sink = this.sink; this.post = q => point(q, sink); }
+    // solid rendering: a z-buffer instead of the density (engine/solid.js); its own DOF (post DOF) and no antialiasing
+    this.solidR = null;
+    if (solidActive(flame)) {
+      const so = opts.solid || {};
+      const ppuScale = imageW / flame.width;
+      this.solidR = new SolidRaster(this.view, { mode: so.mode || 'full', withDOF: Math.abs(flame.camDOF || 0) > EPS, shadowSizes: shadowMapSizes(flame, ppuScale), bounds: so.bounds || null });
+      this.view.solid = this.solidR;
+      this.solidLights = withShadows(flame) ? lightView(flame).map(l => l.m) : null;
+      this.solidDOF = Math.abs(flame.camDOF || 0) > EPS ? { legacy: !flame.newCamDOF, camZ: Number(flame.camZ) || 0, fx: Number(flame.focusX) || 0, fy: Number(flame.focusY) || 0, fz: Number(flame.focusZ) || 0, area: Number(flame.camDOFArea ?? 0.5), expo: Number(flame.camDOFExponent ?? 2) || 2 } : null;
+    }
+    this.curP = null;
     // depth of field (FlameRendererView: the blur shape is prepared with the render's generator)
-    this.dof = this.view.project3D ? createDOF(flame, this.ctx, rnd, this.warnings) : null;
+    this.dof = this.view.project3D && !this.solidR ? createDOF(flame, this.ctx, rnd, this.warnings) : null;
     this.dofOut = new Float64Array(2);
     this.aaAmount = this.aaOverride !== undefined ? this.aaOverride : flame.antialiasAmount; this.aaRadius = flame.antialiasRadius;
-    this.aa = this.aaAmount > EPS && this.aaRadius > EPS;
+    this.aa = this.aaAmount > EPS && this.aaRadius > EPS && !this.solidR; // FlameRenderer turns it off for solid flames
     const vw = this.view;
     vw.ax = vw.cosa * vw.bws; vw.bx = vw.sina * vw.bws; vw.cx = vw.rcX * vw.bws;
     vw.ay = vw.cosa * vw.bhs; vw.by = vw.sina * vw.bhs; vw.cy = vw.rcY * vw.bhs;
@@ -397,6 +412,7 @@ export class FlameIterator {
       const L = this.layers[li];
       if (!L.fused) this.preFuse(L);
       const p = L.p, q = L.q, pal = L.pal, xfs = L.xfs, fin = L.fin, trail = L.trail;
+      this.curP = p; // its material and receive-only-shadows flag go with each plotted point (solid rendering)
       const lw = L.weight, dens = L.density, d2 = dens * dens;
       this.acc = acc; this.lw = lw;
       for (let it = 0; it < n; it++) {
@@ -428,6 +444,7 @@ export class FlameIterator {
   }
 
   project(q, acc, lw) {
+    if (this.solidR !== null) { this.projectSolid(q, acc, lw); return; }
     const v = this.view;
     let px = q.x, py = q.y;
     if (v.project3D) {
@@ -468,6 +485,47 @@ export class FlameIterator {
     acc[k + 3] += 1;
   }
 }
+
+FlameIterator.prototype.projectSolid = function (q, acc, lw) {
+  // FlameRendererView.project + DefaultPointProjector + plotPoint for a solid flame: the point in each shadow
+  // caster's view (plotted even outside the image), then the camera without a blur (the DOF distance is kept for
+  // the post DOF), then the nearest point per raster cell
+  const v = this.view, m = v.m, R = this.solidR, p = this.curP || q;
+  const x = q.x, y = q.y, z = q.z;
+  if (this.solidLights !== null && !p.receiveOnlyShadows && x === x && y === y && z === z) {
+    const ls = this.solidLights;
+    for (let i = 0; i < ls.length; i++) {
+      const a = ls[i];
+      if (a !== null) R.plotShadow(i, x * a[0] + y * a[1] + z * a[2], x * a[3] + y * a[4] + z * a[5], x * a[6] + y * a[7] + z * a[8]);
+    }
+  }
+  let cx = m[0] * x + m[3] * y + m[6] * z, cy = m[1] * x + m[4] * y + m[7] * z, cz = m[2] * x + m[5] * y + m[8] * z;
+  cx += v.camPosX; cy += v.camPosY; cz += v.camPosZ;
+  const zr = 1.0 - v.persp * cz + v.camPosZ;
+  if (zr < EPS) return;
+  let dofDist = 0.0;
+  const D = this.solidDOF;
+  if (D !== null) {
+    if (D.legacy) { const zd = D.camZ - cz; dofDist = zd > 0.0 ? zd : 0.0; }
+    else {
+      const xd = cx - D.fx, yd = cy - D.fy, zd = cz - D.fz;
+      const dist = Math.pow(xd * xd + yd * yd + zd * zd, 1.0 / D.expo);
+      const fade = D.area / 2.25, amf = D.area - fade;
+      if (dist > D.area) dofDist = dist;
+      else if (dist > amf) { let t = (dist - amf) / fade; t = t < 0 ? 0 : t > 1 ? 1 : t; dofDist = t * t * t * (t * (t * 6 - 15) + 10) * dist; }
+    }
+  }
+  const px = cx / zr, py = cy / zr;
+  const fx = px * v.ax + py * v.bx + v.cx;
+  if (!(fx >= 0 && fx <= v.rasterW)) return;
+  const fy = py * v.ay - px * v.by + v.cy;
+  if (!(fy >= 0 && fy <= v.rasterH)) return;
+  const sx = (fx + 0.5) | 0; if (sx >= v.rasterW) return;
+  const sy = (fy + 0.5) | 0; if (sy >= v.rasterH) return;
+  const k = sy * v.rasterW + sx;
+  R.plot(k, cz * v.bws, q.redColor * lw, q.greenColor * lw, q.blueColor * lw, x, y, z, p.material, dofDist, !!p.receiveOnlyShadows);
+  if (acc) acc[(k << 2) + 3] += 1; // hits, for the density readout and the random batch's checks
+};
 
 // for tests/run.mjs
 export { compileXForm as _compileXForm, transformPoint as _transformPoint };

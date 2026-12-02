@@ -206,3 +206,7 @@ input[type=range].palrange::-moz-range-track { background: transparent; }
   input[type=range].palrange::-webkit-slider-thumb { width: 14px; height: 28px; }
   input[type=range].palrange::-moz-range-thumb { width: 12px; height: 26px; }
 }
+
+/* Solid panel: one card per light / material */
+.subcard { border: 1px solid #2c2633; border-radius: 6px; padding: 4px 6px 2px; margin: 4px 0 6px; }
+.subcard > .row:first-child label { color: #cbbfd6; font-weight: 600; }

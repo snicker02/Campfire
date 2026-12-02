@@ -1,5 +1,7 @@
 // flame.js — flame data model (plain JSON-able objects), mirroring JWildfire's Flame/Layer/XForm.
 
+import { solidDefaults } from './solid.js';
+
 export const PALETTE_SIZE = 256;
 
 export function identity6() { return [1, 0, 0, 1, 0, 0]; }
@@ -16,6 +18,7 @@ export function newXForm(opts = {}) {
     colorSymmetry: 0,
     colorType: null,            // null = JWF default (DIFFUSION for xforms, NONE for finals)
     opacity: 1,
+    material: 0, materialSpeed: 0, // solid rendering: the material index each point takes (as colour / symmetry)
     coefs: identity6(),         // xyCoeff00 01 10 11 20 21
     post: identity6(),
     yz: identity6(), yzPost: identity6(),
@@ -85,6 +88,8 @@ export function extensionDefaults() {
     camDOF: 0.0, newCamDOF: false, focusX: 0.0, focusY: 0.0, focusZ: 0.0, camDOFArea: 0.5, camDOFExponent: 2.0,
     camDOFShape: 'BUBBLE', camDOFScale: 1.0, camDOFAngle: 0.0, camDOFFade: 1.0,
     camDOFParam1: 0.0, camDOFParam2: 0.0, camDOFParam3: 0.0, camDOFParam4: 0.0, camDOFParam5: 0.0, camDOFParam6: 0.0,
+    // solid rendering (engine/solid.js: SolidRenderSettings defaults, lights and materials)
+    ...solidDefaults(),
   };
 }
 
@@ -126,5 +131,5 @@ export function isIdentity(c) {
 export function is3dProjectionRequired(f) {
   const E = 1e-8;
   return Math.abs(f.camYaw) > E || Math.abs(f.camPitch) > E || Math.abs(f.camBank) > E || Math.abs(f.camPerspective) > E ||
-    Math.abs(f.camPosX) > E || Math.abs(f.camPosY) > E || Math.abs(f.camPosZ) > E || Math.abs(f.camDOF || 0) > E;
+    Math.abs(f.camPosX) > E || Math.abs(f.camPosY) > E || Math.abs(f.camPosZ) > E || Math.abs(f.camDOF || 0) > E || !!f.solidRendering;
 }

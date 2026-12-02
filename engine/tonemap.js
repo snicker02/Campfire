@@ -3,6 +3,7 @@
 import { makeFilter, kernelOf } from './filters.js';
 import { brightness } from './postsym.js';
 import { applyRelief, applyContours, reliefActive, contourActive } from './relief.js';
+import { solidImage } from './solid.js';
 
 const lumInt = (r, g, b) => r * 0.299 + g * 0.588 + b * 0.113;
 let scratch = null;
@@ -10,7 +11,9 @@ let scratch = null;
 // acc: raster accumulation (r,g,b,count per cell); view: computeView() result
 // density: sample density used for k2 (pass the achieved density for progressive display)
 // returns Uint8ClampedArray RGBA (imageW*imageH*4)
-export function toneMap(flame, acc, view, density, out) {
+// final: false while a render is still running (a solid flame's post DOF waits for the finished image)
+export function toneMap(flame, acc, view, density, out, final = true) {
+  if (view.solid) return solidImage(flame, view.solid, view, out, final);
   const { os, borderWidth: bw, rasterW, rasterH, imageW, imageH } = view;
   const W = flame.whiteLevel;
   // LogScaleCalculator
