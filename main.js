@@ -23,7 +23,7 @@ import { COLOR_TYPES } from './engine/colortypes.js';
 import { Overlay } from './ui/overlay.js';
 import { openVarRef } from './ui/varref.js';
 
-const VERSION = '0.10.4';
+const VERSION = '0.10.5';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
