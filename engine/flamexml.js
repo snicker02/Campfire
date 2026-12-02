@@ -1,5 +1,6 @@
 // flamexml.js — read/write JWildfire, flam3 and Apophysis .flame XML.
 // Attribute names and semantics follow JWildfire's AbstractFlameReader / JWFFlameWriter.
+import { DOF_SHAPES, DOF_SHAPE_NAMES, dofActive, dofShapeOf } from './dofshapes.js';
 import { newFlame, newLayer, newXForm, identity6, isIdentity, PALETTE_SIZE, extensionDefaults, jwfDefaultSize } from './flame.js';
 import { POST_SYMMETRY_TYPES, POST_KINDS } from './postsym.js';
 import { hasVariation, resolveName, variationInfo, isKnownUnsupported, createVariation, isDynamicVariation, allParamNames, visibleParams } from './variations/registry.js';
@@ -100,6 +101,15 @@ const EXT_ATTRS = [
   ['trail_mode', 'trailMode', 'e', 'trail'], ['trail_samples', 'trailSamples', 'i', 'trail'], ['trail_max_length', 'trailMaxLength', 'n', 'trail'],
   ['trail_tail', 'trailTail', 'n', 'trail'], ['trail_fade', 'trailFade', 'n', 'trail'], ['trail_points', 'trailPoints', 'b', 'trail'],
   ['trail_param1', 'trailParam1', 'n', 'trail'], ['trail_param2', 'trailParam2', 'n', 'trail'],
+  // depth of field (JWildfire core; written while DOF is on): the focus point, amount, area / exponent of the new
+  // DOF, the blur shape, and as many cam_dof_paramN as the shape has
+  ['cam_xfocus', 'focusX', 'n', 'dof'], ['cam_yfocus', 'focusY', 'n', 'dof'], ['cam_zfocus', 'focusZ', 'n', 'dof'],
+  ['cam_dof', 'camDOF', 'n', 'dof'], ['cam_dof_area', 'camDOFArea', 'n', 'dof'], ['cam_dof_exponent', 'camDOFExponent', 'n', 'dof'],
+  ['new_dof', 'newCamDOF', 'b', 'newdof'],
+  ['cam_dof_shape', 'camDOFShape', 'e', 'dof'], ['cam_dof_scale', 'camDOFScale', 'n', 'dof'], ['cam_dof_rotate', 'camDOFAngle', 'n', 'dof'],
+  ['cam_dof_fade', 'camDOFFade', 'n', 'dof'],
+  ['cam_dof_param1', 'camDOFParam1', 'n', 'dofp1'], ['cam_dof_param2', 'camDOFParam2', 'n', 'dofp2'], ['cam_dof_param3', 'camDOFParam3', 'n', 'dofp3'],
+  ['cam_dof_param4', 'camDOFParam4', 'n', 'dofp4'], ['cam_dof_param5', 'camDOFParam5', 'n', 'dofp5'], ['cam_dof_param6', 'camDOFParam6', 'n', 'dofp6'],
 ];
 const EXT_ATTR_MAP = new Map(EXT_ATTRS.map(a => [a[0], a]));
 export const ENUM_VALUES = {
@@ -107,6 +117,7 @@ export const ENUM_VALUES = {
   conformalType: ['NONE', 'DROSTE', 'LOG', 'EXP', 'MOBIUS', 'INVERSION'],
   contourMode: ['OFF', 'LINES', 'OVERLAY'], contourLineColor: ['GRADIENT', 'BLACK', 'WHITE'],
   trailMode: ['OFF', 'LINES', 'CURVES', 'ARCS', 'CHORDS', 'RAYS', 'RIBBONS', 'MOTION'],
+  camDOFShape: DOF_SHAPE_NAMES,
 };
 const isKind = (t, k) => { const i = POST_SYMMETRY_TYPES.indexOf(t); return i >= 0 && POST_KINDS[i] === k; };
 function extGroupOn(f, g) {
@@ -122,7 +133,10 @@ function extGroupOn(f, g) {
     case 'conformal': return !!f.conformalType && f.conformalType !== 'NONE';
     case 'contour': return !!f.contourMode && f.contourMode !== 'OFF';
     case 'trail': return !!f.trailMode && f.trailMode !== 'OFF';
+    case 'dof': return dofActive(f);
+    case 'newdof': return dofActive(f) && !!f.newCamDOF;
   }
+  if (g.startsWith('dofp')) return dofActive(f) && +g.slice(4) <= DOF_SHAPES[dofShapeOf(f)].params.length;
   return false;
 }
 const FLAME_ATTR_MAP = new Map(FLAME_ATTRS.map(a => [a[0], a]));
@@ -265,7 +279,7 @@ function parseFlameAttrs(f, attrs) {
     }
     const x = EXT_ATTR_MAP.get(k);
     if (x) {
-      if (x[2] === 'e') { if (ENUM_VALUES[x[1]].includes(val)) f[x[1]] = val; }
+      if (x[2] === 'e') { if (ENUM_VALUES[x[1]].includes(val)) f[x[1]] = val; else if (x[1] === 'camDOFShape') f.camDOFShape = 'BUBBLE'; }
       else f[x[1]] = x[2] === 'n' ? num(val) : x[2] === 'b' ? parseInt(val, 10) === 1 : parseInt(val, 10);
       continue;
     }
@@ -399,7 +413,7 @@ function flameAttrsXML(f, appVersion) {
   return s;
 }
 
-export function flameToXML(f, appVersion = '0.9.0') {
+export function flameToXML(f, appVersion = '0.9.1') {
   if (f.layers.length === 1) {
     const L = f.layers[0];
     let s = `<flame${flameAttrsXML(f, appVersion)}>\n`;

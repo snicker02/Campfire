@@ -383,10 +383,11 @@ Flame.prototype.isBGTransparency = function () { return this.bgTransparency; };
 // boolean settings of the v1.15 extensions: isPostSymmetryCut, isReliefEnabled, isTrailPoints, ...
 for (const [k, v] of Object.entries(extensionDefaults())) if (typeof v === 'boolean') Flame.prototype['is' + k[0].toUpperCase() + k.slice(1)] = function () { return this[k]; };
 Flame.prototype.isPreserveZ = function () { return this.preserveZ; };
-// setters for features Campfire doesn't render (solid rendering, bokeh, gradient backgrounds, ...) are accepted and ignored
+// setters for features Campfire doesn't render (solid rendering, post bokeh, gradient backgrounds, ...) are accepted and
+// ignored; depth of field (setCamDOF, setNewCamDOF, setFocusX ...) is real (FLAME_PROPS, from extensionDefaults)
 for (const n of ['SpatialFilteringType', 'SpatialFilterKernel', 'PostNoiseFilter', 'PostNoiseFilterThreshold', 'PostBokehSize', 'PostBokehIntensity', 'PostBokehFilterKernel', 'PostBokehBrightness', 'PostBokehActivation',
   'SolidRenderingEnabled', 'BgColorULRed', 'BgColorULGreen', 'BgColorULBlue', 'BgColorURRed', 'BgColorURGreen', 'BgColorURBlue', 'BgColorLLRed', 'BgColorLLGreen', 'BgColorLLBlue', 'BgColorLRRed', 'BgColorLRGreen', 'BgColorLRBlue', 'BgColorCCRed', 'BgColorCCGreen', 'BgColorCCBlue',
-  'DimishZ', 'CamDOF', 'NewCamDOF', 'CamDOFAngle', 'CamDOFScale', 'CamDOFParam1', 'CamDOFParam2', 'CamDOFParam3', 'CamDOFParam4', 'CamDOFParam5', 'CamDOFParam6', 'CamDOFShape', 'CamDOFFade', 'CamDOFRotate', 'BGImageFilename', 'TiltShift', 'CamDOFArea', 'CamDOFExponent', 'FocusX', 'FocusY', 'FocusZ', 'MotionBlurLength', 'Frame', 'Fps', 'LowDensityContrast', 'SpatialOversampling', 'ColorOversampling', 'SampleJittering', 'PostBlurRadius', 'ZBufferScale']) {
+  'DimishZ', 'CamDOFRotate', 'BGImageFilename', 'TiltShift', 'MotionBlurLength', 'Frame', 'Fps', 'LowDensityContrast', 'SpatialOversampling', 'ColorOversampling', 'SampleJittering', 'PostBlurRadius', 'ZBufferScale']) {
   Flame.prototype['set' + n] = function () { };
 }
 

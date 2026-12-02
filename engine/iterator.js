@@ -8,6 +8,7 @@ import { filterSize } from './filters.js';
 import { buildChain, javaFlame, needsChain } from './postsym.js';
 import { COLOR_TYPES, isDiffusionVariant, isPattern, diffuse, patternIndex, patternParams, pingPong, contrast } from './colortypes.js';
 import { TrailPlotter } from './trail.js';
+import { createDOF } from './dof.js';
 
 const EPS = 1e-8;
 const TABLE = 1024;
@@ -361,6 +362,9 @@ export class FlameIterator {
       const ch = buildChain(javaFlame(flame, imageW, imageH), imageW, imageH, rnd, this.sink, point, XYZPoint);
       this.post = ch.project; this.countScale = ch.countScale;
     } else if (point) { const sink = this.sink; this.post = q => point(q, sink); }
+    // depth of field (FlameRendererView: the blur shape is prepared with the render's generator)
+    this.dof = this.view.project3D ? createDOF(flame, this.ctx, rnd, this.warnings) : null;
+    this.dofOut = new Float64Array(2);
     this.aaAmount = this.aaOverride !== undefined ? this.aaOverride : flame.antialiasAmount; this.aaRadius = flame.antialiasRadius;
     this.aa = this.aaAmount > EPS && this.aaRadius > EPS;
     const vw = this.view;
@@ -434,7 +438,8 @@ export class FlameIterator {
       cx += v.camPosX; cy += v.camPosY; cz += v.camPosZ;
       const zr = 1.0 - v.persp * cz + v.camPosZ;
       if (zr < EPS) return;
-      px = cx / zr; py = cy / zr;
+      if (this.dof !== null) { const o = this.dofOut; this.dof.apply(cx, cy, cz, zr, o); px = o[0]; py = o[1]; }
+      else { px = cx / zr; py = cy / zr; }
     }
     // raster coords: (px*cosa + py*sina + rcX) * bws, folded into one affine map
     const fx = px * v.ax + py * v.bx + v.cx;

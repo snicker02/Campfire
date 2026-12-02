@@ -3,6 +3,8 @@ import { newFlame, newXForm, newVariation, cloneFlame, identity6, PALETTE_SIZE }
 import { parseFlames, flameToXML, parseGradientFile } from './engine/flamexml.js';
 import { Renderer } from './engine/renderer.js';
 import { GPURenderer, gpuSupport, gpuFlameProblems } from './engine/gpu/gpurenderer.js';
+import { gpuDOF } from './engine/gpu/glslgen.js';
+import { DOF_SHAPES, DOF_SHAPE_NAMES, DOF_SHAPE_LABELS, dofActive, dofShapeOf, applyDOFShapeDefaults } from './engine/dofshapes.js';
 import { QUADS, QUAD_LABELS, QUAD_NAME, parseSub, subText, QUAD_COLOR_DEFAULTS } from './engine/variations/quadcf.js';
 import { variationNames, variationInfo, defaultParams, variationCount, hasVariation, resolveName, createVariation, newVariationState, variationResources, applyResources, isDynamicVariation } from './engine/variations/registry.js';
 import { ensureFlameImages, flameUsesImages, imageInfo, fileToHex, resType, loadNamedImage, namedImageInfo, IMAGE_RES, IMAGE_NAME_RES } from './engine/variations/images.js';
@@ -17,7 +19,7 @@ import { traceContours, contoursSVG } from './engine/relief.js';
 import { COLOR_TYPES } from './engine/colortypes.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.9.0';
+const VERSION = '0.9.1';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -1039,17 +1041,73 @@ function buildCamera() {
   });
   pr.append(sel);
   box.append(sz, pr);
+  buildDOF(box);
   updateCamHint();
+}
+// depth of field (JWildfire's DOF tab): the amount; legacy DOF blurs by depth in front of the focus depth (camZ),
+// "Focus point" by distance from a point, sharp within the area; the blur shape and its parameters
+// (engine/dofshapes.js; the shapes without GPU code render on the CPU)
+function buildDOF(box) {
+  const f = app.flame;
+  const sub = el('div', { id: 'dofProps' });
+  let subRows = [];
+  const mk = (label, key, o) => { const r = numRow(label, { get: () => f[key], set: (v, fin) => { f[key] = v; changed('render', fin); updateCamHint(); if (key === 'camDOF') syncOn(); }, ...o }); if (o.tip) r.title = o.tip; return r; };
+  const srow = (label, key, o) => { const r = mk(label, key, o); subRows.push(r); sub.append(r); return r; };
+  const fill = () => {
+    camRows = camRows.filter(r => !subRows.includes(r));
+    subRows = []; sub.innerHTML = '';
+    if (!dofActive(f)) return;
+    const mode = el('div', { class: 'row' }, el('label', { text: 'Focus' }));
+    const ms = el('select', { id: 'selDofMode' });
+    ms.append(el('option', { value: '0', text: 'Depth (legacy)' }), el('option', { value: '1', text: 'Point (new DOF)' }));
+    ms.value = f.newCamDOF ? '1' : '0';
+    ms.title = 'Depth: points nearer than the focus depth blur. Point: points blur with their distance from the focus point, sharp within the area.';
+    ms.addEventListener('change', () => { f.newCamDOF = ms.value === '1'; fill(); changed('render', true); });
+    mode.append(ms); sub.append(mode);
+    if (f.newCamDOF) {
+      srow('Focus X', 'focusX', { step: 0.01, slider: true, smin: -3, smax: 3 });
+      srow('Focus Y', 'focusY', { step: 0.01, slider: true, smin: -3, smax: 3 });
+      srow('Focus Z', 'focusZ', { step: 0.01, slider: true, smin: -3, smax: 3 });
+      srow('Area', 'camDOFArea', { min: 0, step: 0.01, slider: true, smin: 0, smax: 2, tip: 'Radius around the focus point that stays sharp' });
+      srow('Exponent', 'camDOFExponent', { min: 0.1, step: 0.05, slider: true, smin: 0.5, smax: 4, tip: 'How fast the blur grows with distance' });
+    } else srow('Focus depth', 'camZ', { step: 0.01, slider: true, smin: -3, smax: 3, tip: 'Points nearer the camera than this depth blur (JWildfire\'s cam_zpos)' });
+    const shr = el('div', { class: 'row' }, el('label', { text: 'Shape' }));
+    const ss = el('select', { id: 'selDofShape' });
+    for (const n of DOF_SHAPE_NAMES) ss.append(el('option', { value: n, text: DOF_SHAPE_LABELS[n] }));
+    ss.value = dofShapeOf(f);
+    ss.title = 'The shape of the blur (bokeh). Picking one sets its default scale, rotation, fade and parameters, as JWildfire does.';
+    ss.addEventListener('change', () => { applyDOFShapeDefaults(f, ss.value); fill(); changed('render', true); });
+    shr.append(ss); sub.append(shr);
+    srow('Scale', 'camDOFScale', { step: 0.01, slider: true, smin: 0, smax: 3 });
+    srow('Rotation', 'camDOFAngle', { step: 1, slider: true, smin: -180, smax: 180 });
+    srow('Fade', 'camDOFFade', { min: 0, max: 1, step: 0.01, slider: true, smin: 0, smax: 1, tip: 'Spreads points inside the shape: 0 = on its outline, 1 = filled' });
+    const sh = DOF_SHAPES[dofShapeOf(f)];
+    sh.params.forEach((pn, i) => {
+      const key = 'camDOFParam' + (i + 1);
+      if (sh.brushes && i < sh.brushes) srow('Brush ' + (i + 1), key, { min: 0, max: 245, int: true, step: 1, slider: true, smin: 0, smax: 245, tip: 'JWildfire brush number (1..245, 0 = none)' });
+      else srow(pn.replace(/_/g, ' '), key, { step: 0.01 });
+    });
+    const gp = gpuDOF(f);
+    if (gp && gp.problem) sub.append(el('p', { class: 'muted', text: 'This shape renders on the CPU (it has no GPU version).' }));
+    camRows.push(...subRows);
+  };
+  // the amount shows or hides the rest (only when it crosses 0, so a drag isn't interrupted)
+  let was = dofActive(f);
+  const syncOn = () => { if (dofActive(f) !== was) { was = dofActive(f); fill(); } };
+  box.append(el('h3', { text: 'Depth of field' }));
+  const amt = mk('Amount', 'camDOF', { min: 0, step: 0.01, slider: true, smin: 0, smax: 2, tip: 'How strong the blur is; 0 = off. Turns the 3D camera on.' });
+  camRows.push(amt); box.append(amt, sub);
+  fill();
 }
 function refreshCamera() { for (const r of camRows) r.refresh(); }
 function updateCamHint() {
   const f = app.flame;
-  const is3d = Math.abs(f.camPitch) > 1e-8 || Math.abs(f.camYaw) > 1e-8 || Math.abs(f.camBank) > 1e-8 || Math.abs(f.camPerspective) > 1e-8;
+  const is3d = Math.abs(f.camPitch) > 1e-8 || Math.abs(f.camYaw) > 1e-8 || Math.abs(f.camBank) > 1e-8 || Math.abs(f.camPerspective) > 1e-8 || dofActive(f);
   $('camHint').textContent = is3d ? '3D camera active: triangles are drawn in flat 2D and will not line up with the image.' : '';
 }
 $('bFit').onclick = () => { if (fitView(app.flame)) { refreshCamera(); overlay.draw(); changed('render', true); } };
 $('bFit2').onclick = $('bFit').onclick;
-$('bCamReset').onclick = () => { const f = app.flame; f.camPitch = f.camYaw = f.camBank = f.camPerspective = 0; f.camPosX = f.camPosY = f.camPosZ = 0; refreshCamera(); overlay.draw(); updateCamHint(); changed('render', true); };
+$('bCamReset').onclick = () => { const f = app.flame; f.camPitch = f.camYaw = f.camBank = f.camPerspective = 0; f.camPosX = f.camPosY = f.camPosZ = 0; f.camDOF = 0; buildCamera(); overlay.draw(); updateCamHint(); changed('render', true); };
 
 // ------------------------------------------------------------------ panels: Coloring
 let toneRows = [];

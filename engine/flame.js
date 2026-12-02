@@ -79,6 +79,12 @@ export function extensionDefaults() {
     reliefSpecular: 0.4, reliefShininess: 24.0, reliefTint: 0.0,
     contourMode: 'OFF', contourLineColor: 'GRADIENT', contourPaper: false, contourLevels: 12, contourSoftness: 4.0, contourThreshold: 0.05, contourLineWidth: 1.0,
     trailMode: 'OFF', trailSamples: 8, trailMaxLength: 0.0, trailTail: 1.0, trailFade: 0.0, trailPoints: true, trailParam1: 0.0, trailParam2: 0.0,
+    // depth of field (Flame.resetDOFSettings / resetBokehSettings): amount; legacy (blur by depth in front of camZ) or
+    // new (blur by distance from the focus point, sharp within the area); the blur shape (engine/dofshapes.js) with
+    // the bubble's own defaults
+    camDOF: 0.0, newCamDOF: false, focusX: 0.0, focusY: 0.0, focusZ: 0.0, camDOFArea: 0.5, camDOFExponent: 2.0,
+    camDOFShape: 'BUBBLE', camDOFScale: 1.0, camDOFAngle: 0.0, camDOFFade: 1.0,
+    camDOFParam1: 0.0, camDOFParam2: 0.0, camDOFParam3: 0.0, camDOFParam4: 0.0, camDOFParam5: 0.0, camDOFParam6: 0.0,
   };
 }
 
@@ -120,5 +126,5 @@ export function isIdentity(c) {
 export function is3dProjectionRequired(f) {
   const E = 1e-8;
   return Math.abs(f.camYaw) > E || Math.abs(f.camPitch) > E || Math.abs(f.camBank) > E || Math.abs(f.camPerspective) > E ||
-    Math.abs(f.camPosX) > E || Math.abs(f.camPosY) > E || Math.abs(f.camPosZ) > E;
+    Math.abs(f.camPosX) > E || Math.abs(f.camPosY) > E || Math.abs(f.camPosZ) > E || Math.abs(f.camDOF || 0) > E;
 }
