@@ -22,8 +22,9 @@ import { traceContours, contoursSVG } from './engine/relief.js';
 import { COLOR_TYPES } from './engine/colortypes.js';
 import { Overlay } from './ui/overlay.js';
 import { openVarRef } from './ui/varref.js';
+import { GRID_TYPES, GRID_DEFAULTS, GRID_USES } from './ui/grid.js';
 
-const VERSION = '0.10.6';
+const VERSION = '0.10.7';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -41,6 +42,10 @@ const app = {
   palBase: null, palAdj: { shift: 0, hue: 0, sat: 0, bri: 0 },
   previewQ: 50, previewRes: 1,
 };
+// the editing grid over the render (ui/grid.js): an editor setting, kept in the browser, not in the flame
+const LS_GRID = 'campfire.grid';
+app.grid = { ...GRID_DEFAULTS };
+try { const g = JSON.parse(localStorage.getItem(LS_GRID) || 'null'); if (g && typeof g === 'object') for (const k of Object.keys(GRID_DEFAULTS)) if (k in g) app.grid[k] = g[k]; } catch (e) { }
 app.layer = () => app.flame.layers[Math.min(app.layerIdx, app.flame.layers.length - 1)];
 // The affine being edited: JWildfire keeps three 2D affines per transform, applied in turn (XY, then YZ on (y, z),
 // then ZX on (x, z)), each with a pre and a post version; the XY / YZ / ZX buttons pick which one the triangles edit
@@ -203,6 +208,32 @@ app.select = (kind, i) => {
   app.sel = { kind, i };
   buildXforms(); buildVars(); overlay.draw();
 };
+function saveGrid() { try { localStorage.setItem(LS_GRID, JSON.stringify(app.grid)); } catch (e) { } }
+app.toggleGrid = () => {
+  app.grid.on = !app.grid.on; saveGrid();
+  $('bGrid').classList.toggle('on', app.grid.on);
+  buildGrid(); updateHint(); overlay.draw();
+};
+// the Grid rows under Drag mode: on / snap, type, and the settings the type uses
+function buildGrid() {
+  const box = $('gridBox'); box.innerHTML = '';
+  const G = app.grid;
+  const upd = () => { saveGrid(); overlay.draw(); };
+  const chk = (key, label, title, after) => el('label', { class: 'inline', title }, el('input', { type: 'checkbox', checked: !!G[key] || null, onchange: (e) => { G[key] = e.target.checked; upd(); if (after) after(); } }), ' ' + label);
+  box.append(el('div', { class: 'row gridtop' }, el('label', { text: 'Grid' }),
+    chk('on', 'Show', 'An editing aid over the render (G): never rendered or saved in the flame', () => { $('bGrid').classList.toggle('on', G.on); buildGrid(); updateHint(); }),
+    chk('snap', 'Snap', 'Dragged triangle corners (or the whole triangle, by its O corner) snap to the grid; rotating snaps to its angles, scaling to its spacing. Hold Alt to drag freely.')));
+  if (!G.on) return;
+  box.append(selectRow('Grid type', GRID_TYPES, () => G.type, (v) => { G.type = v; upd(); buildGrid(); }));
+  const uses = (k) => GRID_USES[k].includes(G.type);
+  const num = (key, label, o) => box.append(numRow(label, { get: () => G[key], set: (v) => { G[key] = v; upd(); }, slider: true, ...o }));
+  if (uses('size')) num('size', 'Grid size', { min: 0.001, max: 1000, step: 0.05, smin: 0.05, smax: 4, digits: 4 });
+  if (uses('sub')) num('sub', 'Subdivisions', { min: 1, max: 20, int: true, smin: 1, smax: 10 });
+  if (uses('spokes')) num('spokes', 'Spokes', { min: 4, max: 360, int: true, smin: 4, smax: 72 });
+  if (uses('angle')) num('angle', 'Grid angle°', { min: -360, max: 360, step: 1, smin: -180, smax: 180 });
+  num('opacity', 'Grid opacity', { min: 0.05, max: 1, step: 0.01, smin: 0.05, smax: 1 });
+  if (G.snap) num('strength', 'Snap strength', { min: 0, max: 1, step: 0.01, smin: 0, smax: 1 });
+}
 app.toggleTriangles = () => {
   app.showTriangles = !app.showTriangles;
   $('bTri').classList.toggle('on', app.showTriangles);
@@ -211,6 +242,7 @@ app.toggleTriangles = () => {
 };
 
 const overlay = new Overlay($('cOverlay'), app);
+app.overlay = overlay; // for debugging and the tests
 
 // ------------------------------------------------------------------ loading
 function setFlame(f, { fit = false, keepSel = false } = {}) {
@@ -1459,12 +1491,15 @@ function setPaused(p) {
 }
 $('bPause').onclick = () => setPaused(!app.paused);
 $('bTri').onclick = () => app.toggleTriangles();
+$('bGrid').onclick = () => app.toggleGrid();
+$('bGrid').classList.toggle('on', app.grid.on);
+buildGrid();
 $('bUndo').onclick = undo; $('bRedo').onclick = redo;
 function updateHint() {
   const coarse = window.matchMedia('(pointer: coarse)').matches;
   $('hint').textContent = coarse
-    ? (app.showTriangles ? 'drag corners / inside · two fingers pan · pinch zoom' : 'drag / pinch / two fingers · double-tap: triangles')
-    : (app.showTriangles ? 'triangle: left-drag moves (corners reshape) · right-drag rotates · wheel over the selected one scales · elsewhere: drag pans, wheel zooms' : 'drag to pan · wheel to zoom · T triangles');
+    ? (app.showTriangles ? 'drag corners / inside · two fingers pan · pinch zoom' + (app.grid.on && app.grid.snap ? ' · snaps to the grid' : '') : 'drag / pinch / two fingers · double-tap: triangles')
+    : (app.showTriangles ? 'triangle: left-drag moves (corners reshape) · right-drag rotates · wheel over the selected one scales' + (app.grid.on && app.grid.snap ? ' · snaps to the grid (Alt: free)' : '') + ' · elsewhere: drag pans, wheel zooms' : 'drag to pan · wheel to zoom · T triangles · G grid');
 }
 document.addEventListener('keydown', (e) => {
   const tag = (e.target && e.target.tagName) || '';
@@ -1477,6 +1512,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 't' || e.key === 'T') app.toggleTriangles();
+  else if (e.key === 'g' || e.key === 'G') app.toggleGrid();
   else if (e.key === 'r' || e.key === 'R') randomFlameAction();
   else if (e.key === 'f' || e.key === 'F') $('bFit').click();
 });
