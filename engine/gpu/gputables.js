@@ -4,6 +4,7 @@
 import { createVariation, applyResources } from '../variations/registry.js';
 import { XYZPoint } from '../variations/varbase.js';
 import { RGBtoHSB } from '../variations/j2jsrt.js';
+import { meshGeneration } from '../variations/meshes.js';
 import { EXTRA_CLASSES } from '../variations/extra.js';
 const { IfsTileFunc } = EXTRA_CLASSES;
 import { EXTRA_CLASSES as MORE_CLASSES } from '../variations/morevars.js';
@@ -69,6 +70,67 @@ function drawPrimitives(f, extra) {
   }
   return t;
 }
+// the mesh variations (AbstractOBJMeshWFFunc: obj_mesh_wf, obj_mesh_primitive_wf, terrain3D, lsystem3D_js, knots3D,
+// sattractor3D): the mesh their init() builds. JWildfire's face list repeats each face in proportion to its area
+// (SimpleMesh.distributeFaces); Campfire keeps it run-length (runEnd[k]: entries up to and including face k), and so
+// does the table: header [N entries, U faces, V vertices, colours?, CPU-only reason, 0, 0, 0], then runEnd[U],
+// the faces' vertex indexes [3U], with colours (FaceWithColor) [4U: 0 none / 1 gradient index / 2 RGB, r, g, b],
+// then the vertices [3V]. CPU-only reason: 1 a colour or displacement map (UV-mapped), 2 more than MESH_MAX numbers, 3 faces naming
+// vertices the mesh doesn't have
+export const MESH_MAX = 1 << 23;
+export const MESH_GPU_VARS = ['obj_mesh_wf', 'obj_mesh_primitive_wf', 'terrain3D', 'lsystem3D_js', 'knots3D', 'sattractor3D'];
+const INIT_ONCE = new Set([...MESH_GPU_VARS, 'metaballs3d_wf', 'dla3d_wf']);
+const MESH_HDR = 8;
+export function meshTable(f) {
+  const m = f.mesh, hdr = new Float32Array(MESH_HDR);
+  if (!m || m.getFaceCount() === 0) return hdr;
+  const U = m.faces.size(), V = m.vertices.size(), N = m.getFaceCount();
+  const FWC = MORE_CLASSES.FaceWithColor, UVV = MORE_CLASSES.VertexWithUV;
+  let hc = 0;
+  for (let k = 0; k < U && !hc; k++) if (m.faces.get(k) instanceof FWC) hc = 1;
+  const mapped = ((f.colorMapHolder && f.colorMapHolder.isActive()) || (f.displacementMapHolder && f.displacementMapHolder.isActive())) && m.vertices.get(0) instanceof UVV;
+  hdr[0] = N; hdr[1] = U; hdr[2] = V; hdr[3] = hc;
+  const len = MESH_HDR + U * (hc ? 8 : 4) + 3 * V;
+  // a face naming a vertex the mesh doesn't have (sattractor3D whose orbit ran off to NaN: its vertices merged into
+  // one or two) throws on the CPU, as in JWildfire; the GPU leaves such a mesh to the CPU
+  let broken = false;
+  for (let k = 0; k < U && !broken; k++) { const fc = m.faces.get(k); if (fc.v1 >= V || fc.v2 >= V || fc.v3 >= V || fc.v1 < 0 || fc.v2 < 0 || fc.v3 < 0) broken = true; }
+  if (mapped || broken || len > MESH_MAX) { hdr[4] = mapped ? 1 : broken ? 3 : 2; return hdr; }
+  const t = new Float32Array(len);
+  t.set(hdr);
+  const re = m.runEnd, fb = MESH_HDR + U, cb = fb + 3 * U, vb = cb + (hc ? 4 * U : 0);
+  for (let k = 0; k < U; k++) {
+    t[MESH_HDR + k] = re ? re[k] : k + 1;
+    const fc = m.faces.get(k);
+    t[fb + 3 * k] = fc.v1; t[fb + 3 * k + 1] = fc.v2; t[fb + 3 * k + 2] = fc.v3;
+    if (hc && fc instanceof FWC) { t[cb + 4 * k] = fc.rgbColor ? 2 : 1; t[cb + 4 * k + 1] = fc.redColor; t[cb + 4 * k + 2] = fc.greenColor; t[cb + 4 * k + 3] = fc.blueColor; }
+  }
+  for (let i = 0; i < V; i++) { const v = m.vertices.get(i); t[vb + 3 * i] = v.x; t[vb + 3 * i + 1] = v.y; t[vb + 3 * i + 2] = v.z; }
+  return t;
+}
+// metaballs3d_wf: the box (_xmin, _dx, _ymin, _dy, _zmin, _dz), the count, whether a colour map is active (its
+// colour-map modes stay on the CPU then), then x y z influence per metaball
+function metaballsTable(f) {
+  const B = f.metaballs || [], n = B.length, t = new Float32Array(8 + 4 * n);
+  t.set([f._xmin, f._dx, f._ymin, f._dy, f._zmin, f._dz, n, f.colorMapHolder && f.colorMapHolder.isActive() ? 1 : 0]);
+  for (let i = 0; i < n; i++) { const b = B[i]; t[8 + 4 * i] = b.x; t[9 + 4 * i] = b.y; t[10 + 4 * i] = b.z; t[11 + 4 * i] = b.influence; }
+  return t;
+}
+// dla3d_wf: the cluster its init() grows: N, whether node / junction meshes are loaded (then it stays on the CPU),
+// then x y z relDepth parent-index (-1: the root) per point
+function dla3dTable(f) {
+  const P = f._points, n = P ? P.size() : 0, t = new Float32Array(2 + 5 * n);
+  const meshes = (f.nodeMesh && f.nodeMesh.getFaceCount() > 0) || (f.junctMesh && f.junctMesh.getFaceCount() > 0);
+  t[0] = n; t[1] = meshes ? 1 : 0;
+  const idx = new Map();
+  for (let i = 0; i < n; i++) idx.set(P.get(i), i);
+  for (let i = 0; i < n; i++) {
+    const q = P.get(i), b = 2 + 5 * i;
+    t[b] = q.x; t[b + 1] = q.y; t[b + 2] = q.z; t[b + 3] = q.relDepth;
+    t[b + 4] = q.parent ? (idx.has(q.parent) ? idx.get(q.parent) : -2) : -1;
+  }
+  return t;
+}
 export const TURTLE_MAX = 1 << 20; // floats: larger curves render on the CPU (glslgen.js CPU_ONLY_WHEN)
 export const GPU_TABLES = {
   // crackle: its cell-centre cache (21 x 21 cells around the origin, x y; what init() computes), then JWildfire's
@@ -87,6 +149,8 @@ export const GPU_TABLES = {
   koch_js: turtlePoints, hilbert_js: turtlePoints, dragon_js: turtlePoints, gosperisland_js: turtlePoints, htree_js: turtlePoints, tree_js: turtlePoints, rsquares_js: turtlePoints,
   hopalong: orbitPoints, macmillan: orbitPoints, threeply: orbitPoints,
   dla_wf(f) { return pointList(f, false); },
+  obj_mesh_wf: meshTable, obj_mesh_primitive_wf: meshTable, terrain3D: meshTable, lsystem3D_js: meshTable, knots3D: meshTable, sattractor3D: meshTable,
+  metaballs3d_wf: metaballsTable, dla3d_wf: dla3dTable,
   // mobius3D_with_inverse: the matrix a b c d and its inverse (quaternions n0..n3)
   mobius3D_with_inverse(f) { const t = []; for (const m of [f.mobius, f.mobius_inverse]) for (const q of m) t.push(q.n0, q.n1, q.n2, q.n3); return Float32Array.from(t); },
   // brownian_js: its path's moveTo / lineTo list (N, x..., y..., code...)
@@ -326,6 +390,7 @@ export const GPU_TABLES = {
 const cache = new Map();
 export function tableFor(name, v, fields) {
   const key = name + '|' + JSON.stringify(v.params || {}) + '|' + JSON.stringify(v.res || {});
+    + (INIT_ONCE.has(name) ? '|' + meshGeneration() : '');
   if (cache.has(key)) return cache.get(key);
   const t = instanceTable(name, v.params, v.res, undefined, fields);
   cache.set(key, t);
@@ -340,6 +405,8 @@ export function instanceTable(name, params, res, inst, fields) {
     applyResources(f, res);
     for (let p = 0; p < 2; p++) for (const [pn, pv] of Object.entries(params || {})) { try { f.setParameter(pn, pv); } catch (e) { } }
   }
+  // the mesh variations build their mesh in initOnce (terrain3D, dla3d_wf's cluster), as the renderer calls it first
+  if (INIT_ONCE.has(name)) f.initOnce(CTX, null, XF, 1);
   f.init(CTX, null, XF, 1);
   if (fields && !GPU_TABLES[name]) return Float32Array.from(fields.map(k => Number(f[k]) || 0));
   return GPU_TABLES[name](f);

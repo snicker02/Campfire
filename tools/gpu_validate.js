@@ -3,7 +3,7 @@
 // version on the same float32 inputs with the same random-number sequence, then compare.
 import { CLASSES as GEN } from '../engine/variations/generated.js';
 import { EXTRA_CLASSES } from '../engine/variations/extra.js';
-import { INTERNAL_CLASSES } from '../engine/variations/registry.js';
+import { INTERNAL_CLASSES, constructVariation } from '../engine/variations/registry.js';
 import { EXTRA_CLASSES as MORE_ALL, MORE_VALIDATED } from '../engine/variations/morevars.js';
 const MORE = Object.fromEntries(MORE_VALIDATED.map(c => [c, MORE_ALL[c]]));
 const CLASSES = { ...GEN, ...MORE, ...EXTRA_CLASSES, ...INTERNAL_CLASSES };
@@ -18,6 +18,12 @@ const f32 = Math.fround;
 function mkRand(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return (s >>> 8) / 16777216; }; }
 
 export async function validate(cands) {
+  // JWildfire's own meshes and presets (obj_mesh_primitive_wf, lsystem3D_js) are fetched before their tables are built
+  { const M = await import('../engine/variations/meshes.js');
+    for (const c of cands) for (const set of [{}, ...(c.sets || [])]) {
+      const params = { primitive: 0, presetId: 1, ...set };
+      await M.ensureFlameMeshes({ layers: [{ xforms: [{ variations: [{ name: c.name, params }] }] }] }).catch(() => false);
+    } }
   const cv = document.createElement('canvas');
   const gl = cv.getContext('webgl2');
   if (!gl || !gl.getExtension('EXT_color_buffer_float')) throw new Error('no WebGL2 float targets');
@@ -72,7 +78,7 @@ export async function validate(cands) {
     try {
       // some variations pick random default parameters (julian2's power, ...): make those repeatable too
       const mr = Math.random; Math.random = mkRand(31337); let inst0;
-      try { inst0 = new C(); if (over) for (let q = 0; q < 2; q++) for (const [k, v] of Object.entries(over)) inst0.setParameter(k, v); } finally { Math.random = mr; }
+      try { inst0 = constructVariation(C); if (over) for (let q = 0; q < 2; q++) for (const [k, v] of Object.entries(over)) inst0.setParameter(k, v); } finally { Math.random = mr; }
       // a dynamic parameter list: the snippet reads all parameters, hidden ones included
       const vals = {};
       if (C.ALL_PARAMS && inst0.allParameterValues) { const av = inst0.allParameterValues(); C.ALL_PARAMS.forEach((n, i) => { vals[n] = Number(av[i]); }); }
@@ -83,7 +89,7 @@ export async function validate(cands) {
       let tabTex = null, tabInst = null;
       if (c.table) {
         // an instance with every parameter set (some build their table in setParameter, e.g. the turtle curves' level)
-        const tf = new C(); pn.forEach((n, i) => { if (!n.endsWith('__lo')) tf.setParameter(n, pv[i]); });
+        const tf = constructVariation(C); pn.forEach((n, i) => { if (!n.endsWith('__lo')) tf.setParameter(n, pv[i]); });
         const t = instanceTable(c.name, null, null, tf, c.tableFields); tabInst = tf;
         const h = Math.max(1, Math.ceil(t.length / 4096)), data = new Float32Array(4096 * h); data.set(t);
         tabTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tabTex);
@@ -154,7 +160,7 @@ ${body.replace(/@ST([0-6])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
         const [g0, g1, g2] = runGPU(body);
         // "// tableinst": a variation whose init() draws something random of its own (nsudoku's puzzle) is compared
         // against the instance its table came from, not re-initialised (which would draw another)
-        let f = c.tableInst && tabInst ? tabInst : new C();
+        let f = c.tableInst && tabInst ? tabInst : constructVariation(C);
         if (f !== tabInst) pn.forEach((n, i) => { if (!n.endsWith('__lo')) f.setParameter(n, pv[i]); });
         let seq = null, k = 0;
         // past the point's 64 numbers (retry loops): a generator of its own, so a loop can't run out
@@ -166,7 +172,7 @@ ${body.replace(/@ST([0-6])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
           const A = new XYZPoint(), V = new XYZPoint();
           A.x = inp[i * 4]; A.y = inp[i * 4 + 1]; A.z = inp[i * 4 + 2]; A.color = inp[i * 4 + 3];
           if (c.prio > 0) { V.x = 0.7 * A.x + 0.13; V.y = 0.7 * A.y - 0.21; V.z = 0.7 * A.z + 0.09; } else { V.x = 0.1; V.y = 0.2; V.z = 0.05; } V.color = A.color;
-          if (c.state) { f = new C(); pn.forEach((n, i) => { if (!n.endsWith('__lo')) f.setParameter(n, pv[i]); }); if (c.reseed) f.setParameter(c.reseed, 7919 * i + 13); seq = rnd.subarray(0, NR); k = 0; f.initOnce(ctx, null, xf, amount); f.init(ctx, null, xf, amount); }
+          if (c.state) { f = constructVariation(C); pn.forEach((n, i) => { if (!n.endsWith('__lo')) f.setParameter(n, pv[i]); }); if (c.reseed) f.setParameter(c.reseed, 7919 * i + 13); seq = rnd.subarray(0, NR); k = 0; f.initOnce(ctx, null, xf, amount); f.init(ctx, null, xf, amount); }
           seq = rnd.subarray(i * NR, i * NR + NR); k = 0;
           // the inverse part of a pre/post-inverse variation: invtransform, which may write either point (ringtile
           // adds to the variation sum), so both are compared
@@ -202,7 +208,7 @@ ${body.replace(/@ST([0-6])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
         const [g0, g1, g2] = runGPU(body, true);
         // "// tableinst": a variation whose init() draws something random of its own (nsudoku's puzzle) is compared
         // against the instance its table came from, not re-initialised (which would draw another)
-        let f = c.tableInst && tabInst ? tabInst : new C();
+        let f = c.tableInst && tabInst ? tabInst : constructVariation(C);
         if (f !== tabInst) pn.forEach((n, i) => { if (!n.endsWith('__lo')) f.setParameter(n, pv[i]); });
         const ctx = { random: (n) => { let v = R2(); if (n !== undefined && n > 16777216) v += R2() / 16777216; return n === undefined ? v : Math.trunc(v * n); }, isPreserveZCoordinate: () => preserveZ, isPreview: () => false, getFrame: () => 1, getThreadId: () => 0 };
         if (f !== tabInst) { f.initOnce(ctx, null, xf, amount); f.init(ctx, null, xf, amount); }
@@ -219,7 +225,7 @@ ${body.replace(/@ST([0-6])@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, l) 
             A.x = inp[j * 4]; A.y = inp[j * 4 + 1]; A.z = inp[j * 4 + 2]; A.color = inp[j * 4 + 3];
             if (c.prio > 0) { V.x = 0.7 * A.x + 0.13; V.y = 0.7 * A.y - 0.21; V.z = 0.7 * A.z + 0.09; } else { V.x = 0.1; V.y = 0.2; V.z = 0.05; } V.color = A.color;
             if (c.state) {
-              f = new C(); pn.forEach((n, i) => { if (!n.endsWith('__lo')) f.setParameter(n, pv[i]); });
+              f = constructVariation(C); pn.forEach((n, i) => { if (!n.endsWith('__lo')) f.setParameter(n, pv[i]); });
               // "// reseed: p": a seed that only orders the variation's own random numbers (the GPU doesn't read it); a
               // fresh instance with the same seed would draw the same numbers every time, so each gets its own
               if (c.reseed) f.setParameter(c.reseed, 7919 * (j * SW + k) + 13);

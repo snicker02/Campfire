@@ -24,7 +24,7 @@ function quadProblems(v) {
     if (n === QUAD_NAME) continue;
     if (!g) { bad.push(`${v.name} ${s.q}: ${s.name}`); continue; }
     const cw = CPU_ONLY_WHEN[n];
-    if (cw && cw.test({ ...s.params, __name: n })) { bad.push(`${v.name} ${s.q}: ${s.name} (${cw.why})`); continue; }
+    { const cp = { ...s.params, __name: n, __res: s.res }; const why = cw && cw.test(cp); if (why) { bad.push(`${v.name} ${s.q}: ${s.name} (${typeof why === 'string' ? why : cw.why})`); continue; } }
     if (g.prio !== 0) bad.push(`${v.name} ${s.q}: ${s.name} (pre / post variation)`);
   }
   return bad;
@@ -46,7 +46,7 @@ const TURTLE = { test: (p) => { const n = turtleSize(p.__name, p); return !(n > 
 const turtleSizes = new Map();
 function turtleSize(name, params) {
   const key = name + JSON.stringify(params);
-  if (!turtleSizes.has(key)) { try { turtleSizes.set(key, instanceTable(name, Object.fromEntries(Object.entries(params).filter(([k]) => k !== '__name'))).length); } catch (e) { turtleSizes.set(key, 0); } if (turtleSizes.size > 64) turtleSizes.delete(turtleSizes.keys().next().value); }
+  if (!turtleSizes.has(key)) { try { turtleSizes.set(key, instanceTable(name, Object.fromEntries(Object.entries(params).filter(([k]) => !k.startsWith('__')))).length); } catch (e) { turtleSizes.set(key, 0); } if (turtleSizes.size > 64) turtleSizes.delete(turtleSizes.keys().next().value); }
   return turtleSizes.get(key);
 }
 // ringer's hide_inner puts the point back at the variation's previous output: on the CPU that is one long orbit per
@@ -62,7 +62,25 @@ const PMS_CROP = { test: (p) => Math.round(Number(p['side crop enable'] === unde
 const NBLUR_STRIPES = { test: (p) => Math.round(Number(p.numStripes) || 0) !== 0, why: 'stripes' };
 // a DrawFunc whose primitive table would pass DRAW_MAX numbers (mandala at a large width)
 const DRAWN = { test: (p) => { const n = turtleSize(p.__name, p); return !(n > 0) || n > DRAW_MAX; }, why: 'too many shapes for the GPU' };
+// the mesh variations, metaballs3d_wf and dla3d_wf (engine/gpu/gputables.js): what their table says the GPU code
+// doesn't cover (a test may return the reason itself)
+const meshTab = (p) => { const params = Object.fromEntries(Object.entries(p).filter(([k]) => !k.startsWith('__'))); try { return tableFor(p.__name, { params, res: p.__res }); } catch (e) { return null; } };
+const MESH = { test: (p) => {
+  if (Math.round(Number(p.receive_only_shadows) || 0) === 1) return 'receive_only_shadows';
+  const t = meshTab(p);
+  if (!t) return 'mesh not built';
+  return t[4] === 1 ? 'colour or displacement map' : t[4] === 2 ? 'mesh too large for the GPU' : t[4] === 3 ? 'broken mesh' : false;
+}, why: 'mesh' };
+const METABALLS = { test: (p) => {
+  const cm = Math.round(Number(p.color_mode ?? 9)), dc = Math.round(Number(p.direct_color ?? 1));
+  if (dc <= 0 || cm < 0 || cm > 2) return false;
+  const t = meshTab(p);
+  return t && t[7] === 1 ? 'colour map' : false;
+}, why: 'colour map' };
+const DLA3D = { test: (p) => { const t = meshTab(p); return !t ? 'cluster not built' : t[1] === 1 ? 'node / junction meshes' : false; }, why: 'node / junction meshes' };
 export const CPU_ONLY_WHEN = {
+  obj_mesh_wf: MESH, obj_mesh_primitive_wf: MESH, terrain3D: MESH, lsystem3D_js: MESH, knots3D: MESH, sattractor3D: MESH,
+  metaballs3d_wf: METABALLS, dla3d_wf: DLA3D,
   curliecue: DRAWN, gpattern: DRAWN, taprats: DRAWN, mandala: DRAWN, mandala2: DRAWN, pointgrid_wf: DRAWN, pointgrid3d_wf: DRAWN, szubieta: DRAWN, sunflower: DRAWN,
   ringer: RINGER_HIDE, nBlur: NBLUR_STRIPES, mandelbrot: MANDEL_POINTS, point_mirror_symmetry: PMS_CROP,
   koch_js: TURTLE, hilbert_js: TURTLE, dragon_js: TURTLE, gosperisland_js: TURTLE, htree_js: TURTLE, tree_js: TURTLE, rsquares_js: TURTLE, brownian_js: TURTLE, dla_wf: TURTLE, snowflake_wf: TURTLE,
@@ -119,7 +137,8 @@ export function gpuUnsupportedReason(flame) {
         if (!g) { bad.add(v.name); continue; }
         // settings the GPU code doesn't cover (CPU_ONLY_WHEN)
         const cw = CPU_ONLY_WHEN[n];
-        if (cw && cw.test({ ...(v.params || {}), __name: n })) { bad.add(v.name + ' (' + cw.why + ')'); continue; }
+        const why = cw && cw.test({ ...(v.params || {}), __name: n, __res: v.res });
+        if (why) { bad.add(v.name + ' (' + (typeof why === 'string' ? why : cw.why) + ')'); continue; }
         // a pre/post-inverse variation needs its inverse part too (tools/gpu_manual: "// inverse")
         if (g.prio === -2 || (g.prio === 2 && !g.inv)) { bad.add(v.name + ' (pre/post inverse)'); continue; }
         // a priority override that moves a variation out of its natural group ("enforced") stays on the CPU

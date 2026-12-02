@@ -40,7 +40,10 @@ function registerUser(name, text) {
   if (MORE.RessourceManager && MORE.RessourceManager.addText) MORE.RessourceManager.addText(name, text);
 }
 // the meshes the variations built from texts that weren't there yet (their default cube) go
-function dropCaches() { try { MORE.RessourceManager.clearRessources(''); } catch (e) { } }
+let generation = 0;
+function dropCaches() { generation++; try { MORE.RessourceManager.clearRessources(''); } catch (e) { } }
+// changes whenever a text arrives (the GPU's mesh tables, engine/gpu/gputables.js, are kept per generation)
+export function meshGeneration() { return generation; }
 
 const assetName = (key) => key.startsWith(PREFIX) && !key.slice(PREFIX.length).includes('/') ? key.slice(PREFIX.length) + '.gz' : null;
 function loadSync(key) {
