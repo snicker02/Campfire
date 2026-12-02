@@ -76,6 +76,12 @@ const TIPS = {
   reliefSoftness: 'Smoothing of the height map in pixels: higher = rounder, softer forms, less grain', reliefAmbient: 'Light that reaches every slope, also those turned away (0..1)',
   reliefAzimuth: 'Direction the light comes from, in degrees counter-clockwise from the right (135 = top left)', reliefElevation: 'Height of the light above the image in degrees: low = long, dramatic shading, 90 = from the front',
   reliefSpecular: 'Strength of the shiny highlights', reliefShininess: 'Size of the highlights: higher = smaller and sharper (metal), lower = broad (satin)', reliefTint: '0 = flame colours, 1 = neutral grey (clay, stone, metal)',
+  toonEnabled: 'Cartoon look: the density becomes a few flat colour bands with thick outlines, the see-through glow becomes solid colour',
+  toonLevels: 'Number of colour bands between the faintest and the densest part (1-24)', toonSoftness: 'Smoothing of the density before it is cut into bands: higher = rounder, simpler shapes (in 1/800 of the image height)',
+  toonThreshold: 'Density below this (0..1 of the range) stays background: higher leaves out the faint outer glow', toonLineWidth: 'Width of the outlines (in 1/800 of the image height, so a preview and a big render match); 0 = no outlines',
+  toonLineColor: 'Colour of the outlines', toonFlat: '0 = the flame as it was rendered, 1 = flat solid colour in every band',
+  toonSaturation: 'Colour boost: 1 = as the flame, higher = more vivid, 0 = grey', toonBackground: 'Fill the background with a wash of the flame\'s colours (0 = keep the background as it is)',
+  toonPastel: 'How pale the background wash is: 0 = full colour, 1 = white',
   contourMode: 'Trace lines of equal density, like a topographic map: LINES = the lines only (line art), OVERLAY = the lines over the flame',
   contourLineColor: 'Colour of the lines: GRADIENT = low levels from the start of the gradient, high levels from its end; or all BLACK or all WHITE',
   contourPaper: 'LINES mode: draw the lines on white instead of black, like ink on paper (combine with BLACK or GRADIENT lines)',
@@ -276,6 +282,21 @@ export function buildEffects(box, ctx) {
       num('Shininess', 'reliefShininess', { min: 1, max: 1000, step: 1, slider: true, smin: 1, smax: 120 }, 'tone');
       num('Tint', 'reliefTint', { min: 0, max: 1, step: 0.01, slider: true }, 'tone');
       box.append(el('div', { class: 'btnrow' }, resetBtn('relief', 'Reset the relief options to the defaults (relief off)')));
+    }
+    // toon (tone mapping only)
+    box.append(el('h3', { text: 'Toon' }));
+    box.append(tip(checkRow('Toon (cartoon look)', () => f.toonEnabled, (v) => { f.toonEnabled = v; build(); ctx.changed('tone', true); }, TIPS.toonEnabled), 'toonEnabled'));
+    if (f.toonEnabled) {
+      num('Colour bands', 'toonLevels', { min: 1, max: 24, int: true, slider: true, smin: 1, smax: 12 }, 'tone');
+      num('Softness', 'toonSoftness', { min: 0, step: 0.1, slider: true, smin: 0, smax: 12 }, 'tone');
+      num('Lowest band', 'toonThreshold', { min: 0, max: 0.95, step: 0.01, slider: true }, 'tone');
+      num('Outline width', 'toonLineWidth', { min: 0, step: 0.1, slider: true, smin: 0, smax: 14 }, 'tone');
+      box.append(tip(selectRow('Outline colour', [['BLACK', 'black'], ['WHITE', 'white']], () => f.toonLineColor, (v) => { f.toonLineColor = v; ctx.changed('tone', true); }), 'toonLineColor'));
+      num('Flat colour', 'toonFlat', { min: 0, max: 1, step: 0.01, slider: true }, 'tone');
+      num('Saturation', 'toonSaturation', { min: 0, step: 0.01, slider: true, smin: 0, smax: 2.5 }, 'tone');
+      num('Background wash', 'toonBackground', { min: 0, max: 1, step: 0.01, slider: true }, 'tone');
+      num('Wash paleness', 'toonPastel', { min: 0, max: 1, step: 0.01, slider: true }, 'tone');
+      box.append(el('div', { class: 'btnrow' }, resetBtn('toon', 'Reset the toon options to the defaults (toon off)')));
     }
     // contours (tone mapping only)
     box.append(el('h3', { text: 'Contours' }));

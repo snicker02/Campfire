@@ -6,7 +6,7 @@
 <title>Campfire — flame fractal editor</title>
 <meta name="description" content="Browser flame fractal editor and renderer compatible with JWildfire .flame files.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2213%22 fill=%22%23ff7a2f%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=0.9.2">
+<link rel="stylesheet" href="css/app.css?v=0.9.3">
 <meta name="application-name" content="Campfire">
 <script src="snicker-ui.js?v=1.0.1"></script>
 <!-- GoatCounter analytics (privacy-friendly, no cookies) -->
@@ -15,7 +15,7 @@
 </head>
 <body>
 <header id="top">
-  <div class="brand">Campfire <span class="ver">v0.9.2</span><span class="sub">flame fractals, JWildfire-compatible</span></div>
+  <div class="brand">Campfire <span class="ver">v0.9.3</span><span class="sub">flame fractals, JWildfire-compatible</span></div>
   <div class="tools">
     <button id="bUndo" title="Undo (Ctrl+Z)">↶</button>
     <button id="bRedo" title="Redo (Ctrl+Shift+Z)">↷</button>
@@ -172,7 +172,7 @@
     <section class="sec" data-sec="effects">
       <h2>Effects</h2>
       <div id="fxProps"></div>
-      <p class="muted">Trail mode renders on the CPU. Relief and contours work on the density after tone mapping, with either renderer.</p>
+      <p class="muted">Trail mode renders on the CPU. Relief, toon and contours work on the density after tone mapping, with either renderer.</p>
     </section>
 
     <section class="sec" data-sec="palette">
@@ -229,6 +229,6 @@
 <div id="toast" class="toast" hidden></div>
 <script src="https://snicker02.github.io/shared/bridge.js"></script>
 <script src="https://snicker02.github.io/shared/gradients.js"></script>
-<script type="module" src="main.js?v=0.9.2"></script>
+<script type="module" src="main.js?v=0.9.3"></script>
 </body>
 </html>

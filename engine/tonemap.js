@@ -3,6 +3,7 @@
 import { makeFilter, kernelOf } from './filters.js';
 import { brightness } from './postsym.js';
 import { applyRelief, applyContours, reliefActive, contourActive } from './relief.js';
+import { applyToon, toonActive } from './toon.js';
 import { solidImage } from './solid.js';
 
 const lumInt = (r, g, b) => r * 0.299 + g * 0.588 + b * 0.113;
@@ -177,6 +178,7 @@ export function toneMap(flame, acc, view, density, out, final = true) {
   }
   // relief shading and contour lines from the density (FlameRenderer, after the image is made)
   if (reliefActive(flame)) applyRelief(flame, acc, view, out, imageW);
+  if (toonActive(flame)) applyToon(flame, acc, view, out, imageW);
   if (contourActive(flame)) applyContours(flame, acc, view, out);
   return out;
 }

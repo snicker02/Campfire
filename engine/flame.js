@@ -81,6 +81,8 @@ export function extensionDefaults() {
     reliefEnabled: false, reliefDepth: 10.0, reliefSoftness: 2.0, reliefAzimuth: 135.0, reliefElevation: 45.0, reliefAmbient: 0.3,
     reliefSpecular: 0.4, reliefShininess: 24.0, reliefTint: 0.0,
     contourMode: 'OFF', contourLineColor: 'GRADIENT', contourPaper: false, contourLevels: 12, contourSoftness: 4.0, contourThreshold: 0.05, contourLineWidth: 1.0,
+    toonEnabled: false, toonLevels: 5, toonSoftness: 3.0, toonThreshold: 0.04, toonLineWidth: 4.0, toonLineColor: 'BLACK',
+    toonFlat: 0.85, toonSaturation: 1.4, toonBackground: 0.0, toonPastel: 0.55,
     trailMode: 'OFF', trailSamples: 8, trailMaxLength: 0.0, trailTail: 1.0, trailFade: 0.0, trailPoints: true, trailParam1: 0.0, trailParam2: 0.0,
     // depth of field (Flame.resetDOFSettings / resetBokehSettings): amount; legacy (blur by depth in front of camZ) or
     // new (blur by distance from the focus point, sharp within the area); the blur shape (engine/dofshapes.js) with
