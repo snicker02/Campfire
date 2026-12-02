@@ -21,8 +21,9 @@ import { buildSymmetry, buildConformal, buildEffects } from './ui/extpanels.js';
 import { traceContours, contoursSVG } from './engine/relief.js';
 import { COLOR_TYPES } from './engine/colortypes.js';
 import { Overlay } from './ui/overlay.js';
+import { openVarRef } from './ui/varref.js';
 
-const VERSION = '0.10.3';
+const VERSION = '0.10.4';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -946,6 +947,8 @@ $('bAddVar').onclick = () => addVariation($('varSearch').value);
   addEventListener('resize', () => { if (list.classList.contains('big')) close(); });
   $('bVarDrop').addEventListener('pointerdown', (e) => { e.preventDefault(); if (useSheet()) return; if (list.hidden) { inp.focus(); open(); } else close(); });
   $('bVarDrop').addEventListener('click', () => { if (useSheet()) openSheet(); });
+  // ? next to Variations: the JWildfire variations sheet, on the current transform's variations
+  $('bVarRef').addEventListener('click', async () => { const xf = app.curXf(); if (!(await openVarRef(xf ? xf.variations.map(v => resolveName(v.name)) : []))) toast('Could not load the variations sheet'); });
   inp.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== inp) close(); }, 120));
 
   // phones / touch: the box opens a full-screen list instead (a dropdown under the box sits behind the keyboard).

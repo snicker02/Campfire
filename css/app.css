@@ -210,3 +210,46 @@ input[type=range].palrange::-moz-range-track { background: transparent; }
 /* Solid panel: one card per light / material */
 .subcard { border: 1px solid #2c2633; border-radius: 6px; padding: 4px 6px 2px; margin: 4px 0 6px; }
 .subcard > .row:first-child label { color: #cbbfd6; font-weight: 600; }
+
+/* the "?" next to Variations and the variations sheet it opens (ui/varref.js) */
+.sec[data-sec="vars"] { position: relative; }
+.vrbtn { position: absolute; top: 6px; right: 0; width: 24px; height: 24px; min-height: 0; padding: 0; border-radius: 50%; font-weight: 700; color: var(--acc2); line-height: 1; }
+body.tabbed .vrbtn { top: 8px; }
+.vref { position: fixed; inset: 0; z-index: 2147483100; background: rgba(0, 0, 0, .55); display: flex; align-items: center; justify-content: center; }
+.vref[hidden] { display: none; }
+.vrpanel { background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; width: min(1180px, 96vw); height: min(88dvh, 900px); display: flex; flex-direction: column; overflow: hidden; }
+.vrhead, .vrbar { display: flex; align-items: center; gap: 8px; padding: 8px 10px; flex: none; }
+.vrhead { border-bottom: 1px solid var(--line); }
+.vrhead b { color: var(--acc2); }
+.vrfile { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vrhead .button { text-decoration: none; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg3); white-space: nowrap; }
+.vrclose { border: 0; background: transparent; font-size: 16px; padding: 4px 8px; }
+.vrq { flex: 1; min-width: 0; }
+.vrcount { white-space: nowrap; }
+.vrchips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 10px 8px; flex: none; }
+.vrchips[hidden] { display: none; }
+.vrchip { padding: 3px 9px; border-radius: 12px; font-size: 12px; }
+.vrscroll { flex: 1; overflow: auto; border-top: 1px solid var(--line); -webkit-overflow-scrolling: touch; }
+.vrtable { border-collapse: collapse; width: 100%; font-size: 12px; }
+.vrtable th { position: sticky; top: 0; background: var(--bg3); text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; z-index: 1; }
+.vrtable td { padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.vrtable td.c { text-align: center; white-space: nowrap; }
+.vrtable td.vrn { font-weight: 600; white-space: nowrap; }
+.vrtable td.vrn .muted { font-weight: 400; font-size: 11px; }
+.vrtable td.vrv { color: var(--mut); min-width: 220px; }
+.vrtable td.vrc, .vrtable td:nth-child(2) { white-space: nowrap; }
+.vrtable td.vrc.gpu { color: #7fd99a; }
+.vrtable td.vrc.cpu { color: var(--acc2); }
+.vrtable td.vrc.nyet { color: var(--mut); }
+.vrtable tr[hidden] { display: none; }
+@media (max-width: 760px), (max-height: 500px) and (orientation: landscape) {
+  .vref { background: var(--bg2); }
+  .vrpanel { width: 100vw; height: 100dvh; border: 0; border-radius: 0; padding-bottom: env(safe-area-inset-bottom); }
+  .vrfile { display: none; }
+  .vrtable td.vrv { min-width: 180px; }
+}
+@media (pointer: coarse) {
+  .vrbtn { width: 32px; height: 32px; }
+  .vrchip { min-height: 32px; }
+  .vrclose { min-width: 40px; min-height: 40px; }
+}
