@@ -99,6 +99,10 @@ const EXT_ATTRS = [
   ['contour_mode', 'contourMode', 'e', 'contour'], ['contour_line_color', 'contourLineColor', 'e', 'contour'], ['contour_paper', 'contourPaper', 'b', 'contour'],
   ['contour_levels', 'contourLevels', 'i', 'contour'], ['contour_softness', 'contourSoftness', 'n', 'contour'], ['contour_threshold', 'contourThreshold', 'n', 'contour'],
   ['contour_line_width', 'contourLineWidth', 'n', 'contour'],
+  ['toon', 'toonEnabled', 'b', 'toon'], ['toon_levels', 'toonLevels', 'i', 'toon'], ['toon_softness', 'toonSoftness', 'n', 'toon'],
+  ['toon_threshold', 'toonThreshold', 'n', 'toon'], ['toon_line_width', 'toonLineWidth', 'n', 'toon'], ['toon_line_color', 'toonLineColor', 'e', 'toon'],
+  ['toon_flat', 'toonFlat', 'n', 'toon'], ['toon_saturation', 'toonSaturation', 'n', 'toon'], ['toon_background', 'toonBackground', 'n', 'toon'],
+  ['toon_pastel', 'toonPastel', 'n', 'toon'],
   ['trail_mode', 'trailMode', 'e', 'trail'], ['trail_samples', 'trailSamples', 'i', 'trail'], ['trail_max_length', 'trailMaxLength', 'n', 'trail'],
   ['trail_tail', 'trailTail', 'n', 'trail'], ['trail_fade', 'trailFade', 'n', 'trail'], ['trail_points', 'trailPoints', 'b', 'trail'],
   ['trail_param1', 'trailParam1', 'n', 'trail'], ['trail_param2', 'trailParam2', 'n', 'trail'],
@@ -116,6 +120,7 @@ const EXT_ATTR_MAP = new Map(EXT_ATTRS.map(a => [a[0], a]));
 export const ENUM_VALUES = {
   postSymmetryType: POST_SYMMETRY_TYPES, postSymmetryHyperView: ['DISK', 'HALF_PLANE', 'BAND'],
   conformalType: ['NONE', 'DROSTE', 'LOG', 'EXP', 'MOBIUS', 'INVERSION'],
+  toonLineColor: ['BLACK', 'WHITE'],
   contourMode: ['OFF', 'LINES', 'OVERLAY'], contourLineColor: ['GRADIENT', 'BLACK', 'WHITE'],
   trailMode: ['OFF', 'LINES', 'CURVES', 'ARCS', 'CHORDS', 'RAYS', 'RIBBONS', 'MOTION'],
   camDOFShape: DOF_SHAPE_NAMES,
@@ -131,6 +136,7 @@ function extGroupOn(f, g) {
     case 'hyper': return isKind(t, 'HYPERBOLIC');
     case 'cut': return !!f.postSymmetryCut;
     case 'relief': return !!f.reliefEnabled;
+    case 'toon': return !!f.toonEnabled;
     case 'conformal': return !!f.conformalType && f.conformalType !== 'NONE';
     case 'contour': return !!f.contourMode && f.contourMode !== 'OFF';
     case 'trail': return !!f.trailMode && f.trailMode !== 'OFF';
@@ -420,7 +426,7 @@ function flameAttrsXML(f, appVersion) {
   return s;
 }
 
-export function flameToXML(f, appVersion = '0.9.3') {
+export function flameToXML(f, appVersion = '0.9.4') {
   if (f.layers.length === 1) {
     const L = f.layers[0];
     let s = `<flame${flameAttrsXML(f, appVersion)}>\n`;

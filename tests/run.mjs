@@ -683,5 +683,30 @@ for (const st of GENERATORS) {
   }
 }
 
+// toon effect: off changes nothing, on makes opaque bands with outlines, survives an XML round trip
+{
+  const { applyToon } = await import('../engine/toon.js');
+  const { flames } = parseFlames(fs.readFileSync(path.join(here, '..', 'examples', 'TINA0003.flame'), 'utf8'));
+  const f = flames[0];
+  const W = 96, H = 72;
+  const it = new FlameIterator(f, W, H, 5);
+  const acc = new Float64Array(it.view.rasterW * it.view.rasterH * 4);
+  it.iterate(W * H * 40, acc);
+  const dens = achievedDensity(it.samples, it.view);
+  const a = toneMap(f, acc, it.view, dens).slice();
+  const b = toneMap(f, acc, it.view, dens);
+  ok(a.every((v, i) => v === b[i]), 'toon off leaves the image alone');
+  Object.assign(f, { toonEnabled: true, toonBackground: 1 });
+  const c = toneMap(f, acc, it.view, dens);
+  let diff = 0, dark = 0;
+  for (let i = 0; i < c.length; i += 4) { if (c[i] !== a[i] || c[i + 1] !== a[i + 1]) diff++; if (c[i] + c[i + 1] + c[i + 2] < 60) dark++; }
+  ok(diff > W * H * 0.2, 'toon changes the image');
+  ok(dark > 0 && dark < W * H * 0.5, 'toon draws outlines');
+  const back = parseFlames(flameToXML(f)).flames[0];
+  ok(back.toonEnabled === true && back.toonLevels === f.toonLevels && back.toonLineColor === 'BLACK' && back.toonPastel === f.toonPastel, 'toon settings round trip');
+  const g = parseFlames(flameToXML(Object.assign(parseFlames(fs.readFileSync(path.join(here, '..', 'examples', 'TINA0003.flame'), 'utf8')).flames[0], {}))).flames[0];
+  ok(!g.toonEnabled, 'toon stays off in files without it');
+}
+
 console.log(`${checks - fails}/${checks} checks passed`);
 process.exit(fails ? 1 : 0);
