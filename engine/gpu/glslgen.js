@@ -82,8 +82,9 @@ export function gpuUnsupportedReason(flame) {
   if (kind === 'QUASI' || kind === 'SPACE') bad.add('post symmetry ' + t + ' (CPU only)');
   if (basic && flame.postSymmetryCut) bad.add('Cut with point / axis symmetry (CPU only)');
   if (flame.trailMode && flame.trailMode !== 'OFF') bad.add('trail mode (CPU only)');
+  if (flame.solidRendering) bad.add('solid rendering (CPU only)');
   const dof = gpuDOF(flame);
-  if (dof && dof.problem) bad.add(dof.problem);
+  if (dof && dof.problem && !flame.solidRendering) bad.add(dof.problem);
   for (const L of flame.layers) {
     if (!L.visible || !L.xforms.length) continue;
     // variations that keep state between iterations share MAX_STATE floats per walker

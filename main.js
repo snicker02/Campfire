@@ -5,6 +5,7 @@ import { Renderer } from './engine/renderer.js';
 import { GPURenderer, gpuSupport, gpuFlameProblems } from './engine/gpu/gpurenderer.js';
 import { gpuDOF } from './engine/gpu/glslgen.js';
 import { DOF_SHAPES, DOF_SHAPE_NAMES, DOF_SHAPE_LABELS, dofActive, dofShapeOf, applyDOFShapeDefaults } from './engine/dofshapes.js';
+import { buildSolid } from './ui/solidpanel.js';
 import { QUADS, QUAD_LABELS, QUAD_NAME, parseSub, subText, QUAD_COLOR_DEFAULTS } from './engine/variations/quadcf.js';
 import { variationNames, variationInfo, defaultParams, variationCount, hasVariation, resolveName, createVariation, newVariationState, variationResources, applyResources, isDynamicVariation } from './engine/variations/registry.js';
 import { ensureFlameImages, flameUsesImages, imageInfo, fileToHex, resType, loadNamedImage, namedImageInfo, IMAGE_RES, IMAGE_NAME_RES } from './engine/variations/images.js';
@@ -19,7 +20,7 @@ import { traceContours, contoursSVG } from './engine/relief.js';
 import { COLOR_TYPES } from './engine/colortypes.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.9.1';
+const VERSION = '0.9.2';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -461,6 +462,15 @@ function buildXforms() {
   props.append(colorRow);
   props.append(numRow('Symmetry', { get: () => xf.colorSymmetry, set: (v, fin) => { xf.colorSymmetry = v; changed('render', fin); }, min: -1, max: 1, step: 0.01, slider: true }));
   props.append(numRow('Opacity', { get: () => xf.opacity, set: (v, fin) => { xf.opacity = v; changed('render', fin); }, min: 0, max: 1, step: 0.01, slider: true }));
+  // solid rendering: which material the points take (as Color / Symmetry for the gradient)
+  if (app.flame.solidRendering) {
+    const nm = Math.max(1, (app.flame.solidMaterials || []).length);
+    const mr = numRow('Material', { get: () => xf.material || 0, set: (v, fin) => { xf.material = v; changed('render', fin); }, min: 0, step: 0.01, slider: true, smin: 0, smax: Math.max(1, nm - 1) });
+    mr.title = 'Solid rendering: the material (Solid panel) this transform\'s points take; between two numbers the materials blend';
+    const ms = numRow('Material speed', { get: () => xf.materialSpeed || 0, set: (v, fin) => { xf.materialSpeed = v; changed('render', fin); }, min: -1, max: 1, step: 0.01, slider: true });
+    ms.title = 'How much of the point\'s previous material it keeps (as Symmetry for the colour)';
+    props.append(mr, ms);
+  }
   // the colour types (DIFFUSION, NONE, CYCLIC and the v1.15 diffusion variants and patterns)
   const ctOpts = [['', isF ? 'default (none)' : 'default (diffusion)'], ...COLOR_TYPES.map(c => [c, c.toLowerCase()])];
   if (xf.colorType && !COLOR_TYPES.includes(xf.colorType)) ctOpts.push([xf.colorType, xf.colorType.toLowerCase() + ' (as diffusion)']);
@@ -1088,12 +1098,13 @@ function buildDOF(box) {
       else srow(pn.replace(/_/g, ' '), key, { step: 0.01 });
     });
     const gp = gpuDOF(f);
-    if (gp && gp.problem) sub.append(el('p', { class: 'muted', text: 'This shape renders on the CPU (it has no GPU version).' }));
+    if (f.solidRendering) sub.append(el('p', { class: 'muted', text: 'Solid flames blur the finished image instead, with bokeh highlights (Solid panel); the shape settings don\'t apply to them.' }));
+    else if (gp && gp.problem) sub.append(el('p', { class: 'muted', text: 'This shape renders on the CPU (it has no GPU version).' }));
     camRows.push(...subRows);
   };
   // the amount shows or hides the rest (only when it crosses 0, so a drag isn't interrupted)
   let was = dofActive(f);
-  const syncOn = () => { if (dofActive(f) !== was) { was = dofActive(f); fill(); } };
+  const syncOn = () => { if (dofActive(f) !== was) { was = dofActive(f); fill(); if (f.solidRendering) buildSolid($('solidProps'), solidCtx); } };
   box.append(el('h3', { text: 'Depth of field' }));
   const amt = mk('Amount', 'camDOF', { min: 0, step: 0.01, slider: true, smin: 0, smax: 2, tip: 'How strong the blur is; 0 = off. Turns the 3D camera on.' });
   camRows.push(amt); box.append(amt, sub);
@@ -1102,7 +1113,7 @@ function buildDOF(box) {
 function refreshCamera() { for (const r of camRows) r.refresh(); }
 function updateCamHint() {
   const f = app.flame;
-  const is3d = Math.abs(f.camPitch) > 1e-8 || Math.abs(f.camYaw) > 1e-8 || Math.abs(f.camBank) > 1e-8 || Math.abs(f.camPerspective) > 1e-8 || dofActive(f);
+  const is3d = Math.abs(f.camPitch) > 1e-8 || Math.abs(f.camYaw) > 1e-8 || Math.abs(f.camBank) > 1e-8 || Math.abs(f.camPerspective) > 1e-8 || dofActive(f) || !!f.solidRendering;
   $('camHint').textContent = is3d ? '3D camera active: triangles are drawn in flat 2D and will not line up with the image.' : '';
 }
 $('bFit').onclick = () => { if (fitView(app.flame)) { refreshCamera(); overlay.draw(); changed('render', true); } };
@@ -1143,10 +1154,12 @@ function buildColoring() {
 
 // ------------------------------------------------------------------ panels: Symmetry, Conformal, Effects (JWildfire extensions v1.15)
 const extCtx = { flame: () => app.flame, changed: (kind, fin) => changed(kind, fin), exportContours: () => { ensureFlameImages(app.flame).catch(() => false).then(() => startFinalRender(true)); } };
+const solidCtx = { ...extCtx, solidToggled: () => { buildColoring(); buildXforms(); } };
 function buildExtPanels() {
   buildSymmetry($('symProps'), extCtx);
   buildConformal($('confProps'), extCtx);
   buildEffects($('fxProps'), extCtx);
+  buildSolid($('solidProps'), solidCtx);
 }
 $('bgColor').addEventListener('input', () => { const h = $('bgColor').value; app.flame.bgColor = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); changed('tone', false); });
 $('bgColor').addEventListener('change', () => changed('tone', true));

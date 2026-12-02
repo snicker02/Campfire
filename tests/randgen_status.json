@@ -40,6 +40,7 @@
   "Simple tiling",
   "Solid (experimental)",
   "Solid (recursive)",
+  "Solid (shadows)",
   "Solid (stunning)",
   "Solid Julia3D",
   "Spherical",
@@ -59,12 +60,8 @@
    "why": "bokeh is not available"
   },
   {
-   "name": "Solid (shadows)",
-   "why": "index 0"
-  },
-  {
    "name": "Solid Labyrinth",
-   "why": "SolidLabyrinthRandomFlameGenerator; variation not available: metaballs3d_wf"
+   "why": "SolidLabyrinthRandomFlameGenerator"
   }
  ]
 }

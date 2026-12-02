@@ -24,7 +24,7 @@ const GENERATORS = named(/RandomFlameGenerator$/);
 // generators that can't run here (missing variations, image resources, sub-flames) are also taken out of the
 // lists that "(All)", "Black&White", "Layers", ... pick from, so those never land on one
 const AVAILABLE = new Set(GENERATOR_LIST.map(g => g.name));
-const isOut = (g) => { try { const n = g.getName(); return /^Solid/.test(n) || ['SubFlame', 'Color map', 'Wikimedia commons'].includes(n) || (AVAILABLE.size > 1 && !AVAILABLE.has(n) && n !== 'RunRandomScript'); } catch (e) { return false; } };
+const isOut = (g) => { try { const n = g.getName(); return ['SubFlame', 'Color map', 'Wikimedia commons'].includes(n) || (AVAILABLE.size > 1 && !AVAILABLE.has(n) && n !== 'RunRandomScript'); } catch (e) { return false; } };
 for (const C of Object.values(CLASSES)) {
   for (const k of Object.getOwnPropertyNames(C)) {
     const v = C[k];

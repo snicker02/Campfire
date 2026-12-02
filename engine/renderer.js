@@ -1,10 +1,25 @@
 // renderer.js — main-thread controller: a pool of render workers, histogram accumulation,
 // tone mapping and progress. Used for both the live preview and final renders.
-import { computeView } from './iterator.js';
+import { computeView, FlameIterator } from './iterator.js';
+import { solidActive, withShadows, shadowMapSizes } from './solid.js';
 import { toneMap, achievedDensity } from './tonemap.js';
 import { imagePayload } from './variations/images.js';
 
 const WORKER_URL = new URL('./render-worker.js', import.meta.url);
+const SOLID_URL = new URL('./solid-worker.js', import.meta.url);
+
+// a solid flame with shadows: the shadow maps' scales from the first 40960 points of a quick run, as JWildfire
+// takes them from its render's first points, so that every worker's maps line up
+function probeShadowBounds(flame, w, h, seed) {
+  const it = new FlameIterator(flame, w, h, seed, { solid: { mode: 'probe' } });
+  const R = it.solidR, need = R.maps.map(m => !!m);
+  for (let k = 0; k < 500; k++) {
+    it.iterate(2000, null);
+    const b = R.bounds();
+    if (need.every((x, i) => !x || b[i])) return b;
+  }
+  return R.bounds(); // a flame whose points rarely land: the maps that didn't fill keep JWildfire's empty scale
+}
 
 export class Renderer {
   constructor({ workers, onImage, onProgress, onWarnings, toneLive = true, postEvery = 80, float32 = false }) {
@@ -61,7 +76,20 @@ export class Renderer {
     this.warnings = new Set();
     const plain = JSON.parse(JSON.stringify(flame));
     const images = imagePayload(flame); // the image variations' pictures (engine/variations/images.js)
-    this.workers.forEach((w, i) => w.postMessage({ type: 'start', gen: this.gen, flame: plain, images, width, height, seed: this.seedBase + this.gen * 101 + i * 7919, postEvery: this.postEvery + i * 15 }));
+    // solid rendering: the workers send their z-buffers' new points, the finisher worker merges and shades them
+    this.solid = solidActive(flame) ? { bounds: withShadows(flame) ? probeShadowBounds(flame, width, height, this.seedBase + this.gen) : null } : null;
+    if (this.solid) {
+      if (!this.finisher) {
+        this.finisher = new Worker(SOLID_URL, { type: 'module' });
+        this.finisher.onmessage = (e) => this.onFinished(e.data);
+        this.finisher.onerror = (e) => { console.error('solid worker error', e.message || e); this.finBusy = false; };
+      }
+      this.finBusy = false; this.finPending = false;
+      const { solid, ...view } = this.view;
+      this.finisher.postMessage({ type: 'init', gen: this.gen, view, opts: { withDOF: Math.abs(flame.camDOF || 0) > 1e-8, shadowSizes: shadowMapSizes(flame, width / flame.width), bounds: this.solid.bounds } });
+    }
+    const solidMsg = this.solid ? { mode: 'records', bounds: this.solid.bounds } : null;
+    this.workers.forEach((w, i) => w.postMessage({ type: 'start', gen: this.gen, flame: plain, images, width, height, seed: this.seedBase + this.gen * 101 + i * 7919, postEvery: this.postEvery + i * 15, solid: solidMsg }));
   }
 
   // change the pool size; the next start() uses it
@@ -85,6 +113,7 @@ export class Renderer {
   destroy() {
     this.workers.forEach(w => w.terminate());
     this.workers = [];
+    if (this.finisher) { this.finisher.terminate(); this.finisher = null; }
   }
 
   density() { return this.view ? achievedDensity(this.samples, this.view) : 0; }
@@ -95,6 +124,11 @@ export class Renderer {
       return;
     }
     if (m.type === 'delta') {
+      if (m.solid && this.finisher) {
+        const d = m.solid, tr = [d.idx.buffer, d.rec.buffer];
+        d.maps.forEach(u => { if (u) tr.push(u.cells.buffer, u.zs.buffer); });
+        this.finisher.postMessage({ type: 'merge', gen: this.gen, d }, tr);
+      }
       const a = this.acc, b = m.buf;
       if (b.length === a.length) for (let i = 0; i < b.length; i++) { const v = b[i]; if (v !== 0) a[i] += v; }
       this.samples += m.samples;
@@ -139,8 +173,34 @@ export class Renderer {
     this.toneTimer = setTimeout(() => { this.toneTimer = null; this.doTone(); }, wait);
   }
 
+  // a solid flame's image comes from the finisher worker; one request at a time, the newest state when it's free
+  solidTone() {
+    if (this.finBusy) { this.finPending = true; return; }
+    this.finBusy = true; this.finPending = false;
+    this.toneT0 = performance.now();
+    this.reqFinal = !!this.done;
+    this.finisher.postMessage({ type: 'tone', gen: this.gen, flame: JSON.parse(JSON.stringify(this.flame)), final: this.reqFinal });
+  }
+  onFinished(m) {
+    if (m.type !== 'image') return;
+    this.finBusy = false;
+    if (m.gen === this.gen && m.img && this.view) {
+      const t1 = performance.now();
+      this.image = m.img;
+      this.toneCost = this.toneCost * 0.7 + (m.ms || 0) * 0.3;
+      this.lastTone = t1;
+      const dt = (t1 - this.rateT0) / 1000;
+      if (dt > 0.5) { this.rate = this.rateSamples / dt; this.rateSamples = 0; this.rateT0 = t1; }
+      // a render that only wants its finished image (toneLive off) gets only an image asked for once it was done
+      if (this.toneLive || this.reqFinal) this.onImage(this.image, this.view.imageW, this.view.imageH);
+      this.onProgress({ samples: this.samples, density: this.density(), target: this.targetDensity, rate: this.rate, done: this.done, elapsed: (t1 - this.startTime) / 1000 });
+    }
+    if (this.finPending) this.solidTone();
+  }
+
   doTone() {
     if (!this.view) return;
+    if (this.solid && this.finisher) { this.solidTone(); return; }
     const t0 = performance.now();
     const dens = Math.max(this.density(), 1e-6);
     this.image = toneMap(this.flame, this.acc, this.view, dens, this.image && this.image.length === this.view.imageW * this.view.imageH * 4 ? this.image : null);

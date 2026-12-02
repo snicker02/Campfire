@@ -349,6 +349,134 @@ for (const st of GENERATORS) {
   }
 }
 
+// 7i) solid rendering: JWildfire's NormalsCalculator, AOCalculator, ShadowCalculator + LightViewCalculator, the
+//     lighting of LogDensityFilter.addSolidColors (with its interpolated materials) and the post DOF on a synthetic
+//     raster (tools/harness/solid, SolidRun.java, saved in tests/solid_java_cases.json); the inputs are made here as
+//     there, with arithmetic only
+{
+  const S = await import('../engine/solid.js');
+  const J = JSON.parse(fs.readFileSync(path.join(here, 'solid_java_cases.json'), 'utf8'));
+  const W = 40, H = 30, n = W * H, ZMIN = S.ZMIN;
+  const view = { rasterW: W, rasterH: H };
+  const mk = (sizes) => new S.SolidRaster(view, { mode: 'full', shadowSizes: sizes });
+  const R = mk([256, 256]);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const c = y * W + x, u = x / (W - 1), v = y / (H - 1);
+    if ((x * 7 + y * 13) % 17 === 0) continue;
+    const X = 2 * u - 1 + 0.1 * v, Y = 2 * v - 1, Z = 0.5 * (X * X - Y * Y) + 0.2 * u * v;
+    R.ox[c] = X; R.oy[c] = Y; R.oz[c] = Z; R.z[c] = (Z * 0.8 + 0.3 * Y) * 40.0;
+    R.r[c] = 255 * u; R.g[c] = 255 * v; R.b[c] = 128; R.mat[c] = ((x * 3 + y * 5) % 7) / 3.5;
+  }
+  const flame = (shadowType, smooth, ao, blur) => {
+    const f = { ...S.solidDefaults(), solidRendering: true, solidAo: ao, solidAoBlurRadius: blur, solidAoSearchRadius: 5.0, solidAoIntensity: 0.8, solidShadowType: shadowType, solidShadowSmoothRadius: smooth, solidShadowmapSize: 256, solidShadowmapBias: 0.02, bgColor: [10, 20, 30], balanceRed: 1, balanceGreen: 1, balanceBlue: 1 };
+    Object.assign(f.solidLights[1], { castShadows: true, red: 0.9, green: 0.6, blue: 0.3 });
+    f.solidMaterials.push({ ...S.newMaterial(), ambient: 0.3, diffuse: 0.9, phong: 0.8, phongSize: 12, phongRed: 1, phongGreen: 0.8, phongBlue: 0.6, reflMapIntensity: 0.25, lightDiffFunc: 'COSA_HALVE' });
+    f.solidMaterials.push({ ...S.newMaterial(), lightDiffFunc: 'COSA_SQUARE' });
+    return f;
+  };
+  const eq = (a, b, tol = 0) => (a === null && b === ZMIN) || (a !== null && b !== ZMIN && (tol ? Math.abs(a - b) <= tol * Math.max(1, Math.abs(a)) : Math.fround(a) === Math.fround(b)));
+  const cmp = (javaArr, jsArr, tol) => { let bad = 0; for (let c = 0; c < n; c++) if (!eq(javaArr[c], jsArr[c], tol)) bad++; return bad; };
+  const N = S.computeNormals(R);
+  ok(cmp(J.normals.nx, N.nx) + cmp(J.normals.ny, N.ny) + cmp(J.normals.nz, N.nz) === 0, `solid: normals as JWildfire's NormalsCalculator (${n} cells, with holes and edges)`);
+  for (const blur of [1.5, 0.3]) {
+    const ao = S.computeAO(flame('OFF', 0, true, blur), R, N);
+    const bad = cmp(J['ao_' + blur], ao);
+    ok(bad === 0, `solid: ambient occlusion as JWildfire's AOCalculator, ${blur >= 0.42 ? 'with' : 'without'} its blur (${n - bad} / ${n} cells)`);
+  }
+  for (const st of ['FAST', 'SMOOTH']) {
+    const f = flame(st, st === 'SMOOTH' ? 12.0 : 2.0, true, 1.5), lv = S.lightView(f), Jst = J['shadow_' + st];
+    ok(lv.every((l, i) => l.dir.every((v, k) => v === Jst.dirs[i][k])), `solid: light directions as LightViewCalculator (${st})`);
+    const Rs = mk([256, 256]);
+    for (const k of ['ox', 'oy', 'oz', 'z', 'r', 'g', 'b', 'mat']) Rs[k].set(R[k]);
+    for (let i = 0; i < 2; i++) {
+      const a = lv[i].m;
+      for (let k = 0; k < 45000; k++) {
+        const s = (k * 0.6180339887498949) % 1.0, t = (k * 0.7548776662466927) % 1.0;
+        let X = 2 * s - 1 + 0.1 * t, Y = 2 * t - 1, Z = 0.5 * (X * X - Y * Y) + 0.2 * s * t;
+        if (k % 7 === 0) { X = X * 0.4 + 0.1; Y = Y * 0.4 - 0.1; Z = Z + 0.6; }
+        Rs.plotShadow(i, X * a[0] + Y * a[1] + Z * a[2], X * a[3] + Y * a[4] + Z * a[5], X * a[6] + Y * a[7] + Z * a[8]);
+      }
+    }
+    const vis = S.computeShadows(f, Rs);
+    let bad = 0, shadowed = 0;
+    for (let i = 0; i < 2; i++) for (let c = 0; c < n; c++) { if (Math.abs(vis[i][c] - Jst['v' + i][c]) > 1e-6) bad++; if (Jst['v' + i][c] < 0.999) shadowed++; }
+    ok(bad === 0 && shadowed > 50, `solid: ${st.toLowerCase()} shadows as JWildfire's ShadowCalculator (2 lights, ${shadowed} cells in some shadow, ${2 * n - bad} / ${2 * n} cells)`);
+    const ao = S.computeAO(f, Rs, N), out = [0, 0, 0];
+    let badC = 0, lit = 0;
+    for (let c = 0; c < n; c++) {
+      if (N.nx[c] === ZMIN) continue;
+      S.shadeCell(f, c, Rs, N, ao, vis, lv, out);
+      lit++;
+      if ([Jst.r[c], Jst.g[c], Jst.b[c]].some((v, k) => Math.abs(v - out[k]) > 1e-6 * Math.max(1, Math.abs(v)))) badC++;
+    }
+    ok(badC === 0, `solid: lighting as LogDensityFilter.addSolidColors (3 materials and their blends, 2 lights, AO, ${st.toLowerCase()} shadows: ${lit - badC} / ${lit} cells)`);
+  }
+  for (const kern of ['SINEPOW15', 'GAUSSIAN']) {
+    const f = { ...S.solidDefaults(), postBokehFilterKernel: kern, postBokehIntensity: 0.4, postBokehActivation: 0.1 };
+    const mkImg = () => {
+      const img = new Uint8ClampedArray(n * 4), dof = new Float32Array(n);
+      for (let i = 0; i < H; i++) for (let j = 0; j < W; j++) {
+        let r = (j * 37 + i * 11) % 256, g = (j * 13 + i * 29) % 256, b = ((j + i) % 3 === 0) ? 0 : 200;
+        if ((j * 5 + i * 3) % 11 === 0) r = g = b = 0;
+        const o = (i * W + j) * 4; img[o] = r; img[o + 1] = g; img[o + 2] = b; img[o + 3] = 255;
+        dof[i * W + j] = ((j * 3 + i) % 9) * 0.13;
+      }
+      return { img, dof };
+    };
+    const A = mkImg(); S.postDOF(f, A.img, A.dof, W, H, true);
+    const B = mkImg(); S.postDOF(f, B.img, B.dof, W, H, false);
+    const Jp = J['postdof_' + kern];
+    let bad = 0, off = 0;
+    for (let c = 0; c < n; c++) for (let k = 0; k < 3; k++) { if (A.img[c * 4 + k] !== Jp[c * 3 + k]) bad++; off = Math.max(off, Math.abs(B.img[c * 4 + k] - Jp[c * 3 + k])); }
+    ok(bad === 0 && off <= 1, `solid: post DOF and bokeh as JWildfire's PostDOFCalculator (${kern}: exact; the fast kernel table within ${off} colour level${off === 1 ? '' : 's'})`);
+  }
+}
+
+// 7j) solid rendering end to end: the render workers' records merged on the main side give the same z-buffer as
+//     plotting directly; the shadow maps' scales from a probe; a solid flame renders, with shadows and with DOF;
+//     transform material and .flame round trip
+{
+  const S = await import('../engine/solid.js');
+  const { newFlame, newXForm, newVariation } = await import('../engine/flame.js');
+  const mkFlame = () => {
+    const f = newFlame(); f.width = 96; f.height = 72; f.pixelsPerUnit = 30; f.camPitch = 35; f.camYaw = 20;
+    f.solidRendering = true; S.applySolidRenderingDefaults(f);
+    const L = f.layers[0];
+    L.xforms = [newXForm({ weight: 1, coefs: [0.5, 0, 0, 0.5, 0.5, 0], material: 0.6, materialSpeed: 0.2, variations: [newVariation('spherical3D', 1)] }),
+      newXForm({ weight: 1, coefs: [0.5, 0, 0, 0.5, -0.5, 0.3], variations: [newVariation('linear3D', 1)] }), newXForm({ weight: 0.5, coefs: [0.5, 0, 0, 0.5, 0, -0.5], variations: [newVariation('bubble', 0.6)] })];
+    return f;
+  };
+  const f = mkFlame();
+  f.solidShadowType = 'FAST';
+  const run = (mode, bounds, n) => { const it = new FlameIterator(f, 96, 72, 11, { solid: { mode, bounds } }); const acc = new Float64Array(it.view.rasterW * it.view.rasterH * 4); for (let k = 0; k < n; k++) it.iterate(5000, acc); return it; };
+  const probe = new FlameIterator(f, 96, 72, 3, { solid: { mode: 'probe' } });
+  for (let k = 0; k < 50 && !probe.solidR.bounds().every((b, i) => b || !probe.solidR.maps[i]); k++) probe.iterate(2000, null);
+  const bounds = probe.solidR.bounds();
+  ok(bounds[0] && bounds[0].xs > 0 && bounds[1] === null, 'solid: the probe fixes the shadow map scales (the light that casts shadows has one, the other none)');
+  const A = run('full', bounds, 30), B = run('records', bounds, 30);
+  const M = new S.SolidRaster(A.view, { mode: 'full', shadowSizes: S.shadowMapSizes(f, 1), bounds });
+  M.merge(B.solidR.takeRecords());
+  let same = true;
+  for (const k of ['z', 'r', 'g', 'b', 'ox', 'oy', 'oz', 'mat']) for (let c = 0; c < A.solidR.n; c++) if (!Object.is(A.solidR[k][c], M[k][c])) { same = false; break; }
+  for (let c = 0; same && c < M.maps[0].z.length; c++) if (A.solidR.maps[0].z[c] !== M.maps[0].z[c]) same = false;
+  let filled = 0; for (let c = 0; c < A.solidR.n; c++) if (A.solidR.z[c] > S.ZMIN) filled++;
+  ok(same && filled > 500, `solid: worker records merged = the z-buffer and shadow map plotted directly (${filled} cells)`);
+  let mats = new Set(); for (let c = 0; c < A.solidR.n; c++) if (A.solidR.z[c] > S.ZMIN) mats.add(Math.round(A.solidR.mat[c] * 100));
+  ok(mats.size > 3, 'solid: points carry their transforms\' materials (material / material_speed)');
+  for (const [label, set] of [['plain', (g) => { }], ['smooth shadows', (g) => { g.solidShadowType = 'SMOOTH'; }], ['DOF (post bokeh)', (g) => { g.camDOF = 0.3; g.newCamDOF = true; g.camDOFArea = 0.1; }], ['no AO, transparent', (g) => { g.solidAo = false; g.bgTransparency = true; }]]) {
+    const g = mkFlame(); set(g);
+    const it = new FlameIterator(g, 96, 72, 5);
+    const acc = new Float64Array(it.view.rasterW * it.view.rasterH * 4);
+    while (it.samples < 30 * it.view.rasterW * it.view.rasterH) it.iterate(20000, acc);
+    const img = toneMap(g, acc, it.view, achievedDensity(it.samples, it.view));
+    let lit = 0, finite = true;
+    for (let i = 0; i < img.length; i += 4) { if (img[i] + img[i + 1] + img[i + 2] > 30) lit++; if (img[i] !== img[i]) finite = false; }
+    ok(finite && lit > 300 && !it.warnings.size, `solid: a ${label} solid flame renders (${lit} lit pixels)`);
+  }
+  const xml = flameToXML(f, '0.9.2'), back = parseFlames(xml).flames[0];
+  ok(back.solidRendering && back.solidShadowType === 'FAST' && back.layers[0].xforms[0].material === 0.6 && back.layers[0].xforms[0].materialSpeed === 0.2 && back.solidLights.length === 2 && back.spatialOversampling === 2, 'solid: settings, lights, materials and transform material saved and read back');
+}
+
 // 8) variations written for JWildfire that aren't in its repository yet (tools/jwf_extra, translated by
 //    tools/j2js.mjs): same outputs as the Java classes (tests/extra_java_cases.jsonl.gz, tools/build_extra.sh);
 //    dynamic parameter lists and the ifs_tile spec resource round-trip through .flame

@@ -47,7 +47,8 @@ export class HashMap extends Map {
 const PREFS_KNOWN = {
   isTinaDefaultBGTransparency: () => false,
   getTinaRandomBatchBGColorRed: () => 0, getTinaRandomBatchBGColorGreen: () => 0, getTinaRandomBatchBGColorBlue: () => 0,
-  // solid (shaded) rendering is not available in Campfire: "(All)" leaves the solid generators out
+  // JWildfire's "disable solid random generators" preference, on: "(All)" and the generators that pick among others
+  // leave the solid ones out (they render on the CPU only); the Solid generators can be chosen by name
   isTinaDisableSolidFlameRandGens: () => true,
   getTinaRandGenColorMapImagePath: () => '', getTinaRandomBatchRefreshType: () => 'CLEAR',
 };

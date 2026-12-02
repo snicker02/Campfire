@@ -15,7 +15,12 @@ function freshBuffer(n) {
 function post(force) {
   if (!it || !acc || (!force && samplesSincePost === 0)) return;
   const buf = acc;
-  self.postMessage({ type: 'delta', gen, samples: samplesSincePost, buf }, [buf.buffer]);
+  // a solid flame: the z-buffer's new nearest points too (engine/solid.js), for the Renderer's finisher
+  if (it.solidR) {
+    const d = it.solidR.takeRecords(), tr = [buf.buffer, d.idx.buffer, d.rec.buffer];
+    d.maps.forEach(u => { if (u) tr.push(u.cells.buffer, u.zs.buffer); });
+    self.postMessage({ type: 'delta', gen, samples: samplesSincePost, buf, solid: d }, tr);
+  } else self.postMessage({ type: 'delta', gen, samples: samplesSincePost, buf }, [buf.buffer]);
   acc = freshBuffer(it.view.rasterW * it.view.rasterH * 4);
   samplesSincePost = 0;
   lastPost = performance.now();
@@ -43,7 +48,7 @@ self.onmessage = (e) => {
     gen = m.gen;
     try {
       registerImages(m.images);
-      it = new FlameIterator(m.flame, m.width, m.height, m.seed);
+      it = new FlameIterator(m.flame, m.width, m.height, m.seed, m.solid ? { solid: m.solid } : {});
     } catch (err) {
       it = null; running = false;
       self.postMessage({ type: 'error', gen, message: String(err && err.message || err) });
