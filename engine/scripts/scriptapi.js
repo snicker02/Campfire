@@ -313,6 +313,9 @@ export class XForm {
   getOpacity() { return this.__opacity; } setOpacity(o) { def(this, '__opacity', o); }
   getDrawMode() { return this.__drawMode; } setDrawMode(m) { def(this, '__drawMode', m); }
   setColorType(t) { this.colorType = t === 'UNSET' ? null : t; } getColorType() { return this.colorType || 'UNSET'; }
+  // XForm.setTargetColor(RGBColor) / (r, g, b): the TARGET colour type's colour
+  setTargetColor(r, g, b) { if (r && typeof r === 'object') { g = r.getGreen(); b = r.getBlue(); r = r.getRed(); } this.targetColor = [r | 0, g | 0, b | 0]; }
+  getTargetColor() { const t = this.targetColor || [0, 0, 0]; return new RGBColor(t[0], t[1], t[2]); }
   setMaterial() { } setMaterialSpeed() { } setModHue() { } setModHueSpeed() { } setModGamma() { } setModGammaSpeed() { } setModContrast() { } setModContrastSpeed() { } setModSaturation() { } setModSaturationSpeed() { }
   getModifiedWeights() { return this.modWeights; }
   addVariation(amount, func) {

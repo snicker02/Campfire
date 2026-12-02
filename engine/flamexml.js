@@ -147,7 +147,7 @@ function extGroupOn(f, g) {
   return false;
 }
 const FLAME_ATTR_MAP = new Map(FLAME_ATTRS.map(a => [a[0], a]));
-const XFORM_CORE = new Set(['name', 'weight', 'color', 'symmetry', 'color_speed', 'color_type', 'opacity', 'coefs', 'post', 'chaos', 'yzCoefs', 'yzPost', 'zxCoefs', 'zxPost', 'animate', 'var_color', 'plotmode', 'material', 'material_speed']);
+const XFORM_CORE = new Set(['name', 'weight', 'color', 'symmetry', 'color_speed', 'color_type', 'opacity', 'coefs', 'post', 'chaos', 'yzCoefs', 'yzPost', 'zxCoefs', 'zxPost', 'animate', 'var_color', 'plotmode', 'material', 'material_speed', 'targetcolor']);
 
 // variation resources (JWildfire's Tools.byteArrayToHexString / hexStringToByteArray on UTF-8 bytes)
 const resNameCache = new Map();
@@ -186,6 +186,8 @@ function parseXForm(attrs, isFinal, warnings) {
   if ((v = get('weight')) !== null) xf.weight = num(v);
   if ((v = get('color_type')) !== null) xf.colorType = v;
   if ((v = get('color')) !== null) xf.color = num(v.split(/\s+/)[0]);
+  // TARGET colour type: r g b in 0..1 (AbstractFlameReader: Tools.roundColor(255 * v))
+  if ((v = get('targetcolor')) !== null) { const t = nums(v); xf.targetColor = [0, 1, 2].map(i => { const r = Math.trunc(255.0 * (t[i] || 0) + 0.5); return r < 0 ? 0 : r > 255 ? 255 : r; }); }
   if ((v = get('opacity')) !== null) xf.opacity = num(v);
   if ((v = get('symmetry')) !== null) xf.colorSymmetry = Math.max(-1, Math.min(1, num(v)));
   else if ((v = get('color_speed')) !== null) xf.colorSymmetry = Math.max(-1, Math.min(1, 1 - 2 * num(v))); // flam3 3.x
@@ -362,6 +364,8 @@ function xformXML(xf, tag, isFinal) {
   if (xf.name) s += attr('name', xf.name);
   s += attr('weight', fmt(xf.weight));
   if (xf.colorType) s += attr('color_type', xf.colorType);
+  // JWildfire writes targetcolor instead of color for a TARGET transform; both here, so Color survives a round trip
+  if (xf.colorType === 'TARGET') { const t = xf.targetColor || [0, 0, 0]; s += attr('targetcolor', t.map(c => fmt(c / 255.0)).join(' ')); }
   s += attr('color', fmt(xf.color));
   s += attr('symmetry', fmt(xf.colorSymmetry));
   if (Math.abs(xf.opacity - 1) > 1e-8) s += attr('opacity', fmt(xf.opacity));
@@ -426,7 +430,7 @@ function flameAttrsXML(f, appVersion) {
   return s;
 }
 
-export function flameToXML(f, appVersion = '0.9.4') {
+export function flameToXML(f, appVersion = '0.9.5') {
   if (f.layers.length === 1) {
     const L = f.layers[0];
     let s = `<flame${flameAttrsXML(f, appVersion)}>\n`;

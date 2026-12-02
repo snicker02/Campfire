@@ -60,9 +60,19 @@ function compileXForm(m, isFinal, ctx, layerProxy, warnings) {
   const sym = Math.max(-1, Math.min(1, m.colorSymmetry));
   let c1 = (1 + sym) * 0.5, c2 = m.color * (1 - sym) * 0.5;
   const variant = isDiffusionVariant(colorType), pattern = isPattern(colorType);
-  if (colorType !== 'DIFFUSION' && !variant) { c1 = 1; c2 = 0; }
+  if (colorType !== 'DIFFUSION' && colorType !== 'TARGETG' && !variant) { c1 = 1; c2 = 0; }
+  // JWildfire's TARGET / TARGETG (TransformationTargetColorStep: the point's colour moves towards a fixed colour,
+  // the transform's own for TARGET, the gradient's at Color for TARGETG) and DISTANCE (TransformationDistanceColorStep:
+  // the gradient at Color + the distance the transform moved the point, times Symmetry + 1)
+  let tgt = null;
+  if (colorType === 'TARGET') { const t = m.targetColor || [0, 0, 0]; tgt = t.map(v => v * 200.0 / 256.0); } // RenderColor
+  else if (colorType === 'TARGETG') {
+    let ci = Math.trunc(m.color * 254 + 0.5); if (!(ci >= 0)) ci = 0; else if (ci > 255) ci = 255;
+    tgt = [ci, -1, 0]; // the gradient entry, resolved against the layer's palette in transformPoint
+  }
   const rt = {
     colorType, c1, c2, colorSymmetry: sym,
+    kind: colorType === 'DISTANCE' ? 1 : colorType === 'TARGET' || colorType === 'TARGETG' ? 2 : 0, tgt, tgtT: (sym + 1.0) / 2.0, distMult: sym + 1, color: m.color,
     // v1.15 colour types: 1 = diffusion variant (ColorType.diffuse), pattern 1 = lookup remap (PINGPONG, CONTRAST), 2 = spatial pattern
     variant, pattern: pattern ? (colorType === 'PINGPONG' || colorType === 'CONTRAST' ? 1 : 2) : 0, target: m.color, pat: pattern ? patternParams(m.color, sym) : null,
     c: Float64Array.from(m.coefs), pc: Float64Array.from(m.post),
@@ -114,6 +124,7 @@ export function newTemps() { return { aT: new XYZPoint(), vT: new XYZPoint(), tm
 
 function transformPoint(xf, ctx, src, dst, pal, T = TEMPS) {
   const aT = T.aT, vT = T.vT, tmpP = T.tmp;
+  const ox = src.x, oy = src.y, oz = src.z; // TransformationInitStep's oldx / oldy / oldz (DISTANCE): src may be dst
   // TransformationInitStep
   // lean version of aT.clear(): every field a step reads is (re)set below
   aT.validSumsq = aT.validSqrt = aT.validAtan = aT.validAtanYX = aT.validSinA = aT.validCosA = false;
@@ -181,6 +192,27 @@ function transformPoint(xf, ctx, src, dst, pal, T = TEMPS) {
   } else { dst.x = vT.x; dst.y = vT.y; dst.z = vT.z; }
   dst.invalidate();
   // gradient colour step (TransformationPatternColorStep first for the pattern types)
+  if (xf.kind !== 0) {
+    if (dst.rgbColor) return;
+    if (xf.kind === 1) {
+      // TransformationDistanceColorStep: (int) truncates (saturating), then % PALETTE_SIZE
+      const d = Math.sqrt((ox - dst.x) * (ox - dst.x) + (oy - dst.y) * (oy - dst.y) + (oz - dst.z) * (oz - dst.z));
+      const v = (xf.color + d * xf.distMult) * 254 + 0.5;
+      let idx = v !== v ? 0 : v >= 2147483647 ? 2147483647 : v <= -2147483648 ? -2147483648 : Math.trunc(v);
+      idx %= 256; if (idx < 0) idx += 256; // a negative index would stop JWildfire's renderer: wrapped here
+      const k = idx * 3;
+      dst.redColor = pal[k]; dst.greenColor = pal[k + 1]; dst.blueColor = pal[k + 2];
+    } else {
+      // TransformationTargetColorStep: lerp(target, colour, (Symmetry + 1) / 2)
+      const g = xf.tgt, t = xf.tgtT;
+      let tr = g[0], tg = g[1], tb = g[2];
+      if (tg < 0) { const k = tr * 3; tr = pal[k]; tg = pal[k + 1]; tb = pal[k + 2]; }
+      dst.redColor = (1 - t) * tr + t * dst.redColor;
+      dst.greenColor = (1 - t) * tg + t * dst.greenColor;
+      dst.blueColor = (1 - t) * tb + t * dst.blueColor;
+    }
+    return;
+  }
   if (xf.colorType !== 'NONE' && !dst.rgbColor) {
     let ci = dst.color;
     if (xf.pattern === 1) ci = xf.colorType === 'PINGPONG' ? pingPong(ci) : contrast(ci); // only the lookup is remapped
