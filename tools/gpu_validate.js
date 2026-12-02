@@ -160,7 +160,9 @@ ${body.replace(/@ST([0-9]|10)@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, 
         return [o0, o1, o2];
       };
       const XC = [0.9, 0.2, -0.3, 1.1, 0.4, -0.25], XP = [1.05, -0.1, 0.15, 0.95, -0.2, 0.3];
-      const xf = { getXYCoeff00: () => XC[0], getXYCoeff01: () => XC[1], getXYCoeff10: () => XC[2], getXYCoeff11: () => XC[3], getXYCoeff20: () => XC[4], getXYCoeff21: () => XC[5], getXYPostCoeff00: () => XP[0], getXYPostCoeff01: () => XP[1], getXYPostCoeff10: () => XP[2], getXYPostCoeff11: () => XP[3], getXYPostCoeff20: () => XP[4], getXYPostCoeff21: () => XP[5], getColor: () => 0.4, getColorSymmetry: () => 0.2, getWeight: () => 0.5, getOpacity: () => 1, getOwner: () => owner };
+      const xf = { getXYCoeff00: () => XC[0], getXYCoeff01: () => XC[1], getXYCoeff10: () => XC[2], getXYCoeff11: () => XC[3], getXYCoeff20: () => XC[4], getXYCoeff21: () => XC[5], getXYPostCoeff00: () => XP[0], getXYPostCoeff01: () => XP[1], getXYPostCoeff10: () => XP[2], getXYPostCoeff11: () => XP[3], getXYPostCoeff20: () => XP[4], getXYPostCoeff21: () => XP[5], getColor: () => 0.4, getColorSymmetry: () => 0.2, getWeight: () => 0.5, getOpacity: () => 1, getOwner: () => owner,
+        // no YZ / ZX or post affine (polyhedral_sphere reads these flags in init())
+        isHasXYCoeffs: () => false, isHasYZCoeffs: () => false, isHasZXCoeffs: () => false, isHasXYPostCoeffs: () => false, isHasYZPostCoeffs: () => false, isHasZXPostCoeffs: () => false };
       const score = (preserveZ, body) => {
         const [g0, g1, g2] = runGPU(body);
         // "// tableinst": a variation whose init() draws something random of its own (nsudoku's puzzle) is compared

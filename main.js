@@ -10,6 +10,7 @@ import { QUADS, QUAD_LABELS, QUAD_NAME, parseSub, subText, QUAD_COLOR_DEFAULTS }
 import { variationNames, variationInfo, defaultParams, variationCount, hasVariation, resolveName, createVariation, newVariationState, variationResources, applyResources, isDynamicVariation } from './engine/variations/registry.js';
 import { ensureFlameImages, flameUsesImages, imageInfo, fileToHex, resType, loadNamedImage, namedImageInfo, IMAGE_RES, IMAGE_NAME_RES } from './engine/variations/images.js';
 import { loadObjFile, objInfo, MESH_PRIMITIVES, OBJ_RES } from './engine/variations/meshes.js';
+import { paramChoices, choiceText } from './engine/variations/choices.js';
 import { SCRIPT_LIST } from './engine/scripts/list.js';
 import { GENERATOR_LIST, SYMMETRY_LIST, GRADIENT_LIST } from './engine/randgen/list.js';
 import { GENERATORS, goodRandomFlame, mutateFlame, fitView, randomPalette, PALETTE_PRESETS, presetPalette, NICE, randomVariation } from './engine/random.js';
@@ -21,7 +22,7 @@ import { traceContours, contoursSVG } from './engine/relief.js';
 import { COLOR_TYPES } from './engine/colortypes.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.10.2';
+const VERSION = '0.10.3';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -686,7 +687,13 @@ function buildVars() {
         };
         const smin = p.name === 'preset_id' ? -1 : isInt ? Math.min(-10, Math.floor(cur) - 5) : -span;
         const smax = p.name === 'preset_id' && formulaVar ? inst.presetCount() - 1 : isInt ? Math.max(10, Math.ceil(cur) + 5) : span;
-        card.append(numRow(p.name, { get: () => v.params[p.name], set, int: isInt, step: isInt ? 1 : 0.01, slider: true, smin, smax }));
+        // a parameter that picks one of a list (polyhedral_sphere's group, projection, ...): the slider spans the list,
+        // and a line under it names the current choice
+        const choices = paramChoices(v.name, p.name);
+        let hint = null;
+        const setP = choices ? (val, fin) => { set(val, fin); if (hint) hint.textContent = choiceText(choices, val); } : set;
+        card.append(numRow(p.name, { get: () => v.params[p.name], set: setP, int: isInt, step: isInt ? 1 : 0.01, slider: true, smin: choices ? 0 : smin, smax: choices ? choices.length - 1 : smax }));
+        if (choices) { hint = el('div', { class: 'muted', text: choiceText(choices, v.params[p.name]) }); card.append(hint); }
         // obj_mesh_primitive_wf: which of JWildfire's shapes the number picks
         if (v.name === 'obj_mesh_primitive_wf' && p.name === 'primitive') {
           const i = Math.trunc(v.params.primitive);

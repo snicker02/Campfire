@@ -426,6 +426,52 @@ export const GPU_TABLES = {
     out.set(h); out.set(body, 32);
     return out;
   },
+  // polyhedral_sphere (groups 0-15, projections 0-4; projection 5 stays on the CPU). Header (160): see PS_HEADER in
+  // tools/gpu_manual/polyhedral_sphere.cu; then the group elements (9 each), odd flags, rotation indices, orbit
+  // g^T U (3 each), chiral keys, facet planes (3 each), edge normals (3 each), at the offsets in 128..133
+  polyhedral_sphere(f) {
+    const h = new Array(160).fill(0);
+    const size = f._size || 0, b = (x) => x ? 1 : 0;
+    const m9 = (a) => a ? Array.from(a) : [1, 0, 0, 0, 1, 0, 0, 0, 1], v3 = (a) => a ? Array.from(a) : [0, 0, 0];
+    const head = [size, f._rotSize || 0, f._foldMode, f._foldIter, f._nx, f._ny, f._nz, f._wedge, f._ux, f._uy, f._uz,
+      f._maxDist, f._faceDist, f._shellCube, f._liftChart, f._liftR, b(f._facetClosed), b(f._boostOn), f._bScale, f._bTwC, f._bTwS,
+      f._bTiltC, f._bTiltS, b(f._parentAxial), b(f._sideN), f._edgeNormals ? f._edgeNormals.length : 0, b(f._edgeAbs),
+      f._planes ? f._planes.length : 0, b(f._rotKey), f._dUA, f._dUB, f._dUC, f._aUA, f._aUB, f._aUC,
+      ...m9(f._orient), ...m9(f._view), ...v3(f._vA), ...v3(f._vB), ...v3(f._vC), ...v3(f._tanE1), ...v3(f._tanE2)];
+    head.forEach((x, i) => { h[i] = Number(x) || 0; });
+    if (f._sideN) for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) { h[68 + 3 * i + k] = f._sideN[i][k]; h[77 + 3 * i + k] = f._sideE1[i][k]; h[86 + 3 * i + k] = f._sideE2[i][k]; }
+    if (f._sideOn) for (let i = 0; i < 3; i++) h[95 + i] = b(f._sideOn[i]);
+    [f._tgGeom, f._tgSinA, f._tgCosA, f._tgBx, f._tgCx, f._tgCy, f._tgOx, f._tgOy, f._tgR2, f._tgR, f._tgNx, f._tgNy, f._tgUx, f._tgUy,
+      f._tgMaxDist, f._tgBoostX, f._tgBoostY, f._tgRotC, f._tgRotS, f._tgSA, f._tgSB, f._tgSC, f._tgDA, f._tgDB, f._tgDC,
+      b(f._edgeAB), b(f._edgeAC), b(f._edgeBC), b(f._elems)].forEach((x, i) => { h[98 + i] = Number(x) || 0; });
+    // the Java's double values that the tiles' colour hash depends on, as float pairs (hi, lo), at 136..155: cos 2a,
+    // sin 2a, the third mirror's centre (2) and radius squared, B x, its normal (2), the Wythoff point (2)
+    if (f.group === 14) {
+      const ca = f._tgCosA, sa = f._tgSinA;
+      [ca * ca - sa * sa, 2.0 * sa * ca, f._tgOx, f._tgOy, f._tgR2, f._tgBx, f._tgNx, f._tgNy, f._tgUx, f._tgUy].forEach((v, i) => {
+        v = Number(v) || 0; const hi = Math.fround(v); h[136 + 2 * i] = hi; h[137 + 2 * i] = Math.fround(v - hi);
+      });
+    }
+    // 127: a fold by nearest orbit point where the Wythoff point is fixed by more than the identity (it lies on a
+    // mirror, say): orbit points repeat, and the CPU's pick between equally near images comes down to rounding
+    if (f.group !== 14 && f._foldMode === 2 && f._orbitT) {
+      const o = f._orbitT;
+      outer: for (let i = 0; i < size; i++) for (let j = 0; j < i; j++) if (Math.abs(o[i][0] - o[j][0]) + Math.abs(o[i][1] - o[j][1]) + Math.abs(o[i][2] - o[j][2]) < 1e-9) { h[127] = 1; break outer; }
+    }
+    const body = [], at = () => 160 + body.length;
+    if (f.group !== 14 && f._elems) {
+      for (let k = 0; k < size; k++) body.push(...f._elems[k]);
+      h[128] = at(); for (let k = 0; k < size; k++) body.push(b(f._odd[k]));
+      h[129] = at(); for (let k = 0; k < f._rotSize; k++) body.push(f._rotIdx[k]);
+      h[130] = at(); for (let k = 0; k < size; k++) body.push(...f._orbitT[k]);
+      h[131] = at(); if (f._rotKey) for (let k = 0; k < size; k++) body.push(f._rotKey[k]);
+      h[132] = at(); if (f._planes) for (const p of f._planes) body.push(...p);
+      h[133] = at(); if (f._edgeNormals) for (const n of f._edgeNormals) body.push(...n);
+    }
+    const out = new Float32Array(160 + body.length);
+    out.set(h); out.set(body, 160);
+    return out;
+  },
   // ifs_tile. Maps are stored as 3x4 rows (x' = M x + t, unused rows zero). Header (32): valid, D, nSets, shown
   // set, scale, cosR, sinR, centre (3), subtiles, offsets of the set directory, subtiles, iterate directory,
   // boundary nodes. Set (8): pieces, pieces offset, centre (3), radius, boundary-node list offset, length.
@@ -497,7 +543,7 @@ export const GPU_TABLES = {
 // the table of model variation v (name resolved); cached, since the parameter texture is repacked on every edit
 const cache = new Map();
 export function tableFor(name, v, fields) {
-  const key = name + '|' + JSON.stringify(v.params || {}) + '|' + JSON.stringify(v.res || {});
+  const key = name + '|' + JSON.stringify(v.params || {}) + '|' + JSON.stringify(v.res || {})
     + (INIT_ONCE.has(name) ? '|' + meshGeneration() + '|' + imageGeneration() : '');
   if (cache.has(key)) return cache.get(key);
   const t = instanceTable(name, v.params, v.res, undefined, fields);
