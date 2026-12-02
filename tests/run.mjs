@@ -649,6 +649,10 @@ for (const st of GENERATORS) {
   ok(gpuUnsupportedReason(main(sfx(dist))) === null, 'a sub-flame with colour type DISTANCE on the GPU');
   const dc = sub('<xform weight="1" color="0" dc_cairotiles="1" coefs="0.5 0 0 0.5 0 0" />');
   ok(/direct colour/.test(String(gpuUnsupportedReason(main(sfx(dc))))), 'a direct-colour variation inside a sub-flame stays on the CPU');
+  const ring = main('<xform weight="1" color="0" coefs="1 0 0 1 0 0" ringsubflame="1" />'), glynn = main('<xform weight="1" color="0" coefs="1 0 0 1 0 0" glynns3subfl="1" />');
+  const pkr = packLayer(ring, ring.layers[0]), pkg = packLayer(glynn, glynn.layers[0]);
+  ok(gpuUnsupportedReason(ring) === null && gpuUnsupportedReason(glynn) === null && pkr.stateInit.length === 7 && pkg.stateInit.length === 5 && /SF0_XF0/.test(iterateShader(ring, pkr)), 'ringsubflame (7 state values) and glynns3subfl (5) on the GPU');
+  ok(/more than 11 state values/.test(String(gpuUnsupportedReason(main('<xform weight="1" color="0" coefs="1 0 0 1 0 0" ringsubflame="1" /><xform weight="1" color="0" coefs="1 0 0 1 0 0" glynns3subfl="1" />')))), 'ringsubflame and glynns3subfl in one layer: more state than a walker carries (CPU)');
   ok(/colour mode FLAME/.test(String(gpuUnsupportedReason(main(`<xform weight="1" color="0" coefs="1 0 0 1 0 0" pre_subflame_wf="1" pre_subflame_wf_color_mode="-2" />`)))), 'pre_subflame_wf colour mode FLAME stays on the CPU');
   // brush_stroke_wf: 13 generations of brush points, the noise forms' pieces adding up to the doubles
   const bt = instanceTable('brush_stroke_wf', {}, {});
