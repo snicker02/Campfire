@@ -26,6 +26,8 @@ import { GPU_VARS } from '../engine/gpu/gpuvars.js';
 
 const [SRC, outFile, ...ONLY] = process.argv.slice(2);
 let GDECL = null;
+// the source of the class being translated (a static field it never assigns counts as a constant)
+let CUR_SRC = '';
 if (!SRC || !outFile) { console.error('usage: node tools/j2gpu.mjs <JWildfire>/src out.jsonl [names]'); process.exit(1); }
 const VDIR = path.join(SRC, 'org/jwildfire/create/tina/variation');
 
@@ -332,6 +334,9 @@ function build(name, file) {
       }
       if (f.init) { const r = expr(f.init, { ...ctx, scopes: [new Map()], helper: null }); if (r.lit !== undefined || /^[-0-9.eE()]+$/.test(r.c)) return { c: conv(r, ft), t: ft }; if (isNum(r.t) && !/__|\bf_|ca_|RANDFLOAT|\bh_/.test(r.c)) return { c: `(${conv(r, ft)})`, t: ft }; }
     }
+    // a static (non-final) number the class never assigns after its declaration (hamid_js's nMax): a constant
+    if (f.mods.has('static') && !f.mods.has('final') && f.init && f.init.k === 'lit' && f.init.num !== undefined && (ft === 'int' || ft === 'float')
+      && (CUR_SRC.match(new RegExp(`\\b${fname}\\s*(=(?!=)|\\+=|-=|\\*=|/=|\\+\\+|--)`, 'g')) || []).length === 1) { const r = fnum(f.init.num); return ft === 'float' ? { c: conv(r, 'float'), t: 'float' } : { ...r, t: ft }; }
     if (f.mods.has('static')) skip('static field ' + fname);
     // a seeded field: a local set from the table (see the declarations in make()), passed to helpers like any field
     if (seeded.has(fname) && (ft === 'float' || ft === 'int')) {
@@ -445,6 +450,8 @@ function build(name, file) {
       }
       if (tgt.name === ctx.tr.xform) skip('xform');
     }
+    // Integer.valueOf(i) boxes an int (hamid_js): the int itself
+    if (tname === 'Integer' && e.name === 'valueOf' && e.args.length === 1) { const a = expr(e.args[0], ctx); if (a.t === 'int') return a; }
     if (e.name === 'frac' && e.args.length === 1 && (!tgt || tname === 'MathLib') && !findMethod('frac', 1)) { const h = hashCall(e.args[0], ctx); if (h) return { c: `c_dftfrac(${h})`, t: 'float' }; }
     if (tname && /^(Math|MathLib|FastMath|StrictMath)$/.test(tname) || (!tgt && !findMethod(e.name, e.args.length) && (MATHF[e.name] || (e.name === 'random' && !e.args.length) || ['sqr', 'iabs', 'min', 'max', 'round', 'fmod', 'atan2', 'sin', 'cos', 'toRadians', 'toDegrees', 'frac'].includes(e.name)))) {
       const as = args();
@@ -1071,7 +1078,15 @@ function build(name, file) {
       for (let lv = initF.level; lv < chain.length; lv++) { const f = (levels[lv].get('init') || []).find(m => m.params.length === 4); if (f) inits.push(f); }
       for (const f of inits.reverse()) {
         const drawsSeeded = (st) => st.k === 'expr' && st.e.k === 'assign' && (() => { const l = st.e.lhs; const n = l.k === 'name' ? l.name : (l.k === 'field' && l.target && l.target.k === 'this') ? l.name : null; return n && (randFields.has(n) || seeded.has(n)); })();
-        const sbody = { ...f.body, stmts: f.body.stmts.filter(s => !(s.k === 'expr' && s.e.k === 'call' && s.e.target && s.e.target.k === 'super') && !drawsSeeded(s)) };
+        // statements that only reach the renderer (hamid_js: Flame flame = pContext.getFlameRenderer().getFlame();
+        // flame.setAntialiasAmount(0.0), which the GPU renderer does itself for such a flame) are left out
+        const rendererLocals = new Set();
+        const touchesRenderer = (st) => {
+          const js = JSON.stringify(st);
+          if (/getFlameRenderer/.test(js)) { for (const m of js.matchAll(/"name":"(\w+)"/g)) rendererLocals.add(m[1]); return true; }
+          return st.k === 'expr' && st.e.k === 'call' && st.e.target && st.e.target.k === 'name' && rendererLocals.has(st.e.target.name);
+        };
+        const sbody = { ...f.body, stmts: f.body.stmts.filter(s => !(s.k === 'expr' && s.e.k === 'call' && s.e.target && s.e.target.k === 'super') && !drawsSeeded(s) && !touchesRenderer(s)) };
         initCode += block(sbody, ictx) + '\n';
       }
       if (/RANDFLOAT/.test(initCode)) skip('random in init');
@@ -1191,10 +1206,12 @@ function build(name, file) {
 
 // ------------------------------------------------------------------------------------------------ main
 GDECL = parseFile(path.join(SRC, 'js/glsl/G.java'));
+
 const names = new Set(variationNames());
 const rows = [], why = {};
 for (const f of fs.readdirSync(VDIR).filter(f => f.endsWith('.java')).sort()) {
   const srcText = fs.readFileSync(path.join(VDIR, f), 'utf8');
+  CUR_SRC = srcText;
   let m = srcText.match(/getName\(\)\s*\{\s*return\s+"([^"]+)"/);
   // return NAME; with a string constant NAME = "..." (shape_warp)
   if (!m) { const c = srcText.match(/getName\(\)\s*\{\s*return\s+([A-Za-z_]\w*)\s*;/); if (c) { const d = srcText.match(new RegExp(`\\b${c[1]}\\s*=\\s*"([^"]+)"`)); if (d) m = [d[0], d[1]]; } }

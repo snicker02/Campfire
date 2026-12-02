@@ -80,7 +80,8 @@ function drawPrimitives(f, extra) {
 // vertices the mesh doesn't have
 export const MESH_MAX = 1 << 23;
 export const MESH_GPU_VARS = ['obj_mesh_wf', 'obj_mesh_primitive_wf', 'terrain3D', 'lsystem3D_js', 'knots3D', 'sattractor3D'];
-const INIT_ONCE = new Set([...MESH_GPU_VARS, 'metaballs3d_wf', 'dla3d_wf', 'brush_stroke_wf', 'post_brush_stroke_wf']);
+const INIT_ONCE = new Set([...MESH_GPU_VARS, 'metaballs3d_wf', 'dla3d_wf', 'brush_stroke_wf', 'post_brush_stroke_wf',
+  'colormap_wf', 'post_colormap_wf', 'displacemap_wf', 'post_displacemap_wf', 'post_bumpmap_wf', 'plane_wf']);
 const MESH_HDR = 8;
 export function meshTable(f) {
   const m = f.mesh, hdr = new Float32Array(MESH_HDR);
@@ -174,6 +175,37 @@ function brushTable(f) {
   });
   return t;
 }
+// the picture variations (colormap_wf, post_colormap_wf, displacemap_wf, post_displacemap_wf, post_bumpmap_wf,
+// plane_wf): the picture the CPU instance reads, as [width, height, ok (a SimpleImage: 1; an HDR picture, which
+// stays on the CPU, or none: 0), 0], then per pixel its RGB as one number (R * 65536 + G * 256 + B, exact in a
+// float) and its alpha. Pictures over IMAGE_MAX numbers stay on the CPU (ok = 0, no pixels)
+export const IMAGE_MAX = 1 << 23;
+function imageBlock(img, w, h) {
+  const ok = img && img.pixels && img.imageWidth === w && img.imageHeight === h && w > 0 && h > 0 && 4 + 2 * w * h <= IMAGE_MAX;
+  const t = new Float32Array(4 + (ok ? 2 * w * h : 0));
+  t[0] = w; t[1] = h; t[2] = ok ? 1 : 0;
+  if (ok) {
+    const px = img.pixels;
+    for (let i = 0; i < w * h; i++) { const v = px[i]; t[4 + 2 * i] = v & 0xFFFFFF; t[5 + 2 * i] = (v >>> 24) & 255; }
+  }
+  return t;
+}
+function imageTable(f) {
+  const img = f.colorMap || f.bumpMap;
+  return imageBlock(img, img ? img.imageWidth : 0, img ? img.imageHeight : 0);
+}
+// plane_wf: [colour-map block offset, displacement-map block offset, colour map active, displacement map active],
+// then the two blocks (a holder without a picture: a 0 x 0 block)
+function planeTable(f) {
+  const C = f.colorMapHolder, D = f.displacementMapHolder;
+  const cb = imageBlock(C.colorMap, C.colorMapWidth | 0, C.colorMapHeight | 0);
+  const db = imageBlock(D.displacementMap, D.displacementMapWidth | 0, D.displacementMapHeight | 0);
+  const t = new Float32Array(4 + cb.length + db.length);
+  // a holder with a picture the GPU can't take (HDR, too large): -1, the flame stays on the CPU
+  t[0] = 4; t[1] = 4 + cb.length; t[2] = C.colorMap && !cb[2] ? -1 : C.isActive() ? 1 : 0; t[3] = D.displacementMap && !db[2] ? -1 : D.isActive() ? 1 : 0;
+  t.set(cb, 4); t.set(db, 4 + cb.length);
+  return t;
+}
 export const TURTLE_MAX = 1 << 20; // floats: larger curves render on the CPU (glslgen.js CPU_ONLY_WHEN)
 export const GPU_TABLES = {
   // crackle: its cell-centre cache (21 x 21 cells around the origin, x y; what init() computes), then JWildfire's
@@ -195,6 +227,8 @@ export const GPU_TABLES = {
   obj_mesh_wf: meshTable, obj_mesh_primitive_wf: meshTable, terrain3D: meshTable, lsystem3D_js: meshTable, knots3D: meshTable, sattractor3D: meshTable,
   metaballs3d_wf: metaballsTable, dla3d_wf: dla3dTable,
   brush_stroke_wf: brushTable, post_brush_stroke_wf: brushTable,
+  colormap_wf: imageTable, post_colormap_wf: imageTable, displacemap_wf: imageTable, post_displacemap_wf: imageTable, post_bumpmap_wf: imageTable,
+  plane_wf: planeTable,
   // mobius3D_with_inverse: the matrix a b c d and its inverse (quaternions n0..n3)
   mobius3D_with_inverse(f) { const t = []; for (const m of [f.mobius, f.mobius_inverse]) for (const q of m) t.push(q.n0, q.n1, q.n2, q.n3); return Float32Array.from(t); },
   // brownian_js: its path's moveTo / lineTo list (N, x..., y..., code...)

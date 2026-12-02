@@ -400,7 +400,9 @@ export class GPURenderer {
         gl.uniform1f(q.uSymCa, Math.cos(a)); gl.uniform1f(q.uSymSa, Math.sin(a));
       }
     }
-    const aa = f.antialiasAmount > EPS && f.antialiasRadius > EPS;
+    // hamid_js turns the flame's antialiasing off in its init() (as on the CPU: FlameIterator's aaOverride)
+    const hamid = f.layers.some(L => L.visible && L.xforms.length && [...L.xforms, ...L.finalXForms].some(x => x.variations.some(v => v.name === 'hamid_js' && (v.amount || v.amount === 0))));
+    const aa = !hamid && f.antialiasAmount > EPS && f.antialiasRadius > EPS;
     gl.uniform1f(q.uAA, aa ? f.antialiasAmount : 0);
     gl.uniform1f(q.uAAr, f.antialiasRadius);
     gl.uniform1ui(q.uSeed, (seed ^ 0x5bd1e995) >>> 0);

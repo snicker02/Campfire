@@ -21,7 +21,7 @@ import { traceContours, contoursSVG } from './engine/relief.js';
 import { COLOR_TYPES } from './engine/colortypes.js';
 import { Overlay } from './ui/overlay.js';
 
-const VERSION = '0.9.9';
+const VERSION = '0.10.0';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 

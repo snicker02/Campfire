@@ -79,10 +79,18 @@ const METABALLS = { test: (p) => {
   const t = meshTab(p);
   return t && t[7] === 1 ? 'colour map' : false;
 }, why: 'colour map' };
+// the picture variations (engine/gpu/gputables.js imageTable / planeTable): an HDR or very large picture stays on the CPU
+const IMAGE = { test: (p) => { const t = meshTab(p); return !t ? 'picture not read' : t[2] !== 1 ? 'HDR or very large picture' : false; }, why: 'picture' };
+const PLANE = { test: (p) => {
+  if (Math.round(Number(p.receive_only_shadows) || 0) === 1) return 'receive_only_shadows';
+  const t = meshTab(p);
+  return !t ? 'picture not read' : t[2] < 0 || t[3] < 0 ? 'HDR or very large picture' : false;
+}, why: 'picture' };
 const DLA3D = { test: (p) => { const t = meshTab(p); return !t ? 'cluster not built' : t[1] === 1 ? 'node / junction meshes' : false; }, why: 'node / junction meshes' };
 export const CPU_ONLY_WHEN = {
   obj_mesh_wf: MESH, obj_mesh_primitive_wf: MESH, terrain3D: MESH, lsystem3D_js: MESH, knots3D: MESH, sattractor3D: MESH,
   metaballs3d_wf: METABALLS, dla3d_wf: DLA3D,
+  colormap_wf: IMAGE, post_colormap_wf: IMAGE, displacemap_wf: IMAGE, post_displacemap_wf: IMAGE, post_bumpmap_wf: IMAGE, plane_wf: PLANE,
   curliecue: DRAWN, gpattern: DRAWN, taprats: DRAWN, mandala: DRAWN, mandala2: DRAWN, pointgrid_wf: DRAWN, pointgrid3d_wf: DRAWN, szubieta: DRAWN, sunflower: DRAWN,
   ringer: RINGER_HIDE, nBlur: NBLUR_STRIPES, mandelbrot: MANDEL_POINTS, point_mirror_symmetry: PMS_CROP,
   koch_js: TURTLE, hilbert_js: TURTLE, dragon_js: TURTLE, gosperisland_js: TURTLE, htree_js: TURTLE, tree_js: TURTLE, rsquares_js: TURTLE, brownian_js: TURTLE, dla_wf: TURTLE, snowflake_wf: TURTLE,

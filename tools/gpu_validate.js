@@ -53,6 +53,9 @@ export async function validate(cands) {
   PAL.forEach((c, i) => { palData[i * 4] = c[0] * 200 / 256; palData[i * 4 + 1] = c[1] * 200 / 256; palData[i * 4 + 2] = c[2] * 200 / 256; palData[i * 4 + 3] = 1; });
   const tPal = tex(256, 1, gl.RGBA, gl.RGBA32F, palData);
   const owner = { getPalette: () => PAL };
+  // the picture variations read the gradient from their layer (their nearest-gradient-colour modes), the others get none as before
+  const LAYER_VARS = new Set(['colormap_wf', 'post_colormap_wf', 'displacemap_wf', 'post_displacemap_wf', 'plane_wf']);
+  const layerFor = (c) => LAYER_VARS.has(c.name) ? owner : null;
   const vs = `#version 300 es\nvoid main(){ vec2 p = vec2(float((gl_VertexID & 1) * 4 - 1), float((gl_VertexID >> 1) * 4 - 1)); gl_Position = vec4(p, 0.0, 1.0); }`;
   const compile = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { const e = gl.getShaderInfoLog(s); gl.deleteShader(s); throw new Error(e); } return s; };
   const vso = compile(gl.VERTEX_SHADER, vs);
@@ -168,13 +171,13 @@ ${body.replace(/@ST([0-9]|10)@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, 
         // past the point's 64 numbers (retry loops): a generator of its own, so a loop can't run out
         const ctx = { random: (n) => { const v = k < seq.length ? seq[k++] : R2(); return n === undefined ? v : Math.trunc(v * n); }, isPreserveZCoordinate: () => preserveZ, isPreview: () => false, getFrame: () => 1, getThreadId: () => 0 };
         seq = rnd.subarray(0, NR); k = 0;
-        if (f !== tabInst) { f.initOnce(ctx, null, xf, amount); f.init(ctx, null, xf, amount); }
+        if (f !== tabInst) { f.initOnce(ctx, layerFor(c), xf, amount); f.init(ctx, layerFor(c), xf, amount); }
         let matched = 0, total = 0, firstBad = null;
         for (let i = 0; i < N; i++) {
           const A = new XYZPoint(), V = new XYZPoint();
           A.x = inp[i * 4]; A.y = inp[i * 4 + 1]; A.z = inp[i * 4 + 2]; A.color = inp[i * 4 + 3];
           if (c.prio > 0) { V.x = 0.7 * A.x + 0.13; V.y = 0.7 * A.y - 0.21; V.z = 0.7 * A.z + 0.09; } else { V.x = 0.1; V.y = 0.2; V.z = 0.05; } V.color = A.color;
-          if (c.state) { f = constructVariation(C); pn.forEach((n, i) => { if (!n.endsWith('__lo')) f.setParameter(n, pv[i]); }); if (c.reseed) f.setParameter(c.reseed, 7919 * i + 13); seq = rnd.subarray(0, NR); k = 0; f.initOnce(ctx, null, xf, amount); f.init(ctx, null, xf, amount); }
+          if (c.state) { f = constructVariation(C); pn.forEach((n, i) => { if (!n.endsWith('__lo')) f.setParameter(n, pv[i]); }); if (c.reseed) f.setParameter(c.reseed, 7919 * i + 13); seq = rnd.subarray(0, NR); k = 0; f.initOnce(ctx, layerFor(c), xf, amount); f.init(ctx, layerFor(c), xf, amount); }
           seq = rnd.subarray(i * NR, i * NR + NR); k = 0;
           // the inverse part of a pre/post-inverse variation: invtransform, which may write either point (ringtile
           // adds to the variation sum), so both are compared
@@ -213,7 +216,7 @@ ${body.replace(/@ST([0-9]|10)@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, 
         let f = c.tableInst && tabInst ? tabInst : constructVariation(C);
         if (f !== tabInst) pn.forEach((n, i) => { if (!n.endsWith('__lo')) f.setParameter(n, pv[i]); });
         const ctx = { random: (n) => { let v = R2(); if (n !== undefined && n > 16777216) v += R2() / 16777216; return n === undefined ? v : Math.trunc(v * n); }, isPreserveZCoordinate: () => preserveZ, isPreview: () => false, getFrame: () => 1, getThreadId: () => 0 };
-        if (f !== tabInst) { f.initOnce(ctx, null, xf, amount); f.init(ctx, null, xf, amount); }
+        if (f !== tabInst) { f.initOnce(ctx, layerFor(c), xf, amount); f.init(ctx, layerFor(c), xf, amount); }
         // the colour columns only for variations whose GPU code sets a direct colour (always-equal columns would
         // inflate the pass ratio of the rest); a CPU direct colour the GPU code doesn't set fails outright
         const rgbCols = !!(c.uses && c.uses.rgb), nc = c.inv ? 6 : c.prio < 0 ? 3 : rgbCols ? 7 : 4;
@@ -231,7 +234,7 @@ ${body.replace(/@ST([0-9]|10)@/g, 'W_st$1').replace(/@XF:(p?)([a-f])@/g, (m, q, 
               // "// reseed: p": a seed that only orders the variation's own random numbers (the GPU doesn't read it); a
               // fresh instance with the same seed would draw the same numbers every time, so each gets its own
               if (c.reseed) f.setParameter(c.reseed, 7919 * (j * SW + k) + 13);
-              if (f !== tabInst) { f.initOnce(ctx, null, xf, amount); f.init(ctx, null, xf, amount); } }
+              if (f !== tabInst) { f.initOnce(ctx, layerFor(c), xf, amount); f.init(ctx, layerFor(c), xf, amount); } }
             if (c.inv) f.invtransform(ctx, xf, A, V, amount); else f.transform(ctx, xf, A, V, amount);
             if (V.rgbColor) cpuRgb++;
             const cv = c.inv ? [A.x, A.y, A.z, V.x, V.y, V.z] : c.prio < 0 ? [A.x, A.y, A.z] : [V.x, V.y, V.z, V.color, ...cRgb(V)];
