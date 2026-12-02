@@ -715,6 +715,21 @@ for (const st of GENERATORS) {
   ok(choiceText(paramChoices('polyhedral_sphere', 'projection'), 4).startsWith('4: 3D') && paramChoices('polyhedral_sphere', 'group').length === 16 && !paramChoices('linear', 'x'), 'Variations panel: polyhedral_sphere\'s choices named');
 }
 
+// 7r) the variations sheet behind the "?" next to Variations (0.10.4)
+{
+  const fsm = await import('fs');
+  const j = JSON.parse(fsm.readFileSync(new URL('../assets/sheets/variations.json', import.meta.url), 'utf8'));
+  ok(fsm.existsSync(new URL('../assets/sheets/' + j.file, import.meta.url)), 'variations sheet: the workbook it was read from is there to download');
+  const ps = j.rows.find(r => r[1] === 'polyhedral_sphere');
+  ok(j.rows.length > 1000 && ps && ps[8].length === 40 && /GPU/.test(ps[6]), 'variations sheet: rows, Campfire column, variables (continuation rows merged)');
+  const { variationNames } = await import('../engine/variations/registry.js');
+  const linked = new Set(j.rows.map(r => r[1]).filter(Boolean));
+  const missing = variationNames().filter(n => !linked.has(n) && n !== 'quad_cf');
+  ok(missing.length === 0, 'variations sheet: every Campfire variation has a row' + (missing.length ? ' (missing ' + missing.slice(0, 8).join(', ') + ')' : ''));
+  const html = fsm.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  ok(/id="bVarRef"/.test(html), 'variations sheet: the ? button');
+}
+
 // 8) variations written for JWildfire that aren't in its repository yet (tools/jwf_extra, translated by
 //    tools/j2js.mjs): same outputs as the Java classes (tests/extra_java_cases.jsonl.gz, tools/build_extra.sh);
 //    dynamic parameter lists and the ifs_tile spec resource round-trip through .flame
