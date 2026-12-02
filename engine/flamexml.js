@@ -57,7 +57,7 @@ const roundColor = (c) => { const r = Math.trunc(c + 0.5); return r < 0 ? 0 : r 
 
 // flame attribute table: [xml attr, model key, kind]
 const FLAME_ATTRS = [
-  ['name', 'name', 's'], ['scale', 'pixelsPerUnit', 'n'], ['rotate', 'camRoll', 'n'], ['cam_roll', 'camRoll', 'n'],
+  ['name', 'name', 's'], ['scale', 'pixelsPerUnit', 'n'], ['rotate', 'camRoll', 'n'],
   ['filter', 'spatialFilterRadius', 'n'], ['filter_sharpness', 'spatialFilterSharpness', 'n'], ['filter_low_density', 'spatialFilterLowDensity', 'n'],
   ['filter_kernel', 'spatialFilterKernel', 's'], ['oversample', 'spatialOversampling', 'i'], ['quality', 'sampleDensity', 'n'],
   ['brightness', 'brightness', 'n'], ['saturation', 'saturation', 'n'], ['fg_opacity', 'foregroundOpacity', 'n'],
@@ -66,7 +66,9 @@ const FLAME_ATTRS = [
   ['contrast', 'contrast', 'n'], ['white_level', 'whiteLevel', 'n'],
   ['cam_persp', 'camPerspective', 'n'], ['cam_perspective', 'camPerspective', 'n'], ['cam_zpos', 'camZ', 'n'],
   ['cam_pos_x', 'camPosX', 'n'], ['cam_pos_y', 'camPosY', 'n'], ['cam_pos_z', 'camPosZ', 'n'],
-  ['cam_pitch', 'camPitch', 'n'], ['cam_yaw', 'camYaw', 'n'], ['cam_bank', 'camBank', 'n'], ['cam_zoom', 'camZoom', 'n'],
+  // JWildfire keeps the camera's pitch, yaw and bank in radians in the file (kind 'r'; its "cam_roll" is the bank),
+  // its roll ("rotate") in degrees; Campfire keeps all four in degrees
+  ['cam_pitch', 'camPitch', 'r'], ['cam_yaw', 'camYaw', 'r'], ['cam_roll', 'camBank', 'r'], ['cam_zoom', 'camZoom', 'n'],
   ['antialias_amount', 'antialiasAmount', 'n'], ['antialias_radius', 'antialiasRadius', 'n'],
   ['post_symmetry_type', 'postSymmetryType', 's'], ['post_symmetry_order', 'postSymmetryOrder', 'i'],
   ['post_symmetry_centre_x', 'postSymmetryCentreX', 'n'], ['post_symmetry_centre_y', 'postSymmetryCentreY', 'n'],
@@ -245,12 +247,20 @@ function parsePalette(xml) {
   return pal;
 }
 
+// Campfire up to 0.8.8 wrote cam_pitch / cam_yaw in degrees and the bank as cam_bank (degrees); JWildfire read them
+// as radians, so its pitched flames came out wrong there (and JWildfire's in Campfire)
+function legacyCampfireAngles(attrs) {
+  const m = /^Campfire (\d+)\.(\d+)\.(\d+)/.exec(attrs.get('version') || '');
+  return !!m && (+m[1] === 0 && (+m[2] < 8 || (+m[2] === 8 && +m[3] <= 8)));
+}
 function parseFlameAttrs(f, attrs) {
+  const legacy = legacyCampfireAngles(attrs);
   for (const [k, val] of attrs) {
+    if (k === 'cam_bank') { f.camBank = num(val); continue; } // Campfire up to 0.8.8
     const a = FLAME_ATTR_MAP.get(k);
     if (a) {
       if (a[1] === 'postSymmetryType') { if (POST_SYMMETRY_TYPES.includes(val)) f.postSymmetryType = val; continue; } // PostSymmetryType.valueOf
-      f[a[1]] = a[2] === 'n' ? num(val) : a[2] === 'i' ? parseInt(val, 10) : val;
+      f[a[1]] = a[2] === 'n' ? num(val) : a[2] === 'r' ? (legacy ? num(val) : num(val) * 180.0 / Math.PI) : a[2] === 'i' ? parseInt(val, 10) : val;
       continue;
     }
     const x = EXT_ATTR_MAP.get(k);
@@ -373,10 +383,10 @@ function flameAttrsXML(f, appVersion) {
   s += attr('bg_transparency', f.bgTransparency ? '1' : '0');
   const skip = new Set(['name']);
   for (const [a, k, kind] of FLAME_ATTRS) {
-    if (skip.has(a) || a === 'cam_roll' || a === 'cam_perspective') continue;
+    if (skip.has(a) || a === 'cam_perspective') continue;
     if (a === 'post_symmetry_type' && f.postSymmetryType === 'NONE') continue;
     if (a.startsWith('post_symmetry_') && a !== 'post_symmetry_type' && f.postSymmetryType === 'NONE') continue;
-    s += attr(a, kind === 's' ? f[k] : fmt(f[k]));
+    s += attr(a, kind === 's' ? f[k] : kind === 'r' ? fmt(f[k] * Math.PI / 180.0) : fmt(f[k]));
   }
   const D = extensionDefaults();
   for (const [a, k, kind, g] of EXT_ATTRS) {
@@ -389,7 +399,7 @@ function flameAttrsXML(f, appVersion) {
   return s;
 }
 
-export function flameToXML(f, appVersion = '0.8.8') {
+export function flameToXML(f, appVersion = '0.8.9') {
   if (f.layers.length === 1) {
     const L = f.layers[0];
     let s = `<flame${flameAttrsXML(f, appVersion)}>\n`;
