@@ -593,6 +593,36 @@ for (const st of GENERATORS) {
   ok(filled > 500 && lit > 500 && ip.warnings.size === 0, `obj_mesh_primitive_wf: a solid box (${filled} cells, ${lit} lit pixels)`);
 }
 
+// 7m) the mesh variations on the GPU (0.9.8): their tables (engine/gpu/gputables.js) hold what the CPU instance
+//     samples, and the settings the GPU code doesn't cover keep the flame on the CPU (glslgen.js CPU_ONLY_WHEN)
+{
+  const { instanceTable } = await import('../engine/gpu/gputables.js');
+  const { gpuUnsupportedReason } = await import('../engine/gpu/glslgen.js');
+  const { newFlame, newXForm, newVariation } = await import('../engine/flame.js');
+  const { GPU_VARS } = await import('../engine/gpu/gpuvars.js');
+  const NAMES = ['obj_mesh_wf', 'obj_mesh_primitive_wf', 'terrain3D', 'lsystem3D_js', 'metaballs3d_wf', 'dla3d_wf', 'knots3D', 'sattractor3D'];
+  ok(NAMES.every(n => GPU_VARS[n] && GPU_VARS[n].table), 'mesh variations on the GPU: ' + NAMES.filter(n => !(GPU_VARS[n] && GPU_VARS[n].table)).join(', '));
+  // the box: 12 faces, 8 vertices, every face's run of one entry; its table's points are the CPU mesh's vertices
+  const box = instanceTable('obj_mesh_primitive_wf', { primitive: 5 }, {});
+  ok(box[0] === 12 && box[1] === 12 && box[2] === 8 && box[3] === 0 && box[4] === 0 && box.length === 8 + 12 * 4 + 8 * 3 && Array.from(box.slice(8 + 12 * 4)).every(v => Math.abs(v) === 0.5), 'GPU mesh table: JWildfire\'s box');
+  // the mandelbulb: its 36.9M-entry face list as 124k runs
+  const mb = instanceTable('obj_mesh_primitive_wf', { primitive: 24 }, {});
+  ok(mb[0] > 3e7 && mb[1] < 2e5 && mb[4] === 0 && mb.length < 1e6, `GPU mesh table: the mandelbulb as runs (${mb[1]} faces, ${mb.length} numbers)`);
+  // lsystem3D_js colour mode 2: RGB faces
+  const ls = instanceTable('lsystem3D_js', { presetId: 3, color_mode: 2 }, {});
+  ok(ls[3] === 1 && ls[8 + 4 * ls[1]] === 2, 'GPU mesh table: lsystem3D_js face colours');
+  const dl = instanceTable('dla3d_wf', { seed: 42 }, {});
+  ok(dl[0] > 10 && dl[1] === 0 && dl[2 + 4] === -1 && Array.from({ length: dl[0] - 1 }, (_, i) => dl[2 + 5 * (i + 1) + 4]).every(q => q >= 0 && q < dl[0]), 'GPU table: dla3d_wf cluster with parent links');
+  const mt = instanceTable('metaballs3d_wf', { mb_seed: 7, mb_count: 20 }, {});
+  ok(mt[6] === 20 && mt.length === 8 + 80, 'GPU table: metaballs3d_wf');
+  const reason = (name, params, res) => { const f = newFlame(); f.layers[0].xforms = [newXForm({ weight: 1, variations: [newVariation(name, 1, params)] })]; if (res) f.layers[0].xforms[0].variations[0].res = res; return gpuUnsupportedReason(f); };
+  ok(NAMES.every(n => reason(n, n === 'obj_mesh_primitive_wf' ? { primitive: 5 } : {}) === null), 'mesh flames on the GPU: ' + NAMES.map(n => n + ' ' + reason(n, {})).filter(s => !/ null$/.test(s)).join('; '));
+  ok(/receive_only_shadows/.test(String(reason('obj_mesh_primitive_wf', { primitive: 5, receive_only_shadows: 1 }))), 'receive_only_shadows keeps a mesh flame on the CPU');
+  // sattractor3D whose orbit runs off (NaN vertices merged into two): the CPU throws as JWildfire does; not sent to the GPU
+  const runaway = { presetId: 0, steps: 5, radius: 0.45, stepTime: 0.015, facets: 3, start_x: 1, start_y: 0, start_z: 4.5, warmup: 1000, param_a: 5, param_b: -10, param_c: -0.38 };
+  ok(instanceTable('sattractor3D', runaway, {})[4] === 3 && /broken mesh/.test(String(reason('sattractor3D', runaway))), 'a broken mesh stays on the CPU');
+}
+
 // 8) variations written for JWildfire that aren't in its repository yet (tools/jwf_extra, translated by
 //    tools/j2js.mjs): same outputs as the Java classes (tests/extra_java_cases.jsonl.gz, tools/build_extra.sh);
 //    dynamic parameter lists and the ifs_tile spec resource round-trip through .flame

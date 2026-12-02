@@ -153,7 +153,7 @@ for (const c of cands) {
   const g = (c.params || []).find(p => /^gradient$/i.test(p));
   if (g) { if (!c.sets) c.loose = true; c.sets = [...(c.sets || []), { [g]: 1 }, { [g]: 2 }]; }
   // and z: scale_z / offset_z, then reset_z
-  if ((c.params || []).includes('scale_z')) { if (!c.sets) c.loose = true; c.sets = [...(c.sets || []), { scale_z: 0.6, offset_z: -0.2 }, { scale_z: 0.6, offset_z: 0.1, reset_z: 1 }]; } // loose: the usual 90% bar (the hand-written snippets' sets get 98%)
+  if ((c.params || []).includes('scale_z')) { if (!c.sets) c.loose = true; c.sets = [...(c.sets || []), { scale_z: 0.6, offset_z: -0.2 }, ...((c.params || []).includes('reset_z') ? [{ scale_z: 0.6, offset_z: 0.1, reset_z: 1 }] : [])]; } // loose: the usual 90% bar (the hand-written snippets' sets get 98%)
 }
 console.log(`translated ${cands.length} / ${L.length}`);
 if (process.env.GPU_WHY) process.exit(0); // GPU_WHY=1: list why each variation does not translate, then stop
