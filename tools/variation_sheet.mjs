@@ -1,6 +1,6 @@
 // variation_sheet.mjs — Brad's JWildfire variations workbook (assets/sheets/JwildfireVariations*.ods, sheet "JWildfire
 // Variations") as assets/sheets/variations.json, for the "?" panel next to Variations in the app.
-//   node tools/variation_sheet.mjs assets/sheets/JwildfireVariations31.ods
+//   node tools/variation_sheet.mjs assets/sheets/JwildfireVariations32.ods
 // Each row: [label in the sheet, Campfire's name for it ('' if none), author, JWildfire GPU, 3D, FX, Campfire,
 // version, variables (continuation rows merged)]. No dependencies: the .ods is read with a small zip reader.
 import fs from 'fs';
@@ -9,7 +9,7 @@ import zlib from 'zlib';
 import { variationNames } from '../engine/variations/registry.js';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const file = process.argv[2] || path.join(root, 'assets/sheets/JwildfireVariations31.ods');
+const file = process.argv[2] || path.join(root, 'assets/sheets/JwildfireVariations32.ods');
 
 // the zip's central directory -> content.xml
 function unzip(buf, want) {

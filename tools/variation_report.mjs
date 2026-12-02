@@ -54,13 +54,13 @@ function importReason(imps) {
 
 // the variation package and its sub-packages (plot/, mesh/, iflames/)
 const files = fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory()
-  ? fs.readdirSync(path.join(dir, e.name)).filter(f => f.endsWith('Func.java')).map(f => e.name + '/' + f)
-  : (e.name.endsWith('Func.java') ? [e.name] : [])).sort((a, b) => path.basename(a).localeCompare(path.basename(b)));
+  ? fs.readdirSync(path.join(dir, e.name)).filter(f => /Func\d*\.java$/.test(f)).map(f => e.name + '/' + f)
+  : (/Func\d*\.java$/.test(e.name) ? [e.name] : [])).sort((a, b) => path.basename(a).localeCompare(path.basename(b)));
 const rows = [];
 const parsed = new Map();
 for (const f of files) {
   const src = fs.readFileSync(path.join(dir, f), 'utf8');
-  if (/\babstract\s+class\b/.test(src)) continue;
+  if (/^public\s+abstract\s+class\b/m.test(src)) continue; // a nested abstract class doesn't count
   const names = [...src.matchAll(/getName\(\)\s*\{\s*return\s+"([^"]+)"/g)].map(m => m[1]);
   const nameConst = src.match(/\bNAME\s*=\s*"([^"]+)"/);
   const name = names[0] || (nameConst && nameConst[1]) || (() => { const m = src.match(/getName\(\)\s*\{\s*return\s+(\w+)\s*;/); if (m) { const c = src.match(new RegExp(m[1] + '\\s*=\\s*"([^"]+)"')); return c && c[1]; } return null; })();
@@ -124,7 +124,9 @@ const gpuSrc = (r) => !r.gpu ? '' : GPU_VARS[r.name].subflame ? 'hand-written, f
 // what of a variation written for JWildfire stays on the CPU
 const EXTRA_NOTE = { polyhedral_sphere: '; projection 5 (sphere chain) stays on the CPU: it remembers the variation\'s own recent outputs' };
 const FORMULA_PLOTS = new Set(['parplot2d_wf', 'yplot2d_wf', 'yplot3d_wf', 'polarplot2d_wf', 'polarplot3d_wf', 'isosfplot3d_wf']);
-const cpuOnlyWhy = (r) => FORMULA_PLOTS.has(r.name) ? "JWildfire builds its GPU code from the formula at render time; Campfire doesn't yet" : r.jwfGpu ? (gpuFail.has(r.name) ? "JWildfire's GPU code doesn't match its Java code" : "JWildfire's GPU code doesn't translate yet") : 'no GPU code in JWildfire, not converted yet';
+// CPU only by nature: what a GPU walker can't reproduce
+const CPU_ONLY_WHY = { curliecue2: 'walks one curve a step per call, whatever the input point (the picture grows with the number of steps each CPU thread takes; GPU walkers would each start the curve over)' };
+const cpuOnlyWhy = (r) => CPU_ONLY_WHY[r.name] || (FORMULA_PLOTS.has(r.name) ? "JWildfire builds its GPU code from the formula at render time; Campfire doesn't yet" : r.jwfGpu ? (gpuFail.has(r.name) ? "JWildfire's GPU code doesn't match its Java code" : "JWildfire's GPU code doesn't translate yet") : 'no GPU code in JWildfire, not converted yet');
 const onGpu = rows.filter(r => r.cpu && r.gpu), cpuOnly = rows.filter(r => r.cpu && !r.gpu), missing = rows.filter(r => !r.cpu);
 const tbl = (head, list, cells) => `| ${head.join(' | ')} |\n|${head.map(() => '---').join('|')}|\n` + list.map(r => `| ${cells(r).join(' | ')} |`).join('\n');
 let md = `# Variations

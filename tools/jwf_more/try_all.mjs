@@ -21,8 +21,8 @@ const M = await import('../../engine/variations/morevars.js').catch(() => null);
 const mine = new Set(M ? M.MORE_VALIDATED.map(c => { try { return new M.EXTRA_CLASSES[c]().getName(); } catch (e) { return null; } }) : []);
 const have = new Set(variationNames().filter(n => !mine.has(n)));
 const files = fs.readdirSync(vdir, { withFileTypes: true }).flatMap(e => e.isDirectory()
-  ? fs.readdirSync(path.join(vdir, e.name)).filter(f => f.endsWith('Func.java')).map(f => e.name + '/' + f)
-  : (e.name.endsWith('Func.java') ? [e.name] : []));
+  ? fs.readdirSync(path.join(vdir, e.name)).filter(f => /Func\d*\.java$/.test(f)).map(f => e.name + '/' + f)
+  : (/Func\d*\.java$/.test(e.name) ? [e.name] : []));
 // the classes a variation needs besides itself (transitively, dependencies first): the base classes it extends,
 // helper classes of the variation package it names (VoronoiTools, NoiseTools, ...), other variations it creates
 // or imports from, and classes it imports from elsewhere in the JWildfire source (Complex, the random generators,
@@ -95,7 +95,7 @@ function deps0(file) {
 const res = [];
 for (const f of files.sort()) {
   const s = fs.readFileSync(path.join(vdir, f), 'utf8');
-  if (/\babstract\s+class\b/.test(s)) continue;
+  if (/^public\s+abstract\s+class\b/m.test(s)) continue; // (a nested abstract class doesn't count: inversion's ParametricShape)
   // getName() { return "name"; } or return SOME_CONSTANT; (VAR_NAME, NAME, ...)
   let m = s.match(/getName\(\)\s*\{\s*return\s+"([^"]+)"/);
   if (!m) { const c = s.match(/getName\(\)\s*\{\s*return\s+([A-Za-z_]\w*)\s*;/); if (c) m = s.match(new RegExp('\\b' + c[1] + '\\s*=\\s*"([^"]+)"')); }

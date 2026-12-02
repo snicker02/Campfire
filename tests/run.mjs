@@ -730,6 +730,18 @@ for (const st of GENERATORS) {
   ok(/id="bVarRef"/.test(html), 'variations sheet: the ? button');
 }
 
+// 7s) inversion and curliecue2 (0.10.6): the two the source scan had missed
+{
+  const { variationNames } = await import('../engine/variations/registry.js');
+  const { GPU_VARS } = await import('../engine/gpu/gpuvars.js');
+  const { instanceTable } = await import('../engine/gpu/gputables.js');
+  const names = new Set(variationNames());
+  ok(names.has('inversion') && names.has('curliecue2'), 'inversion and curliecue2 in Campfire');
+  ok(GPU_VARS.inversion && !GPU_VARS.curliecue2, 'inversion on the GPU, curliecue2 on the CPU');
+  const t = instanceTable('inversion', { shape: 4, a: 5, b: 2 }, {});
+  ok(Math.abs(t[0] - 4 * Math.PI) < 1e-5, 'inversion table: the rhodonea\'s period (5/2: 4 pi)');
+}
+
 // 8) variations written for JWildfire that aren't in its repository yet (tools/jwf_extra, translated by
 //    tools/j2js.mjs): same outputs as the Java classes (tests/extra_java_cases.jsonl.gz, tools/build_extra.sh);
 //    dynamic parameter lists and the ifs_tile spec resource round-trip through .flame

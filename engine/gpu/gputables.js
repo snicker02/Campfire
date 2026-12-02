@@ -426,6 +426,8 @@ export const GPU_TABLES = {
     out.set(h); out.set(body, 32);
     return out;
   },
+  // inversion: the shape's period (the rhodonea's depends on a / b, from init()), ring_rmin, ring_rmax
+  inversion(f) { return Float32Array.from([f.shape ? f.shape.getPeriod() : 2 * Math.PI, f.ring_rmin, f.ring_rmax]); },
   // polyhedral_sphere (groups 0-15, projections 0-4; projection 5 stays on the CPU). Header (160): see PS_HEADER in
   // tools/gpu_manual/polyhedral_sphere.cu; then the group elements (9 each), odd flags, rotation indices, orbit
   // g^T U (3 each), chiral keys, facet planes (3 each), edge normals (3 each), at the offsets in 128..133
