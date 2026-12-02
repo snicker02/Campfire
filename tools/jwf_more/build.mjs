@@ -43,19 +43,30 @@ log(`${cand.length} classes translate on their own`);
 // ---- 2. compile the Java
 const javaStub = path.join(W, 'stub'), javaCls = path.join(W, 'cls');
 // JWildfire's third-party jars the variations call (Colt's Bessel functions)
-const JARS = ['colt-1.2.0.jar'].map(j => path.resolve(src, '../lib', j)).filter(fs.existsSync);
+// (+ janino and JEP: knots3D / sattractor3D compile their formulas and parse their presets with them; the
+// quickhull3d library megamu's Voronoi uses (sunvoroni))
+const JARS = ['colt-1.2.0.jar', 'janino.jar', 'jep-2.4.1.jar', 'quickhull3d.1.4.jar'].map(j => path.resolve(src, '../lib', j)).filter(fs.existsSync);
 // JWildfire's resources (the Wang tile icons, the brushes), for the pictures the variations load from the class path
-const RES = [path.resolve(src, '../resources')].filter(fs.existsSync);
+const RES = [path.resolve(src, '../resources'), path.resolve(src)].filter(fs.existsSync); // + the source tree: the mesh primitives sit beside their classes
 fs.rmSync(javaStub, { recursive: true, force: true }); fs.rmSync(javaCls, { recursive: true, force: true });
 const find = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? find(path.join(d, e.name)) : e.name.endsWith('.java') ? [path.join(d, e.name)] : []);
 execFileSync('javac', ['-nowarn', '-encoding', 'UTF-8', '-d', javaStub, ...find(path.join(root, 'tools/jstub')), ...HELPERS], { stdio: 'inherit' });
-const filesOf = (r) => [...r.deps, path.join(vdir, r.file)];
+const filesOf = (r) => [...r.deps, r.path || path.join(vdir, r.file)];
+// what the JavaScript is translated from: the same, with tools/jwf_more/jsonly's replacements (see try_all.mjs)
+const jsFilesOf = (r) => [...(r.jsDeps || r.deps), r.path || path.join(vdir, r.file)];
 // the Java is compiled from copies with Math.random() swapped for the harness's seeded generator
 const jsrc = path.join(W, 'jsrc');
 fs.rmSync(jsrc, { recursive: true, force: true }); fs.mkdirSync(jsrc, { recursive: true });
+// a copy per source file, under its package's directories (two classes of different packages may share a name:
+// csk.taprats' Vertex and the mesh variations' Vertex)
+const copyPath = (f) => {
+  const t = fs.readFileSync(f, 'utf8'), pkg = (t.match(/^\s*package\s+([\w.]+)\s*;/m) || [])[1] || '';
+  return path.join(jsrc, ...pkg.split('.').filter(Boolean), path.basename(f));
+};
 const javaCopy = (f) => {
-  const out = path.join(jsrc, path.basename(f));
+  const out = copyPath(f);
   if (!fs.existsSync(out)) {
+    fs.mkdirSync(path.dirname(out), { recursive: true });
     let t = fs.readFileSync(f, 'utf8').replace(/\b(java\.lang\.)?Math\.random\(\)/g, 'org.jwildfire.base.Tools.harnessRandom()');
     // an unseeded new Random(): seeded from the same sequence (j2jsrt's Random() seeds itself from Math.random())
     t = t.replace(/\bnew\s+(java\.util\.)?Random\s*\(\s*\)/g, 'new java.util.Random(org.jwildfire.base.Tools.harnessRandomSeed())');
@@ -68,6 +79,10 @@ const javaCopy = (f) => {
     t = t.replace(/^\s*import\s+[\w.]+\.(\w+Func)\.(\w+)\s*;\s*$/gm, (m, outer, inner) => new RegExp('\\b' + inner + '\\b').test(t.replace(m, '')) ? m : '');
     // a bare random() from `import static java.lang.Math.*` / `.random`
     if (/import\s+static\s+java\.lang\.(Strict)?Math\.(\*|random)\s*;/.test(t)) t = t.replace(/(?<![\w.])random\(\)/g, 'org.jwildfire.base.Tools.harnessRandom()');
+    // a variable named org (lsystem3D_js's s_rec org) hides the package: the harness calls through a static import
+    if (/\b[A-Za-z_]\w*\s+org\s*[;=,)]/.test(t) && /org\.jwildfire\.base\.Tools\.harnessRandom/.test(t)) {
+      t = t.replace(/org\.jwildfire\.base\.Tools\.harnessRandom\(\)/g, 'harnessRandom()').replace(/^(\s*package\s+[\w.]+\s*;)/m, '$1\nimport static org.jwildfire.base.Tools.harnessRandom;');
+    }
     fs.writeFileSync(out, t);
   }
   return out;
@@ -80,7 +95,7 @@ for (let round = 0; round < 6; round++) {
   const badFiles = new Set([...res.stderr.matchAll(/^(\/[^:]+\.java):\d+: error/gm)].map(m => m[1]));
   if (!badFiles.size) { console.error(res.stderr.slice(0, 3000)); process.exit(1); }
   const before = cand.length;
-  cand = cand.filter(r => !filesOf(r).some(f => badFiles.has(path.join(jsrc, path.basename(f)))));
+  cand = cand.filter(r => !filesOf(r).some(f => badFiles.has(copyPath(f))));
   log(`javac: dropped ${before - cand.length} (${[...badFiles].map(f => path.basename(f, '.java')).join(', ')})`);
 }
 javacHarness();
@@ -148,7 +163,7 @@ const keepCls = () => [...new Set(all.map(L => L.cls))];
 const outJs = path.join(root, 'engine/variations/morevars.js');
 function translate(list) {
   const rows = cand.filter(r => list.includes(r.cls));
-  const files = [...new Set([...(rows.some(r => r.glsl) ? HELPERS : []), ...rows.flatMap(filesOf)])];
+  const files = [...new Set([...(rows.some(r => r.glsl) ? HELPERS : []), ...rows.flatMap(jsFilesOf)])];
   const t = j2js(outJs, files);
   if (t.status !== 0) { fs.writeFileSync(path.join(W, 'j2js_files.txt'), files.join('\n')); throw new Error('j2js: ' + (t.stderr || '').trim().split('\n').pop()); }
 }

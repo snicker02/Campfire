@@ -23,7 +23,7 @@ public class CaseRun {
       sb.append("{\"cls\":").append(q(p[0])).append(",\"case\":").append(ci++).append(",\"in\":").append(q(l));
       try {
         org.jwildfire.base.Tools.harnessSeed = 777; // some variations pick random defaults when constructed
-        VariationFunc f = (VariationFunc) Class.forName("org.jwildfire.create.tina.variation." + p[0]).getDeclaredConstructor().newInstance();
+        VariationFunc f = (VariationFunc) variationClass(p[0]).getDeclaredConstructor().newInstance();
         if (p.length > 2 && p[2].length() > 0) for (String kv : p[2].split(";")) { int e = kv.indexOf('='); f.setRessource(kv.substring(0, e), unhex(kv.substring(e + 1)).getBytes("UTF-8")); }
         for (int pass = 0; pass < 2; pass++)
           if (p.length > 1 && p[1].length() > 0) for (String kv : p[1].split(";")) { int e = kv.indexOf('='); f.setParameter(kv.substring(0, e), Double.parseDouble(kv.substring(e + 1))); }
@@ -78,5 +78,15 @@ public class CaseRun {
       out.flush();
     }
     out.close();
+  }
+  // a variation class by its simple name: in the variation package or one of its subpackages (mesh, plot)
+  static Class<?> variationClass(String name) throws ClassNotFoundException {
+    for (String pkg : new String[] { "", "mesh.", "plot." }) {
+      try {
+        return Class.forName("org.jwildfire.create.tina.variation." + pkg + name);
+      } catch (ClassNotFoundException e) {
+      }
+    }
+    throw new ClassNotFoundException(name);
   }
 }

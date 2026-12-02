@@ -11,6 +11,8 @@ const mod = await import(pathToFileURL(modPath).href);
 const CLASSES = mod.CLASSES || mod.EXTRA_CLASSES;
 // JWildfire's own pictures (wangtiles' icons, the brushes) from assets/jwildfire, as the Java reads them from its class path
 (await import(pathToFileURL(path.join(here, '../../engine/variations/images.js')).href)).hookBundled(CLASSES);
+// the mesh variations' texts (JWildfire's primitives) from assets/jwildfire/mesh, as the Java reads them from its class path
+(await import(pathToFileURL(path.join(here, '../../engine/variations/meshes.js')).href)).hookTexts(CLASSES);
 const { XYZPoint } = await import(pathToFileURL(path.join(path.dirname(modPath), 'varbase.js')).href);
 import zlib from 'zlib';
 const raw = fs.readFileSync(process.argv[2]);
@@ -50,6 +52,7 @@ for (const L of lines) {
   try {
     hSeed = 777; // (as CaseRun: random defaults chosen in the constructor)
     const f = new K();
+    if (Object.prototype.hasOwnProperty.call(K.prototype, '__init$0') && K.prototype.__init$0.length === 0 && !/PostSymmetry|ConformalMap/.test(L.cls)) f.__init$0();
     const p = L.in.split('\t');
     if (p[2]) for (const kv of p[2].split(';')) { const e = kv.indexOf('='); f.setRessource(kv.slice(0, e), unhex(kv.slice(e + 1))); }
     for (let pass = 0; pass < 2; pass++) if (p[1]) for (const kv of p[1].split(';')) { const e = kv.indexOf('='); f.setParameter(kv.slice(0, e), parseFloat(kv.slice(e + 1))); }

@@ -24,6 +24,9 @@ python3 - "$TMP/src/org/jwildfire/base/Tools.java" "$P" <<'EOF'
 import sys
 p, d = sys.argv[1], sys.argv[2]
 s = open(p).read()
+# tools/jstub's own (from the class path) gives way to this one (from the source tree)
+a = s.find('  // JWildfire\'s: a text resource beside a class'); b = s.find('  // getRessourceAsString end')
+if a >= 0 and b > a: s = s[:a] + s[b + len('  // getRessourceAsString end\n'):]
 i = s.rindex('}')
 s = s[:i] + '  public static String getRessourceAsString(Class<?> c, String name) throws Exception {\n    return new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("%s", name)), "UTF-8");\n  }\n}\n' % d
 open(p, 'w').write(s)
@@ -42,10 +45,10 @@ require('fs').writeFileSync('$APP/engine/variations/plotpresets.js', '// GENERAT
 # 2) every preset formula: janino (Java) vs formula.js
 node -e "
 const d = require('$TMP/presets.json');
-const A = { ParPlot2D: ['u','v'], YPlot2D: ['x'], YPlot3D: ['x','z'], PolarPlot2D: ['t'], PolarPlot3D: ['t','u'], IsoSFPlot3D: ['x','y','z'] };
+const A = { ParPlot2D: ['u','v'], YPlot2D: ['x'], YPlot3D: ['x','z'], PolarPlot2D: ['t'], PolarPlot3D: ['t','u'], IsoSFPlot3D: ['x','y','z'], Knots3D: ['t'], SAttractor3D: ['x','y','z'] };
 const L = [];
 for (const [ty, v] of Object.entries(d)) for (const [id, p] of Object.entries(v.presets)) for (const fk of ['formula','xformula','yformula','zformula']) if (p[fk] !== undefined)
-  L.push([ty + '/' + id + '/' + fk, A[ty].join(','), ['a','b','c','d','e','f'].map(k => p['param_' + k]).join(','), p[fk].replace(/[\t\n]/g, ' ')].join('\t'));
+  L.push([ty + '/' + id + '/' + fk, A[ty].join(','), ['a','b','c','d','e','f','g','h'].map(k => p['param_' + k] ?? 0).join(','), p[fk].replace(/[\t\n]/g, ' ')].join('\t'));
 require('fs').writeFileSync('$TMP/formulas.tsv', L.join('\n') + '\n');"
 java -cp "$TMP:$TMP/cls:$CP_LIBS" FormulaCheck "$TMP/formulas.tsv" > "$TMP/java_formulas.tsv"
 node "$HERE/harness/plot/formulacheck.mjs" "$TMP/formulas.tsv" "$TMP/java_formulas.tsv"

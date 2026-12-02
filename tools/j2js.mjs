@@ -660,6 +660,8 @@ const BASE_METHODS = {
   ressourceCanModifyParams: BOOL, dynamicParameterExpansion: BOOL, getParameterAlternativeNames: T('String', 1), initOnce: VOID, invtransform: VOID,
   joinArrays: T('Object', 1),
 };
+// the arity VariationFunc's callers use for a base method
+const BASE_ARITY = { transform: 5, invtransform: 5, init: 4, initOnce: 4, setParameter: 2, getParameter: 1, setRessource: 2, getRessource: 1, getRessourceType: 1, mutate: 1, randomize: 0 };
 // base methods that are overridden under the same name (never mangled)
 // (getPreFuncType / getPostFuncType: PrePostVariation's GPU split, classes as values)
 const DROP_METHODS = new Set(['getVariationTypes', 'getGPUCode', 'getGPUFunctions', 'makeCopy', 'getPreFuncType', 'getPostFuncType']);
@@ -685,7 +687,7 @@ class ClassInfo {
 }
 
 class Translator {
-  constructor() { this.classes = new Map(); /* js name -> ClassInfo */ this.out = []; this.statics = []; this.uid = 0; }
+  constructor() { this.classes = new Map(); /* js name -> ClassInfo */ this.tops = new Map(); /* simple name -> top-level ClassInfos */ this.out = []; this.statics = []; this.uid = 0; }
 
   addFile(file) {
     const src = fs.readFileSync(file, 'utf8');
@@ -695,8 +697,16 @@ class Translator {
   register(decl, outer) {
     // a top-level class named like a library class (csk.taprats.geometry.Map): its own JS name, and visible only
     // where its package is (see visibleLibShadow)
-    const js = outer ? outer.js + '$' + decl.name : LIB_CLASSES.has(decl.name) ? decl.name + '$c' : decl.name;
+    let js = outer ? outer.js + '$' + decl.name : LIB_CLASSES.has(decl.name) ? decl.name + '$c' : decl.name;
+    // two top-level classes of different packages with one name (csk.taprats' Vertex, the mesh variations' Vertex):
+    // the later one's JS name gets its package's last part; a simple name then resolves by package and imports
+    if (!outer && this.classes.has(js)) {
+      const pkg = (decl.unit && decl.unit.pkg) || '';
+      js = js + '$' + (pkg.split('.').pop() || 'p');
+      while (this.classes.has(js)) js += '_';
+    }
     const ci = new ClassInfo(decl, js, outer);
+    if (!outer) { if (!this.tops.has(decl.name)) this.tops.set(decl.name, []); this.tops.get(decl.name).push(ci); }
     if (outer) outer.inner.set(decl.name, ci);
     this.classes.set(js, ci);
     for (const ic of decl.inner) this.register(ic, ci);
@@ -767,6 +777,19 @@ class Translator {
       for (let i = 1; c && i < parts.length; i++) c = c.inner.get(parts[i]);
       if (c) return c;
     }
+    // a simple name that two packages' top-level classes share: the one ctx's file sees (its package, then its imports)
+    if (!name.includes('.') && (this.tops.get(name) || []).length > 1) {
+      let top = ctx; while (top && top.outer) top = top.outer;
+      const u = (top && top.decl.unit) || { pkg: '', imports: [] };
+      const cands = this.tops.get(name), pkgOf = (c) => (c.decl.unit && c.decl.unit.pkg) || '';
+      return cands.find(c => u.imports.includes(pkgOf(c) + '.' + name)) || cands.find(c => pkgOf(c) === u.pkg) || cands.find(c => u.imports.includes(pkgOf(c) + '.*')) || cands[0];
+    }
+    // a fully qualified top-level class: by its package
+    if (name.includes('.')) {
+      const parts = name.split('.'), simple = parts.pop();
+      const hit = (this.tops.get(simple) || []).find(c => ((c.decl.unit && c.decl.unit.pkg) || '') === parts.join('.'));
+      if (hit) return hit;
+    }
     if (this.classes.has(name)) return this.classes.get(name);
     // a nested class known by its simple name (types that flow in through other classes' signatures, imports)
     const simple = name.split('.').pop();
@@ -801,10 +824,16 @@ class Translator {
         const total = this.allOverloads(ci, name);
         list.forEach((m, i) => { m.js = total.length > 1 ? jsName(name) + '$' + m.params.map(p => tstr(p).replace(/\W/g, '_')).join('$') : jsName(name); });
         if (total.length > 1 && BASE_METHODS[name] && this.isVariation(ci)) {
-          const ar = new Set(total.map(m => m.params.length));
-          if (ar.size !== total.length) fail('overloaded base method ' + name + ' with equal arity', list[0].decl);
+          // callers outside the translation call base methods by arity: the overloads with an arity the base method
+          // is called with must be told apart by it; others (a private transform(Vertex) beside the variation's
+          // transform(...5 args), AbstractOBJMeshWFFunc) are only called from translated code, statically resolved
+          const ext = BASE_ARITY[name];
+          const counted = ext === undefined ? total : total.filter(m => m.params.length === ext);
+          const ar = new Set(counted.map(m => m.params.length));
+          if (ar.size !== counted.length) fail('overloaded base method ' + name + ' with equal arity', list[0].decl);
+          const byAr = new Map(); for (const m of total) byAr.set(m.params.length, (byAr.get(m.params.length) || 0) + 1);
           ci.dispatch = ci.dispatch || [];
-          ci.dispatch.push({ name, cases: list.map(m => [m.params.length, m]) });
+          ci.dispatch.push({ name, cases: list.filter(m => byAr.get(m.params.length) === 1).map(m => [m.params.length, m]) });
         }
       }
       const methodNames = new Set([...this.methodNamesUp(ci), ...Object.keys(BASE_METHODS), 'paramKinds', 'isIntParam', 'getParameterIndex', 'joinArrays', 'validate',
@@ -1396,6 +1425,11 @@ class Translator {
     if (e.name === 'getResource' && e.args.length === 1 && e.target) {
       const tg = this.expr(e.target, ctx);
       if (tg.t.name === '#jclass' || tg.t.name === '#classlit') return { c: this.str(this.expr(e.args[0], ctx), ctx, e), t: T('URL') };
+    }
+    // getClass().getName() / getSimpleName(): the class's name (a cache key in the mesh variations): its JS name
+    if ((e.name === 'getName' || e.name === 'getSimpleName') && !e.args.length && e.target) {
+      const tg = this.expr(e.target, ctx);
+      if (tg.t.name === '#jclass') return { c: `${tg.c}.name`, t: STRING };
     }
     if (e.name === 'getClass' && !e.args.length && (e.target === null || e.target.k !== 'super')) {
       if (e.target === null) { if (!ctx.isStatic && !this.findMethods(ctx.ci, 'getClass').length) return { c: `${ctx.thisRef || 'this'}.constructor`, t: T('#jclass') }; }

@@ -18,8 +18,10 @@ public class FormulaCheck {
       StringBuilder code = new StringBuilder("import static org.jwildfire.base.mathlib.MathLib.*;\n public double e(double a, double b, double c) {\n");
       for (int i = 0; i < an.length; i++) code.append("double ").append(an[i]).append(" = ").append(names[i]).append(";\n");
       code.append("double pi = M_PI;\n");
-      String[] pn = {"param_a", "param_b", "param_c", "param_d", "param_e", "param_f"};
-      for (int i = 0; i < 6; i++) code.append("double ").append(pn[i]).append(" = ").append(pv[i]).append(";\n");
+      // param_g / param_h: knots3D and sattractor3D declare them too (the plot variations don't)
+      boolean eight = f[0].startsWith("Knots3D/") || f[0].startsWith("SAttractor3D/");
+      String[] pn = {"param_a", "param_b", "param_c", "param_d", "param_e", "param_f", "param_g", "param_h"};
+      for (int i = 0; i < (eight ? 8 : 6); i++) code.append("double ").append(pn[i]).append(" = ").append(pv[i]).append(";\n");
       code.append("return ").append(f[3]).append(";\n}\n");
       out.append(f[0]).append('\t');
       try {

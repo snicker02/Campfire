@@ -545,6 +545,54 @@ for (const st of GENERATORS) {
   ok(only('DISTANCE') === null && /TARGET \(CPU only\)/.test(String(only('TARGET'))) && /TARGETG \(CPU only\)/.test(String(only('TARGETG'))), 'colour types on the GPU: DISTANCE yes, TARGET / TARGETG on the CPU');
 }
 
+// 7l) the 3D mesh variations (obj_mesh_wf, obj_mesh_primitive_wf, terrain3D, lsystem3D_js, metaballs3d_wf, dla3d_wf,
+//     knots3D, sattractor3D: in morevars.js, checked against the Java above): Campfire's OBJ loading against JWildfire's
+//     with oobjloader on its primitives and test files (tools/harness/objmesh, tests/obj_java_meshes.jsonl), the
+//     texts reaching the workers, and renders (solid too)
+{
+  const { execFileSync } = await import('child_process');
+  try {
+    const o = execFileSync(process.execPath, ['--max-old-space-size=4096', new URL('../tools/harness/objmesh/objcheck.mjs', import.meta.url).pathname, new URL('./obj_java_meshes.jsonl', import.meta.url).pathname,
+      new URL('../assets/jwildfire/mesh', import.meta.url).pathname, new URL('../tools/harness/objmesh/cases', import.meta.url).pathname], { encoding: 'utf8' });
+    ok(/"differ":0/.test(o), 'OBJ meshes as JWildfire loads them: ' + o.trim().split('\n').pop());
+  } catch (e) { ok(false, 'OBJ meshes: ' + (e.stdout || e.message).split('\n').slice(0, 4).join(' / ')); }
+  const M = await import('../engine/variations/meshes.js');
+  const { newFlame, newXForm, newVariation } = await import('../engine/flame.js');
+  for (const n of ['obj_mesh_wf', 'obj_mesh_primitive_wf', 'terrain3D', 'lsystem3D_js', 'metaballs3d_wf', 'dla3d_wf', 'knots3D', 'sattractor3D'])
+    ok(variationNames().includes(n) && createVariation(n), 'mesh variation available: ' + n);
+  // a user's OBJ file by its name: the flame keeps the name, the text goes to the workers with the flame
+  const objText = 'v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 2 3\nf 1 2 4\nf 1 3 4\nf 2 3 4\n';
+  await M.loadObjFile('tetra test.obj', { text: async () => objText });
+  const fo = newFlame();
+  const xo = newXForm(); xo.variations = [newVariation('obj_mesh_wf', 1, {})]; xo.variations[0].res = { obj_filename: 'tetra test.obj' };
+  fo.layers[0].xforms = [xo];
+  const pay = M.meshPayload(fo);
+  ok(pay.length === 1 && pay[0].text === objText && JSON.stringify(M.objInfo('tetra test.obj')) === '{"vertices":4,"faces":4}', 'obj_mesh_wf: the loaded file reaches the workers by name');
+  const back = parseFlames(flameToXML(fo)).flames[0].layers[0].xforms[0].variations[0];
+  ok(back.res && back.res.obj_filename === 'tetra test.obj', 'obj_mesh_wf: the file name round-trips through a .flame file');
+  // points land on the tetrahedron's faces (x, y, z >= 0, x + y + z <= 1, one coordinate 0 or the sum 1)
+  const it = new FlameIterator(fo, 64, 64, 3);
+  const acc = new Float32Array(it.view.rasterW * it.view.rasterH * 4);
+  it.iterate(4000, acc);
+  let onFace = 0, tot = 0;
+  const f = createVariation('obj_mesh_wf'); f.setRessource('obj_filename', new TextEncoder().encode('tetra test.obj')); f.init(it.ctx, { getPalette: () => [] }, {}, 1);
+  for (let k = 0; k < 300; k++) { const a = new XYZPoint(), q = new XYZPoint(); f.transform(it.ctx, {}, a, q, 1); tot++; const m = Math.min(q.x, q.y, q.z), sm = q.x + q.y + q.z; if (m >= -1e-6 && sm <= 1 + 1e-6 && (Math.abs(m) < 1e-6 || Math.abs(sm - 1) < 1e-6)) onFace++; }
+  ok(tot === 300 && onFace === 300, `obj_mesh_wf: points on the loaded mesh's faces (${onFace} / ${tot})`);
+  // obj_mesh_primitive_wf's primitives come from assets/jwildfire/mesh; a solid render of one
+  ok(JSON.stringify(M.flameBundledTexts({ layers: [{ xforms: [{ variations: [{ name: 'obj_mesh_primitive_wf', params: { primitive: 5 } }] }] }] })) === '["org/jwildfire/create/tina/variation/mesh/box.obj"]', 'obj_mesh_primitive_wf: primitive 5 is JWildfire\'s box');
+  const fp = newFlame(); fp.width = 80; fp.height = 60; fp.pixelsPerUnit = 30; fp.camPitch = 50; fp.camYaw = 30;
+  const xp = newXForm(); xp.variations = [newVariation('obj_mesh_primitive_wf', 1, { primitive: 5 })];
+  fp.layers[0].xforms = [xp];
+  const Sd = await import('../engine/solid.js');
+  fp.solidRendering = true; Sd.applySolidRenderingDefaults(fp);
+  const ip = new FlameIterator(fp, 80, 60, 4);
+  for (let k = 0; k < 6; k++) ip.iterate(10000, null);
+  let filled = 0; for (let c = 0; c < ip.solidR.n; c++) if (ip.solidR.z[c] > Sd.ZMIN) filled++;
+  const img = Sd.solidImage(fp, ip.solidR, ip.view, null, true);
+  let lit = 0; for (let i = 0; i < img.length; i += 4) if (img[i] + img[i + 1] + img[i + 2] > 40) lit++;
+  ok(filled > 500 && lit > 500 && ip.warnings.size === 0, `obj_mesh_primitive_wf: a solid box (${filled} cells, ${lit} lit pixels)`);
+}
+
 // 8) variations written for JWildfire that aren't in its repository yet (tools/jwf_extra, translated by
 //    tools/j2js.mjs): same outputs as the Java classes (tests/extra_java_cases.jsonl.gz, tools/build_extra.sh);
 //    dynamic parameter lists and the ifs_tile spec resource round-trip through .flame

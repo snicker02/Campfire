@@ -10,6 +10,8 @@
 // (JWildfire's red / yellow / cyan / blue gradient), as JWildfire does when a file is missing.
 import { EXTRA_CLASSES as MORE } from './morevars.js';
 import { dofVariation } from '../dofshapes.js';
+// the mesh variations' texts go the same way (OBJ files, JWildfire's primitives: engine/variations/meshes.js)
+import { flameUsesMeshes, ensureFlameMeshes, meshPayload, registerMeshes } from './meshes.js';
 
 // in node (tests, tools/jwf_more): files and inflate, to read the bundled pictures synchronously
 const NODE = typeof process !== 'undefined' && !!(process.versions && process.versions.node) && typeof window === 'undefined' && typeof self === 'undefined';
@@ -130,7 +132,8 @@ export function imageInfo(hex) {
 }
 // decode what the flame needs and isn't decoded yet; resolves true when something new arrived (render again)
 export async function ensureFlameImages(flame) {
-  const fromJwf = await ensureBundled(flame).catch(() => false);
+  const meshes = await ensureFlameMeshes(flame).catch(() => false);
+  const fromJwf = (await ensureBundled(flame).catch(() => false)) || meshes;
   const want = flameImages(flame).filter(e => !decoded.has(e.hash) && !failed.has(e.hash));
   if (!want.length) return fromJwf;
   let any = false;
@@ -147,11 +150,15 @@ export function imagePayload(flame) {
   for (const name of flameNames(flame)) { const img = named.get(name); out.push({ name, w: img.w, h: img.h, px: img.px }); }
   // JWildfire's own pictures loaded so far (the workers keep what they've had)
   for (const [key, img] of bundled) out.push({ bundled: key, w: img.w, h: img.h, px: img.px });
+  // the user's OBJ files the flame names (JWildfire's own meshes the workers fetch themselves)
+  for (const m of meshPayload(flame)) out.push({ mesh: m.name, text: m.text });
   return out;
 }
 export function registerImages(list) {
   let fresh = false;
+  registerMeshes((list || []).filter(e => e.mesh !== undefined).map(e => ({ name: e.mesh, text: e.text })));
   for (const e of list || []) {
+    if (e.mesh !== undefined) continue;
     const img = { w: e.w, h: e.h, px: e.px };
     if (e.bundled !== undefined) { if (!bundled.has(e.bundled)) { registerBundled(e.bundled, img); fresh = true; } continue; }
     if (e.name !== undefined) { if (named.get(e.name) !== img) { named.set(e.name, img); registerNamed(e.name, img); } continue; }
@@ -284,6 +291,7 @@ async function ensureBundled(flame) {
 
 // does the flame have pictures to decode or fetch before it renders?
 export function flameUsesImages(flame) {
+  if (flameUsesMeshes(flame)) return true;
   const dv = dofVariation(flame); // the DOF brush-stroke shape draws JWildfire's brushes too
   if (dv && BUNDLED_VARS.has(dv.name)) return true;
   for (const L of flame.layers || []) for (const xf of [...(L.xforms || []), ...(L.finalXForms || [])]) for (const v of xf.variations || []) {
