@@ -24,7 +24,7 @@ import { Overlay } from './ui/overlay.js';
 import { openVarRef } from './ui/varref.js';
 import { GRID_TYPES, GRID_DEFAULTS, GRID_USES } from './ui/grid.js';
 
-const VERSION = '0.10.8';
+const VERSION = '0.10.9';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -443,13 +443,17 @@ async function randomFlameAction() {
 }
 $('bRandom').onclick = randomFlameAction; $('bRandomTop').onclick = randomFlameAction;
 // start from scratch: default camera, colouring and gradient, one linear3D transform; the image size is kept
-function newFlameAction() {
+// a blank flame with one linear3D transform (New, and how each visit starts)
+function blankFlame() {
   const f = newFlame();
+  f.layers[0].xforms.push(newXForm({ weight: 0.5, color: 0, variations: [newVariation('linear3D', 1)] }));
+  return f;
+}
+function newFlameAction() {
+  const f = blankFlame();
   // the image size is kept, at the default framing (newFlame's scale is for its width)
   f.pixelsPerUnit *= app.flame.width / f.width;
   f.width = app.flame.width; f.height = app.flame.height;
-  const xf = newXForm({ weight: 0.5, color: 0, variations: [newVariation('linear3D', 1)] });
-  f.layers[0].xforms.push(xf);
   setFlame(f);
   showWarnings([], '');
   toast('New flame — add transforms and variations in the Transforms panel (undo restores the previous flame)');
@@ -1560,11 +1564,11 @@ function boot() {
   new ResizeObserver(() => layout()).observe($('viewbox'));
   loadExamplesList();
   updateHint();
-  // every visit starts from a fresh random flame; the last session's flame (kept as it was when the page opened) is
+  // every visit starts with a blank flame, as New makes; the last session's flame (kept as it was when the page opened) is
   // one tap away: Flame → Reopen last flame
   try { lastSession = localStorage.getItem(LS_LAST); } catch (e) { lastSession = null; }
   $('bLastFlame').hidden = !lastSession;
-  setFlame(goodRandomFlame('Classic') || newFlame());
+  setFlame(blankFlame());
 }
 let lastSession = null;
 $('bLastFlame').onclick = () => {
