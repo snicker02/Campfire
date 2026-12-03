@@ -844,6 +844,18 @@ for (const st of GENERATORS) {
   ok(gp && gp.kSym === 10 && gp.countScale === 1 && gp.k1Div === 10, 'GPU: dihedral plots all 2n copies (weights as the CPU)');
   const gp2 = gpuPost(g({ postSymmetryType: 'P6', conformalType: 'DROSTE' }), 320, 240);
   ok(gp2 && gp2.snippets.length === 2 && gp2.countScale > 1, 'GPU: wallpaper + Droste snippets and count weight');
+  {
+    // wallpaper / frieze lattice on the GPU: the CPU's exact range, no padding cells outside the view
+    const { javaFlame } = await import('../engine/postsym.js');
+    const { EXTRA_CLASSES: X } = await import('../engine/variations/postsym_gen.js');
+    for (const [t, wall] of [['P4M', true], ['P6M', true], ['FRIEZE_P2MG', false]]) {
+      const fl = g({ postSymmetryType: t, postSymmetryDistance: 1.5 });
+      const gq = gpuPost(fl, 320, 240), jf = javaFlame(fl, 320, 240);
+      const s = wall ? new X.WallpaperSymmetry().__init$0(jf, 320, 240) : new X.FriezeSymmetry().__init$0(jf, 320, 240);
+      const r = s.getTranslationRange(), cells = wall ? r[2] * r[3] : r[1];
+      ok(gq && Math.abs(gq.countScale * gq.kSym - s.getOps().length * cells) < 1e-9, 'GPU: ' + t + ' uses the CPU lattice range (weight ' + s.getOps().length * cells + ')');
+    }
+  }
   const ps = plotShaders(g({ postSymmetryType: 'P6', conformalType: 'DROSTE' }), computeView(g({}), 320, 240), gp2);
   ok(ps.vs.includes('uPost0') && ps.vs.includes('uPost1') && ps.instances === gp2.kSym * gp2.kConf, 'GPU: plot shader with the post snippets, one instance per copy');
   // every colour type and effect renders on the CPU (and the colour types build a GPU shader)
