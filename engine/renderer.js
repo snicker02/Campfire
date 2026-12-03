@@ -22,9 +22,13 @@ export function probeShadowBounds(flame, w, h, seed) {
 }
 
 export class Renderer {
-  constructor({ workers, onImage, onProgress, onWarnings, toneLive = true, postEvery = 80, float32 = false }) {
+  // memBudget (bytes): what the histograms may take, the workers' and the main thread's together; the pool shrinks to
+  // fit for a render that would need more (a large raster: oversampling, solid rendering) and grows back after
+  constructor({ workers, onImage, onProgress, onWarnings, toneLive = true, postEvery = 80, float32 = false, memBudget = 0 }) {
     const hc = navigator.hardwareConcurrency || 4;
     this.nWorkers = Math.max(1, Math.min(workers || hc, 16));
+    this.memBudget = memBudget;
+    this.active = this.nWorkers;
     this.toneLive = toneLive;
     this.postEvery = postEvery;
     this.float32 = float32;
@@ -47,8 +51,9 @@ export class Renderer {
     this.seedBase = (Math.random() * 1e9) | 0;
   }
 
-  ensureWorkers() {
-    while (this.workers.length < this.nWorkers) {
+  ensureWorkers(n = this.nWorkers) {
+    while (this.workers.length > n) this.workers.pop().terminate();
+    while (this.workers.length < n) {
       const w = new Worker(WORKER_URL, { type: 'module' });
       w.onmessage = (e) => this.onMessage(w, e.data);
       w.onerror = (e) => { console.error('worker error', e.message || e); };
@@ -57,14 +62,29 @@ export class Renderer {
   }
 
   // start (or restart) rendering flame at width x height
-  start(flame, width, height, targetDensity) {
-    this.ensureWorkers();
+  // budgetSize: [w, h] the pool is sized for (the preview's full size, so its quick draft frames don't spin up
+  // workers the full-size frame then has to drop)
+  start(flame, width, height, targetDensity, budgetSize = null) {
     this.gen++;
     this.flame = flame;
     this.targetDensity = targetDensity;
     this.view = computeView(flame, width, height);
     const n = this.view.rasterW * this.view.rasterH * 4;
-    const AT = this.float32 ? Float32Array : Float64Array;
+    // memory: each worker holds about two Float32 histograms (one filling, one on its way back), a solid flame's
+    // z-buffer and colour layers besides (engine/solid.js: 9 floats a pixel); the main thread one histogram
+    const px = this.view.rasterW * this.view.rasterH;
+    const big = this.memBudget > 0 && px * 32 > 64e6;
+    const AT = this.float32 || big ? Float32Array : Float64Array;
+    let k = this.nWorkers;
+    if (this.memBudget > 0) {
+      const bv = budgetSize ? computeView(flame, budgetSize[0], budgetSize[1]) : this.view;
+      const bpx = Math.max(px, bv.rasterW * bv.rasterH);
+      // ~30 MB a worker before any histogram (its own copy of the engine and the variations)
+      const perWorker = bpx * (2 * 16 + (solidActive(flame) ? 48 : 0)) + 30e6;
+      k = Math.max(1, Math.min(this.nWorkers, Math.floor((this.memBudget - bpx * 4 * AT.BYTES_PER_ELEMENT) / perWorker)));
+    }
+    this.active = k;
+    this.ensureWorkers(k);
     if (!this.acc || this.acc.length !== n || !(this.acc instanceof AT)) { this.acc = null; this.acc = new AT(n); }
     else this.acc.fill(0);
     this.samples = 0;
@@ -108,6 +128,15 @@ export class Renderer {
     if (!this.flame || this.done) return;
     this.running = true;
     this.workers.forEach(w => w.postMessage({ type: 'resume' }));
+  }
+
+  // free the workers and the histogram (a later start() brings them back)
+  release() {
+    this.running = false; this.done = true;
+    this.gen++;
+    this.workers.forEach(w => w.terminate());
+    this.workers = [];
+    this.acc = null; this.image = null;
   }
 
   destroy() {
@@ -200,7 +229,7 @@ export class Renderer {
   }
 
   doTone() {
-    if (!this.view) return;
+    if (!this.view || !this.acc) return;
     if (this.solid && this.finisher) { this.solidTone(); return; }
     const t0 = performance.now();
     const dens = Math.max(this.density(), 1e-6);
