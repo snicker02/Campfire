@@ -5,7 +5,7 @@
 // and tone mapped by the same toneMap() as the CPU path.
 import { computeView } from '../iterator.js';
 import { toneMap, achievedDensity } from '../tonemap.js';
-import { gpuUnsupportedReason, layerKey, packLayer, iterateShader, plotShaders, gpuPost, gpuDOF, dofUniforms, PAR_W, TABLE, FUSE } from './glslgen.js';
+import { gpuUnsupportedReason, gpuTrail, layerKey, packLayer, iterateShader, plotShaders, gpuPost, gpuDOF, dofUniforms, PAR_W, TABLE, FUSE } from './glslgen.js';
 import { solidActive, withShadows, shadowMapSizes, lightView, ZMIN } from '../solid.js';
 import { probeShadowBounds } from '../renderer.js';
 
@@ -115,7 +115,7 @@ export class GPURenderer {
     const gl = this.gl;
     if (!gl) return;
     for (const L of this.layers || []) {
-      [...L.s0, ...L.s1, ...(L.s4 || []), ...(L.s5 || []), L.p0, ...L.p1, L.parTex, L.nextTex, L.palTex].forEach(t => t && gl.deleteTexture(t));
+      [...L.s0, ...L.s1, ...(L.s4 || []), ...(L.s5 || []), ...(L.h1 || []), ...(L.h2 || []), L.p0, ...L.p1, L.parTex, L.nextTex, L.palTex].forEach(t => t && gl.deleteTexture(t));
       L.fb.forEach(f => gl.deleteFramebuffer(f));
     }
     for (const T of this.tiles || []) { [T.tex, T.zTex, T.aTex, T.bTex].forEach(t => t && gl.deleteTexture(t)); [T.fb, T.fbZ, T.fbA].forEach(f => f && gl.deleteFramebuffer(f)); }
@@ -194,7 +194,8 @@ export class GPURenderer {
       // depth of field: projected in the plot shader (gpuDOF; the shapes it can't do never get here)
       const dof = view.project3D && !solid ? gpuDOF(flame) : null;
       this.dof = dof && !dof.problem ? dofUniforms(flame, dof) : null;
-      const plot = plotShaders(flame, view, post, dof, solid);
+      const trail = gpuTrail(flame);
+      const plot = plotShaders(flame, view, post, dof, solid, trail);
       this.plotProg = this.program(plot.vs, plot.fs);
       this.instances = plot.instances; this.symCode = plot.symCode; this.symN = plot.symN;
       this.layers = [];
@@ -209,19 +210,24 @@ export class GPURenderer {
         // state slots 3..6 (variations that remember more): a fifth render target, ping-ponged like p1; slots 7..10
         // (a sub-flame's point with another stateful variation or a second sub-flame) a sixth
         let s4 = null, s5 = null;
-        const nx = pk.stateExtra | 0;
-        if (nx) {
-          const need = 4 + nx;
-          if ((gl.getParameter(gl.MAX_DRAW_BUFFERS) | 0) < need || (gl.getParameter(gl.MAX_COLOR_ATTACHMENTS) | 0) < need) throw new Error(`this GPU has ${Math.min(gl.getParameter(gl.MAX_DRAW_BUFFERS) | 0, gl.getParameter(gl.MAX_COLOR_ATTACHMENTS) | 0)} render targets; the flame needs ${need} for its variations' state (CPU)`);
-          s4 = [this.tex(SW, SH, gl.RGBA32F, gl.RGBA), this.tex(SW, SH, gl.RGBA32F, gl.RGBA)];
+        const nx = pk.stateExtra | 0, th = pk.trailHist | 0;
+        if (nx || th) {
+          const need = 4 + nx + th;
+          if ((gl.getParameter(gl.MAX_DRAW_BUFFERS) | 0) < need || (gl.getParameter(gl.MAX_COLOR_ATTACHMENTS) | 0) < need) throw new Error(`this GPU has ${Math.min(gl.getParameter(gl.MAX_DRAW_BUFFERS) | 0, gl.getParameter(gl.MAX_COLOR_ATTACHMENTS) | 0)} render targets; the flame needs ${need} for its variations' state${th ? ' and its trail' : ''} (CPU)`);
+          if (nx) s4 = [this.tex(SW, SH, gl.RGBA32F, gl.RGBA), this.tex(SW, SH, gl.RGBA32F, gl.RGBA)];
           if (nx > 1) s5 = [this.tex(SW, SH, gl.RGBA32F, gl.RGBA), this.tex(SW, SH, gl.RGBA32F, gl.RGBA)];
         }
-        const fbt = (k) => [s0[k], s1[k], p0, p1[k], ...(s4 ? [s4[k]] : []), ...(s5 ? [s5[k]] : [])];
+        // trail mode: the walkers' last (and the one before) plotted points, empty at first (w = 1e30)
+        const hInit = new Float32Array(SW * SH * 4);
+        if (th) for (let i = 0; i < SW * SH; i++) hInit[i * 4 + 3] = 1e30;
+        const h1 = th > 0 ? [this.tex(SW, SH, gl.RGBA32F, gl.RGBA, hInit), this.tex(SW, SH, gl.RGBA32F, gl.RGBA, hInit)] : null;
+        const h2 = th > 1 ? [this.tex(SW, SH, gl.RGBA32F, gl.RGBA, hInit), this.tex(SW, SH, gl.RGBA32F, gl.RGBA, hInit)] : null;
+        const fbt = (k) => [s0[k], s1[k], p0, p1[k], ...(s4 ? [s4[k]] : []), ...(s5 ? [s5[k]] : []), ...(h1 ? [h1[k]] : []), ...(h2 ? [h2[k]] : [])];
         const fb = [this.fbo(fbt(1)), this.fbo(fbt(0))];
         const parTex = this.tex(PAR_W, pk.parH, gl.R32F, gl.RED, pk.par);
         const nextTex = this.tex(TABLE, pk.nXf, gl.R32F, gl.RED, pk.next);
         const palTex = this.tex(256, 1, gl.RGBA32F, gl.RGBA, pk.pal);
-        this.layers.push({ prog, s0, s1, s4, s5, p0, p1, fb, cur: 0, parTex, nextTex, palTex, weight: L.weight, density: L.density, key: layerKey(flame, L) });
+        this.layers.push({ prog, s0, s1, s4, s5, h1, h2, p0, p1, fb, cur: 0, parTex, nextTex, palTex, weight: L.weight, density: L.density, key: layerKey(flame, L) });
       }
       if (!this.layers.length) { this.lastError = 'nothing to render'; return false; }
     } catch (e) {
@@ -345,6 +351,8 @@ export class GPURenderer {
       if (u.uPalI) gl.uniform1i(u.uPalI, 5);
       if (L.s4) { gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, L.s4[L.cur]); gl.uniform1i(u.uS4, 6); }
       if (L.s5) { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, L.s5[L.cur]); gl.uniform1i(u.uS5, 7); }
+      if (L.h1) { gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, L.h1[L.cur]); gl.uniform1i(u.uH1, 8); }
+      if (L.h2) { gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, L.h2[L.cur]); gl.uniform1i(u.uH2, 9); }
       gl.uniform1ui(u.uSeed, seed);
       gl.uniform1f(u.uDens2, L.density < 1 ? L.density * L.density : 1);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -359,6 +367,7 @@ export class GPURenderer {
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, L.p1[L.cur]);
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, L.palTex);
       gl.uniform1i(q.uP0, 0); gl.uniform1i(q.uP1, 1); gl.uniform1i(q.uPal, 2);
+      this.bindTrail(q, L);
       this.plotUniforms(q, L, seed);
       for (const T of this.tiles) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, T.fb);
@@ -368,6 +377,14 @@ export class GPURenderer {
       }
     }
     gl.disable(gl.BLEND);
+  }
+
+  // trail mode: the plot shader draws from the walkers' history as it was before this pass (the iterate pass has
+  // just written the new one into the other half of the ping-pong)
+  bindTrail(q, L) {
+    const gl = this.gl;
+    if (L.h1 && q.uH1) { gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, L.h1[L.cur ^ 1]); gl.uniform1i(q.uH1, 6); }
+    if (L.h2 && q.uH2) { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, L.h2[L.cur ^ 1]); gl.uniform1i(q.uH2, 7); }
   }
 
   plotUniforms(q, L, seed) {
@@ -418,6 +435,7 @@ export class GPURenderer {
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, L.p1[L.cur]);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, L.palTex);
     gl.uniform1i(q.uP0, 0); gl.uniform1i(q.uP1, 1); gl.uniform1i(q.uPal, 2); gl.uniform1i(q.uZ, 3);
+    this.bindTrail(q, L);
     this.plotUniforms(q, L, seed);
     gl.uniform1f(q.uBws, v.bws);
     if (S.withDOF) {
