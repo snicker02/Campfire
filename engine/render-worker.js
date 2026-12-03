@@ -4,6 +4,7 @@ import { registerImages } from './variations/images.js';
 import { missingTexts, ensureFlameMeshes } from './variations/meshes.js';
 
 let gen = -1, it = null, acc = null, running = false, spare = [];
+let inFlight = 0; // deltas posted and not yet handed back: at most one, so a worker holds two histograms at most
 let lastPost = 0, postEvery = 120, maxPost = 600, chunk = 20000, samplesSincePost = 0;
 const yieldChan = new MessageChannel();
 yieldChan.port1.onmessage = () => loop();
@@ -15,6 +16,8 @@ function freshBuffer(n) {
 
 function post(force) {
   if (!it || !acc || (!force && samplesSincePost === 0)) return;
+  // the last delta isn't back yet (the main thread is busy): keep adding to this one rather than allocate another
+  if (!force && inFlight > 0 && !spare.some(b => b.length === acc.length)) return;
   const buf = acc;
   // a solid flame: the z-buffer's new nearest points too (engine/solid.js), for the Renderer's finisher
   if (it.solidR) {
@@ -22,6 +25,7 @@ function post(force) {
     d.maps.forEach(u => { if (u) tr.push(u.cells.buffer, u.zs.buffer); });
     self.postMessage({ type: 'delta', gen, samples: samplesSincePost, buf, solid: d }, tr);
   } else self.postMessage({ type: 'delta', gen, samples: samplesSincePost, buf }, [buf.buffer]);
+  inFlight++;
   acc = freshBuffer(it.view.rasterW * it.view.rasterH * 4);
   samplesSincePost = 0;
   lastPost = performance.now();
@@ -78,6 +82,7 @@ self.onmessage = (e) => {
     post(true);
   } else if (m.type === 'return') {
     // main thread hands back a zeroed buffer for reuse
-    if (spare.length < 3) spare.push(m.buf);
+    inFlight = Math.max(0, inFlight - 1);
+    if (spare.length < 1) spare.push(m.buf); // one spare is enough (a delta is in flight at most once at a time)
   }
 };

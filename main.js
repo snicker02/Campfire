@@ -24,7 +24,7 @@ import { Overlay } from './ui/overlay.js';
 import { openVarRef } from './ui/varref.js';
 import { GRID_TYPES, GRID_DEFAULTS, GRID_USES } from './ui/grid.js';
 
-const VERSION = '0.10.7';
+const VERSION = '0.10.8';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -86,7 +86,11 @@ const previewOpts = {
   onWarnings: (w) => showRenderWarnings(w),
 };
 // CPU (web workers) and GPU (WebGL2) previews; exactly one is active
-const cpuPreview = new Renderer({ workers: threadCount(), ...previewOpts });
+// the preview's memory: at most ~12 % of the machine's (navigator.deviceMemory, which browsers cap at 8 GB) and 800 MB;
+// a large raster (oversampling, solid rendering) runs on fewer workers rather than running Chrome out of memory
+const MEM = (navigator.deviceMemory || 4) * 1024 * 1024 * 1024;
+const PREVIEW_BUDGET = Math.min(8e8, MEM * 0.12);
+const cpuPreview = new Renderer({ workers: threadCount(), memBudget: PREVIEW_BUDGET, ...previewOpts });
 let gpuPreview = null;
 let preview = cpuPreview;
 try { app.device = localStorage.getItem('campfire.device') === 'gpu' ? 'gpu' : 'cpu'; } catch (e) { app.device = 'cpu'; }
@@ -115,7 +119,7 @@ function startPreview(w, h, q) {
   } else setDeviceStatus('cpu');
   if (gpuPreview) gpuPreview.stop();
   preview = cpuPreview;
-  cpuPreview.start(app.flame, w, h, q);
+  cpuPreview.start(app.flame, w, h, q, renderSize(false));
 }
 
 let stageW = 1, stageH = 1;
@@ -125,8 +129,11 @@ function renderSize(draft) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   let s = (app.previewRes > 0 ? app.previewRes : dpr) * (draft ? 0.5 : 1);
   let w = Math.max(16, Math.round(stageW * s)), h = Math.max(16, Math.round(stageH * s));
-  const maxSide = 2048, maxArea = 2.4e6;
-  const k = Math.min(1, maxSide / Math.max(w, h), Math.sqrt(maxArea / (w * h)));
+  // the image at most 2.4 Mpx, and its raster (the image times the oversampling squared) at most 4.8 Mpx: a flame
+  // with oversample 2-6 (solid rendering sets 2) previews a little softer instead of taking gigabytes
+  const os = app.flame ? Math.max(1, app.flame.spatialOversampling | 0) : 1;
+  const maxSide = 2048, maxArea = 2.4e6, maxRaster = 4.8e6;
+  const k = Math.min(1, maxSide / Math.max(w, h), Math.sqrt(maxArea / (w * h)), Math.sqrt(maxRaster / (w * h * os * os)));
   return [Math.max(16, Math.round(w * k)), Math.max(16, Math.round(h * k))];
 }
 function restart(draft = false) {
@@ -1402,7 +1409,7 @@ $('selSize').addEventListener('change', () => {
   setFlameSize(w, h);
 });
 
-let finalR = null, finalSize = null, finalSvg = false;
+let finalR = null, finalSize = null, finalSvg = false, previewReleased = false;
 $('bRender').onclick = async () => { await ensureFlameImages(app.flame).catch(() => false); startFinalRender(false); };
 // svg: render, then save the contour lines as SVG instead of the PNG
 function startFinalRender(svg) {
@@ -1411,11 +1418,12 @@ function startFinalRender(svg) {
   const os = Math.max(1, app.flame.spatialOversampling | 0);
   const rasterBytes = w * h * os * os * 4 * 4;
   const hc = navigator.hardwareConcurrency || 4;
-  const mem = (navigator.deviceMemory || 8) * 1024 * 1024 * 1024;
-  const budget = Math.min(1.5e9, mem * 0.3);
+  const budget = Math.min(1.5e9, MEM * 0.3);
   let workers = Math.max(1, Math.min(threadCount(), Math.floor(budget / (rasterBytes * 2.2)) - 1));
   if (rasterBytes * 4 > budget) { if (!confirm(`This render needs about ${(rasterBytes * 4 / 1e9).toFixed(1)} GB of memory and may fail. Continue?`)) return; workers = 1; }
   preview.stop();
+  // the CPU preview's workers and histograms go while the final render runs (it gets the memory); back after
+  if (preview === cpuPreview) { cpuPreview.release(); previewReleased = true; }
   if (finalR) finalR.destroy();
   finalSize = [w, h]; finalSvg = svg;
   $('bRender').disabled = true; $('bRenderCancel').hidden = false; $('rProg').hidden = false; $('rResult').hidden = true;
@@ -1439,13 +1447,14 @@ function startFinalRender(svg) {
     toast('Rendering on the CPU: ' + finalR.lastError);
     finalR.destroy();
   }
-  finalR = new Renderer({ workers, toneLive: false, postEvery: 1500, float32: rasterBytes > 64e6, ...finalOpts });
+  finalR = new Renderer({ workers, toneLive: false, postEvery: 1500, float32: rasterBytes > 64e6, memBudget: rasterBytes * 4 > budget ? 0 : budget, ...finalOpts });
   finalR.start(fl, w, h, q);
 }
 $('bRenderCancel').onclick = () => { if (finalR) { finalR.destroy(); finalR = null; } endRender(); toast('Render cancelled'); };
 function endRender() {
   $('bRender').disabled = false; $('bRenderCancel').hidden = true; $('rProg').hidden = true;
-  if (!app.paused) preview.resume();
+  if (previewReleased) { previewReleased = false; restart(); }
+  else if (!app.paused) preview.resume();
 }
 let lastRender = null, renderXml = ''; // { blob, xml } of the last finished PNG render (xml as at its start), for the shelf
 // "Also save the .flame file": a saved render (PNG or contour SVG) gets the flame it was rendered from, same base name
@@ -1551,14 +1560,20 @@ function boot() {
   new ResizeObserver(() => layout()).observe($('viewbox'));
   loadExamplesList();
   updateHint();
-  let f = null;
-  try {
-    const last = localStorage.getItem(LS_LAST);
-    if (last) f = parseFlames(last).flames[0] || null;
-  } catch (e) { f = null; }
-  if (!f) f = goodRandomFlame('Classic') || newFlame();
-  setFlame(f);
+  // every visit starts from a fresh random flame; the last session's flame (kept as it was when the page opened) is
+  // one tap away: Flame → Reopen last flame
+  try { lastSession = localStorage.getItem(LS_LAST); } catch (e) { lastSession = null; }
+  $('bLastFlame').hidden = !lastSession;
+  setFlame(goodRandomFlame('Classic') || newFlame());
 }
+let lastSession = null;
+$('bLastFlame').onclick = () => {
+  let f = null;
+  try { f = lastSession ? parseFlames(lastSession).flames[0] || null : null; } catch (e) { f = null; }
+  if (!f) { toast('The last flame could not be read'); return; }
+  setFlame(f);
+  toast('Reopened the last session\'s flame');
+};
 boot();
 // shared image shelf (snicker02.github.io/shared/bridge.js): "Save current" takes the last finished render of
 // this flame, otherwise the live preview. Campfire doesn't take images in, so there's no "Load here".
