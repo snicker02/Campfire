@@ -837,7 +837,8 @@ for (const st of GENERATORS) {
   ok(gpuUnsupportedReason(g({ postSymmetryType: 'P4M', postSymmetryCut: true, conformalType: 'LOG' })) === null, 'GPU: wallpaper + Cut + conformal map');
   ok(String(gpuUnsupportedReason(g({ postSymmetryType: 'QUASI_10' }))).includes('CPU only'), 'GPU: quasiperiodic stays on the CPU');
   ok(String(gpuUnsupportedReason(g({ postSymmetryType: 'SPACE_GROUP' }))).includes('CPU only'), 'GPU: space groups stay on the CPU');
-  ok(String(gpuUnsupportedReason(g({ trailMode: 'LINES' }))).includes('trail'), 'GPU: trail mode stays on the CPU');
+  ok(!gpuUnsupportedReason(g({ trailMode: 'LINES' })) && !gpuUnsupportedReason(g({ trailMode: 'CHORDS', trailParam1: 2 })) && !gpuUnsupportedReason(g({ trailMode: 'RIBBONS' })), 'GPU: trail modes LINES / CHORDS (2 back) / RIBBONS on the GPU');
+  ok(String(gpuUnsupportedReason(g({ trailMode: 'MOTION' }))).includes('MOTION') && String(gpuUnsupportedReason(g({ trailMode: 'CHORDS', trailParam1: 5 }))).includes('CHORDS'), 'GPU: trail MOTION and CHORDS further back stay on the CPU');
   ok(gpuUnsupportedReason(g({ postSymmetryType: 'POINT', postSymmetryOrder: 4, conformalType: 'MOBIUS' })) === null, 'GPU: point symmetry + conformal map');
   const gp = gpuPost(g({ postSymmetryType: 'DIHEDRAL', postSymmetryOrder: 5 }), 320, 240);
   ok(gp && gp.kSym === 10 && gp.countScale === 1 && gp.k1Div === 10, 'GPU: dihedral plots all 2n copies (weights as the CPU)');

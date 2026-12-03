@@ -13,6 +13,7 @@ import { COLOR_TYPES, isDiffusionVariant, isPattern } from '../colortypes.js';
 import { QUADS, QUAD_NAME, parseSub } from '../variations/quadcf.js';
 import { isPlot, plotProblem, plotCode, plotInstance } from './plotgpu.js';
 import { PF_GLSL } from '../variations/formula.js';
+import { clampTrailSamples } from '../flame.js';
 import { DOF_SHAPES, DOF_SHAPE_LABELS, dofActive, dofShapeOf, dofParams, dofVariation } from '../dofshapes.js';
 
 // quad_cf: its four quadrants' variations ({q, name, params, res}) from the model variation's resources
@@ -167,6 +168,28 @@ function xformProblems(xf, bad, inSub) {
   }
 }
 
+// trail mode (engine/trail.js) on the GPU: the iterate shader keeps each walker's last two plotted points (two more
+// render targets), the plot shader draws the samples along the line from them to the new point as extra instances.
+// MOTION re-runs the transform part-way for every sample, and CHORDS further back than two points needs a longer
+// history: those stay on the CPU. Returns null (off), { problem } or the settings the shaders bake in.
+export function gpuTrail(flame) {
+  const mode = flame.trailMode || 'OFF';
+  if (mode === 'OFF') return null;
+  if (mode === 'MOTION') return { problem: 'trail mode MOTION (CPU only: it re-runs the transform part-way for every sample)' };
+  const n = Math.round(Number(flame.trailParam1) || 0), step = n < 1 ? 1 : (n > 64 ? 64 : n);
+  if (mode === 'CHORDS' && step > 2) return { problem: 'trail mode CHORDS with Param 1 over 2 (CPU only: the GPU keeps two points back)' };
+  if (!['LINES', 'CHORDS', 'RAYS', 'CURVES', 'ARCS', 'RIBBONS'].includes(mode)) return { problem: 'trail mode ' + mode + ' (CPU only)' };
+  const ml = Number(flame.trailMaxLength) || 0;
+  const c01 = (v) => Math.min(1, Math.max(0, Number(v) || 0));
+  return {
+    mode, step, samples: clampTrailSamples(flame.trailSamples | 0), points: !!flame.trailPoints,
+    maxLength2: ml > 0 ? ml * ml : -1, tail: c01(flame.trailTail), fade: c01(flame.trailFade),
+    p1: Number(flame.trailParam1) || 0, p2: Number(flame.trailParam2) || 0,
+    // how many points back the plot shader needs (CURVES: the one before the last too; CHORDS 2)
+    hist: mode === 'CURVES' || (mode === 'CHORDS' && step === 2) ? 2 : (mode === 'RAYS' ? 0 : 1),
+  };
+}
+
 // why a flame can't run on the GPU (null = it can)
 export function gpuUnsupportedReason(flame) {
   const bad = new Set();
@@ -175,7 +198,8 @@ export function gpuUnsupportedReason(flame) {
   const basic = t === 'POINT' || t === 'X_AXIS' || t === 'Y_AXIS';
   if (kind === 'QUASI' || kind === 'SPACE') bad.add('post symmetry ' + t + ' (CPU only)');
   if (basic && flame.postSymmetryCut) bad.add('Cut with point / axis symmetry (CPU only)');
-  if (flame.trailMode && flame.trailMode !== 'OFF') bad.add('trail mode (CPU only)');
+  const tr = gpuTrail(flame);
+  if (tr && tr.problem) bad.add(tr.problem);
   const dof = gpuDOF(flame);
   if (dof && dof.problem && !flame.solidRendering) bad.add(dof.problem);
   for (const L of flame.layers) {
@@ -357,7 +381,8 @@ export function packLayer(flame, L) {
     const c = L.palette[i] || [0, 0, 0];
     pal[i * 4] = c[0] * 200.0 / 256.0; pal[i * 4 + 1] = c[1] * 200.0 / 256.0; pal[i * 4 + 2] = c[2] * 200.0 / 256.0; pal[i * 4 + 3] = 1;
   }
-  return { par, parH: h, next, nXf: n, xfs, fin, pal, stateInit: st.init, stateExtra: st.init.length > STATE_BASE + 4 ? 2 : st.init.length > STATE_BASE ? 1 : 0, solid: !!flame.solidRendering };
+  const tr = gpuTrail(flame);
+  return { par, parH: h, next, nXf: n, xfs, fin, pal, stateInit: st.init, stateExtra: st.init.length > STATE_BASE + 4 ? 2 : st.init.length > STATE_BASE ? 1 : 0, solid: !!flame.solidRendering, trailHist: tr && !tr.problem ? tr.hist : 0 };
 }
 
 // ------------------------------------------------------------------ sub-flames (subflame_wf, pre_subflame_wf)
@@ -820,6 +845,8 @@ function xformFunc(name, x, preserveZ) {
 export function iterateShader(flame, packed) {
   const preserveZ = !!flame.preserveZ;
   const xst = packed.stateExtra > 0, xst2 = packed.stateExtra > 1; // a fifth (state slots 3..6) and sixth (7..10) render target
+  // trail mode: the walker's last (and the one before) plotted points, after the state targets
+  const th = packed.trailHist | 0, hLoc = 4 + (packed.stateExtra | 0);
   const helpers = new Set();
   const funcs = [];
   const addFn = (v) => {
@@ -835,13 +862,13 @@ export function iterateShader(flame, packed) {
   const opac = packed.xfs.map((x, i) => `${i ? 'else ' : ''}if (k == ${i}) op = ${P(x.base + 39)};`).join(' ');
   return `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
-uniform sampler2D uS0, uS1, uPar, uNext, uS3, uPalI${xst ? ', uS4' : ''}${xst2 ? ', uS5' : ''};
+uniform sampler2D uS0, uS1, uPar, uNext, uS3, uPalI${xst ? ', uS4' : ''}${xst2 ? ', uS5' : ''}${th > 0 ? ', uH1' : ''}${th > 1 ? ', uH2' : ''};
 uniform uint uSeed;
 uniform float uDens2;
 layout(location=0) out vec4 o0;
 layout(location=1) out vec4 o1;
 layout(location=2) out vec4 o2;
-layout(location=3) out vec4 o3;${xst ? '\nlayout(location=4) out vec4 o4;' : ''}${xst2 ? '\nlayout(location=5) out vec4 o5;' : ''}
+layout(location=3) out vec4 o3;${xst ? '\nlayout(location=4) out vec4 o4;' : ''}${xst2 ? '\nlayout(location=5) out vec4 o5;' : ''}${th > 0 ? `\nlayout(location=${hLoc}) out vec4 oH1;` : ''}${th > 1 ? `\nlayout(location=${hLoc + 1}) out vec4 oH2;` : ''}
 uint g_s;
 float rnd() {
   g_s = g_s * 747796405u + 2891336453u;
@@ -876,7 +903,7 @@ void main() {
   g_s = g_s * 747796405u + 2891336453u ^ uSeed; rnd(); g_s ^= uSeed * 2654435761u; rnd();
   float px = s0.x, py = s0.y, pz = s0.z, pcol = s0.w;
   int xf = int(s1.x); float fuse = s1.y, prgb = s1.z; bool phide = mod(s1.w, 2.0) > 0.5; float nbad = floor(s1.w * 0.5);   // s1.w: hide + 2 * bad points in a row
-  bool plot = false;${packed.solid ? '\n  float nmat = W_st0;' : ''}
+  bool plot = false, called = false, histKill = false;   // called: TrailPlotter.plot would run (the point passed the opacity)${packed.solid ? '\n  float nmat = W_st0;' : ''}
   float qx = 0.0, qy = 0.0, qz = 0.0, qrgb = 0.0;
   bool reset = fuse < 0.0;
   if (!reset && !(fuse <= 0.0 && uDens2 < 1.0 && rnd() > uDens2)) {   // warm-up iterations ignore layer density, like preFuse
@@ -891,13 +918,14 @@ void main() {
       // attractor, like the CPU's fresh one) and tries again, and only restarts (warm-up, ${FUSE} unplotted
       // iterations) after 8 bad points in a row
       bool isBad = bad(T_x) || bad(T_y) || bad(T_z);
-      if (isBad && fuse <= 0.0) { nbad += 1.0; if (nbad > 8.0) reset = true; }
+      if (isBad && fuse <= 0.0) { nbad += 1.0; histKill = true; if (nbad > 8.0) reset = true; }   // the CPU warms up afresh: its trail history goes
       else {
         if (!isBad) nbad = 0.0;
         xf = k; px = T_x; py = T_y; pz = T_z; pcol = T_col; prgb = T_rgb; phide = T_hide;${packed.solid ? ' W_st0 = nmat;' : ''}
         float op = 1.0;
         ${opac}
         plot = fuse <= 0.0 && abs(op) > ${EPS} && !(abs(op - 1.0) > ${EPS} && rnd() > op);
+        called = plot;
         if (plot) {
           ${finals}
           plot = !T_hide && !(bad(T_x) || bad(T_y) || bad(T_z));
@@ -912,11 +940,72 @@ void main() {
     xf = 0; fuse = ${FUSE}.0; phide = false; plot = false; nbad = 0.0;
     ${(packed.stateInit || []).map((v, i) => `W_st${i} = ${fmtF(v)};`).join(' ')}${packed.solid ? ' W_st0 = rnd();   // a fresh material (FlameIterator.preFuse)' : ''}
   }
-  o0 = vec4(px, py, pz, pcol);
+${th > 0 ? `  // trail history (TrailPlotter.plot / reset): a hidden or bad point clears it, a plotted one goes to the front.
+  // w = 1e30 marks an empty slot (a colour never gets there: palette indices 0..1, direct colours down to -2^24)
+  vec4 h1 = texelFetch(uH1, id, 0)${th > 1 ? ', h2 = texelFetch(uH2, id, 0)' : ''};
+  if (reset || histKill || (called && !plot)) { h1 = vec4(0.0, 0.0, 0.0, 1e30);${th > 1 ? ' h2 = h1;' : ''} }
+  else if (plot) { ${th > 1 ? 'h2 = h1; ' : ''}h1 = vec4(qx, qy, qz, qrgb); }
+  oH1 = h1;${th > 1 ? ' oH2 = h2;' : ''}
+` : ''}  o0 = vec4(px, py, pz, pcol);
   o1 = vec4(float(xf), fuse, prgb, (phide ? 1.0 : 0.0) + 2.0 * nbad);
   o2 = vec4(qx, qy, qz, plot ? 1.0 : 0.0);
   o3 = vec4(qrgb, W_st0, W_st1, W_st2);${xst ? '\n  o4 = vec4(W_st3, W_st4, W_st5, W_st6);' : ''}${xst2 ? '\n  o5 = vec4(W_st7, W_st8, W_st9, W_st10);' : ''}
 }
+`;
+}
+
+// The trail sample for instance tri (TrailPlotter.plot): the point along the line / curve from the walker's last
+// plotted point to the new one, with the colour running from one to the other and faded towards the start. The
+// last instance is the point itself when Points is on. A sample with nothing to draw from is dropped.
+function trailGLSL(T) {
+  const F = (v) => { const t = String(+v); return /[.e]/.test(t) ? t : t + '.0'; };
+  const S = T.samples;
+  const tooLong = T.maxLength2 >= 0 ? (A, B) => `dot(${B} - ${A}, ${B} - ${A}) > ${F(T.maxLength2)}` : () => 'false';
+  const rng = `g_s = uint(gl_VertexID) * 747796405u ^ uint(gl_InstanceID) * 2891336453u ^ (uSeed * 1597334677u); rnd(); rnd();`;
+  const tNext = `1.0 - ${F(T.tail)} * rnd()`;
+  // emit: position P at t, colours from A (t = 0) to B (t = 1), faded by 1 - fade * (1 - t)
+  const emit = (P, A, B) => `x = ${P}.x; y = ${P}.y; z = ${P}.z; tOver = true;
+      tRGB = (1.0 - ${F(T.fade)} * (1.0 - tt)) * mix(plotRGB(${A}), plotRGB(${B}), tt);`;
+  let body;
+  const Q = 'vec3(a.x, a.y, a.z)', qc = 'texelFetch(uP1, t, 0).x';
+  if (T.mode === 'RAYS') {
+    body = `vec3 q = ${Q}, an = vec3(${F(T.p1)}, ${F(T.p2)}, 0.0);
+      if (${tooLong('an', 'q')}) { off(); return; }
+      float tt = ${tNext}; vec3 P = an + tt * (q - an); float qcol = ${qc};
+      ${emit('P', 'qcol', 'qcol')}`;
+  } else {
+    const from = T.mode === 'CHORDS' && T.step === 2 ? 'h2' : 'h1';
+    let draw;
+    if (T.mode === 'LINES' || T.mode === 'CHORDS') draw = `float tt = ${tNext}; vec3 P = f.xyz + tt * (q - f.xyz);`;
+    else if (T.mode === 'CURVES') draw = `vec3 p1 = f.xyz, p0 = h2.w < 1e29 ? h2.xyz : p1;
+      float k = 0.5 * (1.0 - ${F(Math.min(1, Math.max(0, T.p1)))});
+      vec3 m1 = k * (q - p0), m2 = k * 2.0 * (q - p1);
+      float tt = ${tNext}, t2 = tt * tt, t3 = t2 * tt;
+      vec3 P = (2.0 * t3 - 3.0 * t2 + 1.0) * p1 + (t3 - 2.0 * t2 + tt) * m1 + (-2.0 * t3 + 3.0 * t2) * q + (t3 - t2) * m2;`;
+    else if (T.mode === 'ARCS') draw = `vec3 A = f.xyz; float dx = q.x - A.x, dy = q.y - A.y;
+      float cx = 0.5 * (A.x + q.x) - ${F(T.p1)} * dy, cy = 0.5 * (A.y + q.y) + ${F(T.p1)} * dx;
+      float tt = ${tNext}, u = 1.0 - tt;
+      vec3 P = vec3(u * u * A.x + 2.0 * u * tt * cx + tt * tt * q.x, u * u * A.y + 2.0 * u * tt * cy + tt * tt * q.y, A.z + tt * (q.z - A.z));`;
+    else draw = `vec3 A = f.xyz, d = q - A; float len = sqrt(d.x * d.x + d.y * d.y);
+      float nx = len > 1.0e-12 ? -d.y / len : 0.0, ny = len > 1.0e-12 ? d.x / len : 0.0;
+      float tt = ${tNext};
+      float profile = 1.0 - ${F(Math.min(1, Math.max(0, T.p2)))} + ${F(Math.min(1, Math.max(0, T.p2)))} * sin(3.141592653589793 * tt);
+      float o = (rnd() - 0.5) * ${F(T.p1)} * profile;
+      vec3 P = vec3(A.x + tt * d.x + o * nx, A.y + tt * d.y + o * ny, A.z + tt * d.z);`;
+    body = `vec4 h1 = texelFetch(uH1, t, 0);${T.hist > 1 ? ' vec4 h2 = texelFetch(uH2, t, 0);' : ''}
+      vec4 f = ${from};
+      if (f.w > 1e29) { off(); return; }
+      vec3 q = ${Q}; float qcol = ${qc};
+      if (${tooLong('f.xyz', 'q')}) { off(); return; }
+      ${draw}
+      ${emit('P', 'f.w', 'qcol')}`;
+  }
+  return `  if (tri < ${S}) {
+    {
+      ${rng}
+      ${body}
+    }
+  }
 `;
 }
 
@@ -1014,8 +1103,12 @@ vec2 dofProject(vec3 c, float zr) {
 // solid ({ withDOF, legacy }): FlameIterator.projectSolid instead, in three passes chosen by uPass: 0 = the z-buffer
 // (camera z, MAX blending), 1 = the nearest point's attributes (only where its z is the z-buffer's), 2 = a light's
 // shadow map (light-space z, MAX blending)
-export function plotShaders(flame, view, post = null, dof = null, solid = null) {
+export function plotShaders(flame, view, post = null, dof = null, solid = null, trail = null) {
   const sym = flame.postSymmetryType || 'NONE';
+  // trail mode: instances = trail samples (+ the point itself) x symmetry copies x post copies
+  const TR = trail && !trail.problem ? trail : null;
+  const trN = TR ? TR.samples + (TR.points ? 1 : 0) : 1;
+  const F = (v) => { const t = String(+v); return /[.e]/.test(t) ? t : t + '.0'; };
   const D = !solid && dof && !dof.problem && view.project3D ? dofGLSL(flame, dof) : null;
   // v1.15 post symmetry / conformal map snippets (gpuPost): parameters in vec4 uniform arrays, read by constant index
   const snips = post ? post.snippets : [];
@@ -1027,7 +1120,7 @@ export function plotShaders(flame, view, post = null, dof = null, solid = null) 
   }).join('\n');
   const vs = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
-uniform sampler2D uP0, uP1, uPal;
+uniform sampler2D uP0, uP1, uPal${TR && TR.hist > 0 ? ', uH1' : ''}${TR && TR.hist > 1 ? ', uH2' : ''};
 uniform int uW;
 uniform float uLw;
 uniform vec3 uA, uB;          // fx = px*ax + py*bx + cx ; fy = py*ay - px*by + cy
@@ -1050,14 +1143,24 @@ float rnd() {
   return float(w >> 8) * (1.0 / 16777216.0);
 }
 void off() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 1.0;${solid ? ' vZ = 0.0; vA = vec4(0.0); vB = vec4(0.0);' : ' vCol = vec4(0.0);'} }
+// a plotted point's colour (0..255, before the layer weight): a direct colour (c_rgbpack) or a palette entry
+vec3 plotRGB(float c) {
+  if (c <= -0.5) { int p = int(round(-c)) - 1; return vec3(float(p >> 16), float((p >> 8) & 255), float(p & 255)); }
+  float fi = trunc(c * 254.0 + 0.5);
+  int idx = isnan(fi) ? 0 : int(clamp(fi, 0.0, 255.0));
+  return texelFetch(uPal, ivec2(idx, 0), 0).rgb;
+}
 ${D ? D.funcs : ''}
 void main() {
   ivec2 t = ivec2(gl_VertexID % uW, gl_VertexID / uW);
   vec4 a = texelFetch(uP0, t, 0);
   if (a.w < 0.5) { off(); return; }
   float x = a.x, y = a.y, z = a.z;
-  // instance = point / axis symmetry copy + uSymN * (post symmetry and conformal copy)
-  int inst = gl_InstanceID % uSymN, pinst = gl_InstanceID / uSymN;
+  // instance = trail sample + ${trN} * (point / axis symmetry copy + uSymN * (post symmetry and conformal copy))
+  int tri = gl_InstanceID % ${trN}, rest = gl_InstanceID / ${trN};
+  int inst = rest % uSymN, pinst = rest / uSymN;
+  bool tOver = false; vec3 tRGB = vec3(0.0);   // a trail sample's own colour (TrailPlotter.emit)
+${TR ? trailGLSL(TR) : ''}
   if (uSym == 1) {            // POINT: original, then 'order' rotations (the first is the identity, as on the CPU)
     if (inst > 0) {
       float an = float(inst - 1) * uSymDa, c = cos(an), s = sin(an);
@@ -1075,7 +1178,7 @@ void main() {
     }
   }
 ${snips.length ? `  // v1.15 post symmetry, then conformal map: one random copy each (post_symmetry_group_wf, post_conformal_map_wf)
-  g_s = uint(gl_VertexID) * 2654435761u ^ uint(pinst) * 2246822519u ^ (uSeed * 3266489917u); rnd(); rnd();
+  g_s = uint(gl_VertexID) * 2654435761u ^ uint(gl_InstanceID) * 2246822519u ^ (uSeed * 3266489917u); rnd(); rnd();
   float S_px = x, S_py = y, S_pz = z; bool S_doHide = false;
 ${postCode}
   x = S_px; y = S_py; z = S_pz;` : ''}
@@ -1109,7 +1212,8 @@ ${!solid.withDOF ? '' : solid.legacy ? '  { float zd = uSd.w - c.z; dofDist = zd
   if (ty < 0.0 || ty >= uTileH) { off(); return; }
   vec4 s3 = texelFetch(uP1, t, 0);
   vec3 col;
-  if (s3.x <= -0.5) {
+  if (tOver) col = tRGB * uLw;
+  else if (s3.x <= -0.5) {
     int p = int(round(-s3.x)) - 1;   // a direct colour (c_rgbpack)
     col = vec3(float(p >> 16), float((p >> 8) & 255), float(p & 255)) * uLw;
   } else {
@@ -1134,7 +1238,7 @@ ${D ? `    g_s = uint(gl_VertexID) * 2246822519u ^ uint(gl_InstanceID) * 3266489
   float fy = py * uB.x - px * uB.y + uB.z;
   if (!(fx >= 0.0 && fx <= uRW && fy >= 0.0 && fy <= uRH)) { off(); return; }
   float sx, sy;
-  g_s = uint(gl_VertexID) * 9781u + uint(inst) * 6271u + uSeed; rnd();
+  g_s = uint(gl_VertexID) * 9781u + uint(gl_InstanceID) * 6271u + uSeed; rnd();
   if (uAA > 0.0 && rnd() > 1.0 - uAA) {
     float dr = exp(uAAr * sqrt(-log(rnd()))) - 1.0;
     float da = rnd() * 6.283185307179586;
@@ -1145,7 +1249,8 @@ ${D ? `    g_s = uint(gl_VertexID) * 2246822519u ^ uint(gl_InstanceID) * 3266489
   float ty = sy - uTile0;
   if (ty < 0.0 || ty >= uTileH) { off(); return; }
   float c = texelFetch(uP1, t, 0).x;
-  if (c <= -0.5) {
+  if (tOver) vCol = vec4(tRGB * uLw, 1.0);
+  else if (c <= -0.5) {
     // a direct colour (c_rgbpack): JWildfire's 0..255 integers go to the raster as they are (FlameIterator)
     int p = int(round(-c)) - 1;   // -c is 1 + the packed value, an exact integer up to 2^24 (white): no fractions
     vCol = vec4(float(p >> 16), float((p >> 8) & 255), float(p & 255), 1.0) * vec4(uLw, uLw, uLw, 1.0);
@@ -1179,5 +1284,6 @@ void main() { o = vCol; }`;
   else if (sym === 'Y_AXIS') { instances = 2; symCode = 3; }
   const symN = instances;
   if (post) instances *= Math.max(1, post.kSym) * Math.max(1, post.kConf);
+  instances *= trN;
   return { vs, fs, instances, symCode, symN };
 }
