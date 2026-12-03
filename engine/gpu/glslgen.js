@@ -237,6 +237,7 @@ export function gpuPost(flame, imageW, imageH) {
   };
   if (PostSymmetryGroupWFFunc.supports(jf.postSymmetryType)) {
     const cfg = PostSymmetryGroupWFFunc.configure(jf, imageW, imageH);
+    trimLattice(cfg);
     snippets.push(snippet(cfg));
     if (flame.postSymmetryType === 'DIHEDRAL') { const n = Math.max(1, Math.min(64, flame.postSymmetryOrder | 0)); kSym = 2 * n; countScale = 1.0; k1Div = 2 * n; }
     else { kSym = Math.max(1, Math.min(64, flame.postSymmetryOrder | 0)); countScale = cfg[1] / kSym; } // RandomCopySymmetry.plotsPerSample
@@ -252,6 +253,17 @@ export function gpuPost(flame, imageW, imageH) {
   }
   if (!snippets.length) return null;
   return { snippets, kSym, kConf, countScale, k1Div };
+}
+// The JWildfire form pads the lattice range by one cell on every side, because JWildfire's GPU view can
+// be a little larger than the CPU's. Campfire's GPU and CPU views are the same, so the padding only wastes
+// copies outside the view (about half of them for a wallpaper group). Use the exact CPU range.
+function trimLattice(cfg) {
+  const F = PostSymmetryGroupWFFunc, v = cfg[0].v;
+  if (Math.round(v[F.MODE]) !== 0) return;
+  const rank2 = v[F.RANK] > 1.5;
+  v[F.G1MIN] += 1; v[F.N1] = Math.max(1, v[F.N1] - 2);
+  if (rank2) { v[F.G2MIN] += 1; v[F.N2] = Math.max(1, v[F.N2] - 2); }
+  cfg[1] = v[F.NOPS] * v[F.N1] * v[F.N2];
 }
 function maxCopies(jf, w, h) { const m = ConformalMap.create(jf, w, h); return m ? m.maxCopies() : 1; }
 // the copies the plot shader draws for the original point / axis symmetries
