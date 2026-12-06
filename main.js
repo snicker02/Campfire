@@ -1,5 +1,5 @@
 // main.js — Campfire app controller.
-import { newFlame, newXForm, newVariation, cloneFlame, identity6, PALETTE_SIZE } from './engine/flame.js';
+import { newFlame, newLayer, newXForm, newVariation, cloneFlame, identity6, PALETTE_SIZE } from './engine/flame.js';
 import { parseFlames, flameToXML, parseGradientFile } from './engine/flamexml.js';
 import { Renderer } from './engine/renderer.js';
 import { GPURenderer, gpuSupport, gpuFlameProblems } from './engine/gpu/gpurenderer.js';
@@ -24,7 +24,7 @@ import { Overlay } from './ui/overlay.js';
 import { openVarRef } from './ui/varref.js';
 import { GRID_TYPES, GRID_DEFAULTS, GRID_USES } from './ui/grid.js';
 
-const VERSION = '0.10.13';
+const VERSION = '0.10.14';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -476,15 +476,30 @@ function paletteGradientCss() {
 let affineRows = [];
 function buildXforms() {
   const f = app.flame;
-  // layers
-  const lr = $('layerRow');
-  lr.hidden = f.layers.length < 2;
-  if (f.layers.length > 1) {
-    const s = $('selLayer'); s.innerHTML = '';
-    f.layers.forEach((L, i) => s.append(el('option', { value: i, text: `${i + 1}${L.name ? ' · ' + L.name : ''}${L.visible ? '' : ' (hidden)'}` })));
-    s.value = app.layerIdx;
-  }
+  // layers (JWildfire's Layer: name, visible, weight, density)
+  app.layerIdx = Math.min(app.layerIdx, f.layers.length - 1);
+  const s = $('selLayer'); s.innerHTML = '';
+  f.layers.forEach((L, i) => s.append(el('option', { value: i, text: `${i + 1}${L.name ? ' · ' + L.name : ''}${L.visible ? '' : ' (hidden)'}` })));
+  s.value = app.layerIdx;
+  $('bDelLayer').disabled = f.layers.length < 2;
   const L = app.layer();
+  const lp = $('layerProps'); lp.innerHTML = '';
+  if (f.layers.length > 1) {
+    const nm = el('input', { type: 'text', value: L.name || '', placeholder: 'name (optional)', maxlength: 60 });
+    nm.addEventListener('change', () => { L.name = nm.value.trim(); pushHistory(); buildXforms(); });
+    const vis = el('input', { type: 'checkbox', checked: L.visible || null });
+    vis.addEventListener('change', () => {
+      L.visible = vis.checked; changed('render', true); buildXforms();
+      if (!f.layers.some(q => q.visible)) toast('All layers are hidden: nothing is drawn');
+    });
+    lp.append(el('div', { class: 'row', title: 'The layer\'s name (saved in the .flame file)' }, el('label', { text: 'Name' }), nm),
+      el('div', { class: 'row', title: 'A hidden layer isn\'t iterated or drawn (it stays in the flame)' }, el('label', { text: 'Visible' }), el('label', { class: 'inline' }, vis, ' drawn')));
+    const w = numRow('Layer weight', { get: () => L.weight, set: (v, fin) => { L.weight = v; changed('render', fin); }, min: 0, max: 1000, step: 0.05, slider: true, smin: 0, smax: 4 });
+    w.title = 'How bright this layer is drawn, against the others (JWildfire: Layer weight)';
+    const d = numRow('Layer density', { get: () => L.density, set: (v, fin) => { L.density = v; changed('render', fin); }, min: 0, max: 1, step: 0.01, slider: true, smin: 0, smax: 1 });
+    d.title = 'The share of points this layer plots: below 1 it is thinner (JWildfire: Layer density)';
+    lp.append(w, d);
+  }
   const list = $('xfList'); list.innerHTML = '';
   L.xforms.forEach((xf, i) => {
     const on = app.sel.kind === 'x' && app.sel.i === i;
@@ -539,6 +554,26 @@ function buildXforms() {
   buildAffine();
 }
 $('selLayer').addEventListener('change', () => { app.layerIdx = +$('selLayer').value; app.sel = { kind: 'x', i: 0 }; resetPalAdjust(); buildAll(); overlay.draw(); });
+// adding, copying and deleting layers
+function gotoLayer(i) { app.layerIdx = i; app.sel = { kind: 'x', i: 0 }; resetPalAdjust(); buildAll(); overlay.draw(); changed('render', true); }
+$('bAddLayer').onclick = () => {
+  const L = newLayer();
+  L.palette = JSON.parse(JSON.stringify(app.layer().palette));
+  L.xforms.push(newXForm({ weight: 0.5, color: 0, variations: [newVariation('linear3D', 1)] }));
+  app.flame.layers.push(L);
+  gotoLayer(app.flame.layers.length - 1);
+  toast('New layer ' + app.flame.layers.length + ': add transforms and variations to it');
+};
+$('bDupLayer').onclick = () => {
+  const copy = JSON.parse(JSON.stringify(app.layer()));
+  app.flame.layers.splice(app.layerIdx + 1, 0, copy);
+  gotoLayer(app.layerIdx + 1);
+};
+$('bDelLayer').onclick = () => {
+  if (app.flame.layers.length < 2) return;
+  app.flame.layers.splice(app.layerIdx, 1);
+  gotoLayer(Math.max(0, app.layerIdx - 1));
+};
 
 function buildAffine() {
   const box = $('affine'); box.innerHTML = '';
