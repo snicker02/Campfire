@@ -1,0 +1,31 @@
+/* ScriptInfo
+author="Brad Stefanov" 
+category="Modifier"
+info="Sets the background of your current fractal to random colors based on the gradient_2x2_c Bg_color type"
+*/
+import org.jwildfire.create.tina.base.Flame;
+import org.jwildfire.create.tina.base.XForm;
+import org.jwildfire.create.tina.variation.VariationFunc;
+import org.jwildfire.create.tina.script.ScriptRunnerEnvironment;
+import org.jwildfire.create.tina.variation.VariationFuncList;
+import org.jwildfire.create.tina.base.BGColorType;
+public void run(ScriptRunnerEnvironment pEnv) throws Exception {
+ Flame flame=pEnv.getCurrFlame();  // set the flame main attributes
+    flame.setBgColorType(BGColorType.GRADIENT_2X2_C);
+    flame.setBgColorULRed((int)(255*Math.random()));
+    flame.setBgColorULGreen((int)(255*Math.random()));
+    flame.setBgColorULBlue((int)(255*Math.random()));
+    flame.setBgColorURRed((int)(255*Math.random()));
+    flame.setBgColorURGreen((int)(255*Math.random()));
+    flame.setBgColorURBlue((int)(255*Math.random()));
+    flame.setBgColorLLRed((int)(255*Math.random()));
+    flame.setBgColorLLGreen((int)(255*Math.random()));
+    flame.setBgColorLLBlue((int)(255*Math.random()));
+    flame.setBgColorLRRed((int)(255*Math.random()));
+    flame.setBgColorLRGreen((int)(255*Math.random()));
+    flame.setBgColorLRBlue((int)(255*Math.random()));
+    flame.setBgColorCCRed((int)(255*Math.random()));
+    flame.setBgColorCCGreen((int)(255*Math.random()));
+    flame.setBgColorCCBlue((int)(255*Math.random()));
+pEnv.refreshUI();
+}

@@ -8,6 +8,8 @@ import { newMaterial, newLight, defaultMaterials, defaultLights, solidDefaults, 
 import { POST_SYMMETRY_TYPES } from '../postsym.js';
 import { createVariation, resolveName, variationNames, variationResources, applyResources } from '../variations/registry.js';
 import { CLASSES } from '../variations/generated.js';
+import { SUBFLAME_CLASSES } from '../variations/subflame.js';
+import { flameToXML } from '../flamexml.js';
 import { randomPalette } from '../random.js';
 import { MathLib, JMath } from '../variations/varbase.js';
 
@@ -50,7 +52,18 @@ export class Random {
 export const RandomNumberGenerator = Random;
 export const Double = { parseDouble: (s) => parseFloat(s), valueOf: (s) => +s, isNaN: (x) => x !== x, MAX_VALUE: Number.MAX_VALUE, MIN_VALUE: Number.MIN_VALUE };
 export const Integer = { parseInt: (s) => parseInt(s, 10), valueOf: (s) => parseInt(s, 10), MAX_VALUE: 2147483647, MIN_VALUE: -2147483648 };
-export const Tools = { randomInt: (n) => Math.floor(Math.random() * n), FTOI: (x) => Math.trunc(x), roundColor: (x) => Math.max(0, Math.min(255, Math.round(x))) };
+// files a script writes (FlameWriter.writeFlame) and reads back (Tools.readFile): kept in memory, there are no files here
+const SCRIPT_FILES = new Map();
+export const Tools = {
+  randomInt: (n) => Math.floor(Math.random() * n), FTOI: (x) => Math.trunc(x), roundColor: (x) => Math.max(0, Math.min(255, Math.round(x))),
+  readFile: (name) => { if (!SCRIPT_FILES.has(String(name))) throw new Error('no file ' + name); return SCRIPT_FILES.get(String(name)); },
+};
+// JWildfire's random-flame generators (engine/randgen, registered by runscript.js): AllRandomFlameGenerator for scripts
+let RANDGEN = null;
+export function __setRandomFlameGenerators(classes) { RANDGEN = classes; }
+export class AllRandomFlameGenerator {
+  constructor() { if (!RANDGEN || !RANDGEN.AllRandomFlameGenerator) throw new Error('random flame generators not loaded'); return new RANDGEN.AllRandomFlameGenerator(); }
+}
 export const Prefs = { getPrefs: () => new Proxy({}, { get: () => () => '' }) };
 
 // ------------------------------------------------------------------ enums
@@ -77,8 +90,47 @@ function sink() {
   const f = function () { return sink(); };
   return new Proxy(f, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'size' ? () => 0 : sink()), apply: () => sink() });
 }
-// "Wrap into SubFlame" needs the subflame_wf variation with an embedded flame, which Campfire doesn't have
-export class SubFlameRandomFlameGenerator { embedFlame() { throw new Error('subflame not supported'); } }
+// FlameWriter.getFlameXML: the flame as a .flame file (for a sub-flame's "flame" resource)
+export class FlameWriter {
+  getFlameXML(f) { return flameToXML(toModel(f)); }
+  writeFlame(f, name) { SCRIPT_FILES.set(String(name), this.getFlameXML(f)); }
+}
+// SubFlameRandomFlameGenerator.embedFlame (JWildfire): the flame becomes the subflame_wf of a new one, with a
+// linear3D and a curl3D transform around it ("Wrap into SubFlame"; scripts may subclass it)
+export class SubFlameRandomFlameGenerator {
+  embedFlame(pSubFlame) {
+    const flame = new Flame();
+    flame.assign(pSubFlame);
+    const layer = flame.getFirstLayer();
+    layer.getFinalXForms().clear();
+    layer.getXForms().clear();
+    flame.getFirstLayer().setPalette(pSubFlame.getFirstLayer().getPalette().makeCopy());
+    {
+      const xForm = new XForm(); layer.getXForms().add(xForm);
+      xForm.setWeight(0.5);
+      const v = __newVar('SubFlameWFFunc');
+      v.setRessource('flame', new FlameWriter().getFlameXML(pSubFlame));
+      xForm.addVariation(1, v);
+      xForm.setColor(0); xForm.setColorSymmetry(-0.22);
+    }
+    for (const [c20, c21, curl] of [[1.5 + Math.random() * 2.5, -0.25 - Math.random() * 0.35, false], [-3.0, 0.3, true]]) {
+      const xForm = new XForm(); layer.getXForms().add(xForm);
+      xForm.setWeight(0.25 + Math.random() * 0.5);
+      xForm.setCoeff00(0.17254603006834707); xForm.setCoeff01(0.6439505508593787);
+      xForm.setCoeff10(-0.6439505508593787); xForm.setCoeff11(0.17254603006834707);
+      xForm.setCoeff20(c20); xForm.setCoeff21(c21);
+      if (!curl) { xForm.addVariation(1, VariationFuncList.getVariationFuncInstance('linear3D', true)); xForm.setColor(Math.random()); xForm.setColorSymmetry(-0.62); }
+      else {
+        const f = VariationFuncList.getVariationFuncInstance('curl3D', true);
+        f.setParameter('cx', -0.2 + 0.4 * Math.random()); f.setParameter('cy', 0); f.setParameter('cz', 0);
+        xForm.addVariation(1, f); xForm.setColor(Math.random()); xForm.setColorSymmetry(0);
+      }
+    }
+    return flame;
+  }
+}
+// render settings Campfire has no use for
+export const AIPostDenoiserType = anyEnum();
 // JWildfire's MaterialSettings / DistantLight over Campfire's plain material and light objects (engine/solid.js)
 const accessors = (cls, map, bools = {}) => {
   for (const [J, k] of Object.entries(map)) { cls.prototype['get' + J] = function () { return this[k]; }; cls.prototype['set' + J] = function (v) { this[k] = v; }; }
@@ -125,6 +177,12 @@ for (const [J, k] of Object.entries({ SolidRenderingEnabled: 'solidRendering', A
 // ------------------------------------------------------------------ variations
 // a model variation {name, amount, params, priority} with the JWildfire Variation API
 export class Variation {
+  // new Variation(amount, func) (JWildfire); new Variation() then setFunc / setAmount
+  constructor(amount, func) {
+    if (func === undefined) return;
+    this.name = func.getName(); this.amount = amount; this.params = {}; this.priority = null;
+    def(this, '__func', func);
+  }
   getFunc() { return this.__func; }
   setFunc(f) { def(this, '__func', f); this.name = f.getName(); }
   getAmount() { return this.amount; }
@@ -141,7 +199,7 @@ function lenient(f) {
   return f;
 }
 export function __newVar(cls) {
-  const C = CLASSES[cls];
+  const C = CLASSES[cls] || SUBFLAME_CLASSES[cls];
   if (!C) throw new Error('variation class not available: ' + cls);
   return lenient(new C());
 }
@@ -260,20 +318,44 @@ export class StripesRandomGradientGenerator extends StrongHueRandomGradientGener
 // RandomGradientMutation picks from JWildfire's random-gradient generators. Strong hue and Stripes are
 // ported; the curve-based ones (uneven/uniform curves, smooth, bold, monochrome, two colours) are
 // stood in for by Campfire's own random gradients of a similar character.
+// AllRandomGradientGenerator: one of the random-gradient generators (as RandomGradientMutation picks them)
+export class AllRandomGradientGenerator {
+  // key frames from one of the generators (Campfire's own random gradients are sampled at n points)
+  generateKeyFrames(n) {
+    const r = Math.random() * 26;
+    if (r < 4) return new StrongHueRandomGradientGenerator().generateKeyFrames(n);
+    if (r < 6) return new StripesRandomGradientGenerator().generateKeyFrames(n);
+    const p = randomPalette(r < 7 ? 'mono' : r < 8 ? 'contrast' : r < 11 ? 'wild' : 'harmonic');
+    return listOf(Array.from({ length: n }, (_, i) => { const c = p[Math.min(p.length - 1, Math.floor(i * p.length / n))]; return new RGBColor(c[0], c[1], c[2]); }));
+  }
+  generatePalette(keyFrames, fade, uniform) {
+    const r = Math.random() * 26;
+    if (r < 4) return new StrongHueRandomGradientGenerator().generatePalette(keyFrames, fade, uniform);
+    if (r < 6) return new StripesRandomGradientGenerator().generatePalette(keyFrames, fade, uniform);
+    if (r < 7) return new RGBPalette(randomPalette('mono'));
+    if (r < 8) return new RGBPalette(randomPalette('contrast'));
+    if (r < 11) return new RGBPalette(randomPalette('wild'));
+    return new RGBPalette(randomPalette('harmonic'));
+  }
+}
 export class RandomGradientMutation {
   execute(target) {
     const layer = target instanceof Flame ? target.getFirstLayer() : target;
     const keyFrames = 3 + Tools.randomInt(56);
     const fade = Math.random() > 0.33, uniform = Math.random() > 0.75;
-    const r = Math.random() * 26;
-    let pal;
-    if (r < 4) pal = new StrongHueRandomGradientGenerator().generatePalette(keyFrames, fade, uniform);
-    else if (r < 6) pal = new StripesRandomGradientGenerator().generatePalette(keyFrames, fade, uniform);
-    else if (r < 7) pal = new RGBPalette(randomPalette('mono'));
-    else if (r < 8) pal = new RGBPalette(randomPalette('contrast'));
-    else if (r < 11) pal = new RGBPalette(randomPalette('wild'));
-    else pal = new RGBPalette(randomPalette('harmonic'));
-    layer.setPalette(pal);
+    layer.setPalette(new AllRandomGradientGenerator().generatePalette(keyFrames, fade, uniform));
+  }
+}
+// RandomBGColorMutation: a background colour from a random gradient. JWildfire picks a single colour half the time
+// and a 2x2 / 3x3 gradient background otherwise; Campfire has single-colour backgrounds only, so it always
+// takes one colour of the gradient
+export class RandomBGColorMutation {
+  execute(target) {
+    const flame = target instanceof Flame ? target : target.__owner;
+    if (!flame) return;
+    const pal = new AllRandomGradientGenerator().generatePalette(3 + Tools.randomInt(56), Math.random() > 0.33, Math.random() > 0.75);
+    const c = pal.getColor(Math.floor(Math.random() * pal.getSize()));
+    flame.setBgColorRed(c.getRed()); flame.setBgColorGreen(c.getGreen()); flame.setBgColorBlue(c.getBlue());
   }
 }
 
@@ -319,6 +401,7 @@ export class XForm {
   setMaterial() { } setMaterialSpeed() { } setModHue() { } setModHueSpeed() { } setModGamma() { } setModGammaSpeed() { } setModContrast() { } setModContrastSpeed() { } setModSaturation() { } setModSaturationSpeed() { }
   getModifiedWeights() { return this.modWeights; }
   addVariation(amount, func) {
+    if (func === undefined && amount instanceof Variation) { this.variations.push(amount); return amount; } // addVariation(Variation)
     if (func instanceof Variation) { this.variations.push(func); return func; }
     const v = Object.setPrototypeOf({ name: func.getName(), amount, params: {}, priority: null }, Variation.prototype);
     def(v, '__func', func);
@@ -435,7 +518,7 @@ Flame.prototype.isPreserveZ = function () { return this.preserveZ; };
 // setters for features Campfire doesn't render (solid rendering, post bokeh, gradient backgrounds, ...) are accepted and
 // ignored; depth of field (setCamDOF, setNewCamDOF, setFocusX ...) is real (FLAME_PROPS, from extensionDefaults)
 for (const n of ['SpatialFilteringType', 'SpatialFilterKernel', 'PostNoiseFilter', 'PostNoiseFilterThreshold', 'PostBokehSize', 'PostBokehIntensity', 'PostBokehFilterKernel', 'PostBokehBrightness', 'PostBokehActivation',
-  'SolidRenderingEnabled', 'BgColorULRed', 'BgColorULGreen', 'BgColorULBlue', 'BgColorURRed', 'BgColorURGreen', 'BgColorURBlue', 'BgColorLLRed', 'BgColorLLGreen', 'BgColorLLBlue', 'BgColorLRRed', 'BgColorLRGreen', 'BgColorLRBlue', 'BgColorCCRed', 'BgColorCCGreen', 'BgColorCCBlue',
+  'SolidRenderingEnabled', 'AiPostDenoiser', 'BgColorULRed', 'BgColorULGreen', 'BgColorULBlue', 'BgColorURRed', 'BgColorURGreen', 'BgColorURBlue', 'BgColorLLRed', 'BgColorLLGreen', 'BgColorLLBlue', 'BgColorLRRed', 'BgColorLRGreen', 'BgColorLRBlue', 'BgColorCCRed', 'BgColorCCGreen', 'BgColorCCBlue',
   'DimishZ', 'CamDOFRotate', 'BGImageFilename', 'TiltShift', 'MotionBlurLength', 'Frame', 'Fps', 'LowDensityContrast', 'SpatialOversampling', 'ColorOversampling', 'SampleJittering', 'PostBlurRadius', 'ZBufferScale']) {
   Flame.prototype['set' + n] = function () { };
 }

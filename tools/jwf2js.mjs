@@ -872,7 +872,9 @@ function emitClass(ci, all) {
   const cv = new Conv(ci, all);
   const lines = [];
   const isInner = !!ci.outer;
-  const baseName = ci.base === 'SimpleVariationFunc' || ci.base === 'VariationFunc' ? ci.base : (all.has(ci.base) ? ci.base : null);
+  // (a script may extend a class of the script runtime, engine/scripts/scriptapi.js)
+  const runtimeBase = cv.scriptMode && ['SubFlameRandomFlameGenerator'].includes(ci.base);
+  const baseName = ci.base === 'SimpleVariationFunc' || ci.base === 'VariationFunc' || runtimeBase ? ci.base : (all.has(ci.base) ? ci.base : null);
   if (!baseName && !(isInner && !ci.base)) throw new Fail('base ' + ci.base);
   lines.push(baseName ? `class ${ci.name} extends ${baseName} {` : `class ${ci.name} {`);
   // constructor: instance field inits + ctor body
@@ -1105,4 +1107,4 @@ function main() {
   console.error(`translated ${blocks.length}, failed ${failed.length}`);
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) main();
-export { tokenize, parseClass, Conv, emitClass, Fail, matchClose, ClassInfo };
+export { tokenize, parseClass, Conv, emitClass, Fail, matchClose, ClassInfo, registerInner, resolveInnerBases, innerOrder };

@@ -1,0 +1,188 @@
+/* ScriptInfo
+name = Double Gnarly BS
+author = Brad Stefanov" 
+category = Randomizer"
+info="Randomizes a flame using 2 dc_gnarly variations by Brad Stefanov"
+*/
+import org.jwildfire.create.tina.base.Flame;
+import org.jwildfire.create.tina.base.XForm;
+import org.jwildfire.create.tina.palette.RGBPalette;
+import org.jwildfire.create.tina.script.ScriptRunnerEnvironment;
+import org.jwildfire.create.tina.transform.XFormTransformService;
+import org.jwildfire.create.tina.base.Layer;
+import org.jwildfire.create.tina.variation.Variation;
+import org.jwildfire.create.tina.variation.VariationFunc;
+import org.jwildfire.create.tina.variation.VariationFuncList;
+import org.jwildfire.create.tina.mutagen.RandomGradientMutation;
+import org.jwildfire.create.tina.transform.XFormTransformService;
+import org.jwildfire.create.tina.base.EditPlane;
+import org.jwildfire.create.tina.render.filter.FilterKernelType;
+import org.jwildfire.create.tina.render.filter.FilteringType;
+
+public void run(ScriptRunnerEnvironment pEnv) throws Exception {
+  // create a new flame
+  Flame flame=new Flame();
+  flame.getLayers().clear(); // get rid of the default layer because we create all layers by ourselves
+  // set the flame main attributes
+  flame.setCamRoll(0);
+  flame.setCamPitch(0);
+  flame.setCamYaw(0);
+  flame.setCamPerspective(0);
+  flame.setWidth(803);
+  flame.setHeight(452);
+  flame.setBrightness(50*Math.random());
+  flame.setGamma(10*Math.random());
+  flame.setPixelsPerUnit(249);
+  flame.setCamZoom(1);
+  flame.setBGTransparency(false);
+  flame.setPostNoiseFilter(true);
+  flame.setAntialiasAmount(.5);
+  flame.setAntialiasRadius(1.5);
+  flame.setWhiteLevel(190);
+  flame.setSpatialFilteringType(FilteringType.GLOBAL_SMOOTHING);
+  flame.setSpatialFilterKernel(FilterKernelType.GAUSSIAN);   
+  flame.setSpatialOversampling (2);
+  flame.setName("Double Gnarly BS script by Brad Stefanov"); 
+  
+  
+  // create layer 1
+  {
+    Layer layer = new Layer();
+    flame.getLayers().add(layer);
+    layer.setWeight(1);
+    layer.setVisible(true);
+    // create a random gradient
+    new RandomGradientMutation().execute(layer);
+    // create transform 1
+    {
+      XForm xForm = new XForm();
+      layer.getXForms().add(xForm);
+      xForm.setWeight(0.5);
+      xForm.setColor(0);
+      xForm.setColorSymmetry(0);
+      xForm.setMaterial(0);
+      xForm.setMaterialSpeed(0);
+      xForm.setDrawMode(org.jwildfire.create.tina.base.DrawMode.HIDDEN);
+
+      xForm.setCoeff00(0.60827564); // a
+      xForm.setCoeff10(0); // b
+      xForm.setCoeff20(2.12629383); // e
+      xForm.setCoeff01(0); // c
+      xForm.setCoeff11(0.60827564); // d
+      xForm.setCoeff21(0.10531172); // f
+
+      xForm.setPostCoeff00(1);
+      xForm.setPostCoeff10(0);
+      xForm.setPostCoeff01(0);
+      xForm.setPostCoeff11(1);
+      xForm.setPostCoeff20(0);
+      xForm.setPostCoeff21(0);
+
+      // change relative weights
+      xForm.getModifiedWeights()[0] = 0;
+
+      // variation 1
+      {
+        VariationFunc varFunc=VariationFuncList.getVariationFuncInstance("dc_gnarly", true);
+        varFunc.setParameter("mode", 3);
+        varFunc.setParameter("scalex", 0.05);
+        varFunc.setParameter("scaley", 0.05);
+        varFunc.setParameter("freqx1", 3.5);
+        varFunc.setParameter("freqy1", 3.5);
+        varFunc.setParameter("freqx2", 2);
+        varFunc.setParameter("freqy2", 2);
+        varFunc.setParameter("freqx3", 5);
+        varFunc.setParameter("freqy3", 5);
+        varFunc.setParameter("dc", 1);
+        varFunc.setParameter("color1", 5);
+        varFunc.setParameter("color2", 5);
+        varFunc.setParameter("fmag", 1);
+        varFunc.setParameter("distort", 0);
+        varFunc.setParameter("blur", 0.04);
+        varFunc.setParameter("scale_z", 0);
+        varFunc.setParameter("offset_z", 0);
+        varFunc.setParameter("reset_z", 0);
+        xForm.addVariation(3.556, varFunc);
+      }
+      // set default edit plane
+      flame.setEditPlane(EditPlane.XY);
+      // random affine transforms (uncomment to play around)
+      //   XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, false);
+      //   XFormTransformService.rotate(xForm, 360.0*Math.random(), false);
+      //   XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), false);
+      // random affine post transforms (uncomment to play around)
+      //   XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, true);
+      //   XFormTransformService.rotate(xForm, 360.0*Math.random(), true);
+      //   XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), true);
+    }
+    // create transform 2
+    {
+      XForm xForm = new XForm();
+      layer.getXForms().add(xForm);
+      xForm.setWeight(90);
+      xForm.setColor(0);
+      xForm.setColorSymmetry(1);
+      xForm.setMaterial(0);
+      xForm.setMaterialSpeed(0);
+
+      xForm.setCoeff00(0.0000000000000002); // a
+      xForm.setCoeff10(1); // b
+      xForm.setCoeff20(-0.04764102); // e
+      xForm.setCoeff01(-1); // c
+      xForm.setCoeff11(0.0000000000000002); // d
+      xForm.setCoeff21(-0.44381369); // f
+
+      xForm.setPostCoeff00(1);
+      xForm.setPostCoeff10(-0.0000000000000007);
+      xForm.setPostCoeff01(0.0000000000000007);
+      xForm.setPostCoeff11(1);
+      xForm.setPostCoeff20(0);
+      xForm.setPostCoeff21(0);
+
+      // variation 1
+      {
+        VariationFunc varFunc=VariationFuncList.getVariationFuncInstance("dc_gnarly", true);
+        varFunc.setParameter("mode", 9.0*Math.random());
+        varFunc.setParameter("scalex", 0.05*Math.random());
+        varFunc.setParameter("scaley", 0.05*Math.random());
+        varFunc.setParameter("freqx1", 18.0*Math.random());
+        varFunc.setParameter("freqy1", 18.0*Math.random());
+        varFunc.setParameter("freqx2", 0.9912);
+        varFunc.setParameter("freqy2", 0.208);
+        varFunc.setParameter("freqx3", -0.963);
+        varFunc.setParameter("freqy3", 1.146);
+        varFunc.setParameter("dc", 0);
+        varFunc.setParameter("color1", 5);
+        varFunc.setParameter("color2", 5);
+        varFunc.setParameter("fmag", 1);
+        varFunc.setParameter("distort", 0.716);
+        varFunc.setParameter("blur", 0);
+        varFunc.setParameter("scale_z", 0);
+        varFunc.setParameter("offset_z", 0);
+        varFunc.setParameter("reset_z", 0);
+        xForm.addVariation(1.99, varFunc);
+      }
+      // set default edit plane
+      flame.setEditPlane(EditPlane.XY);
+      // random affine transforms (uncomment to play around)
+      //   XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, false);
+      //   XFormTransformService.rotate(xForm, 360.0*Math.random(), false);
+         XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), false);
+      // random affine post transforms (uncomment to play around)
+      //   XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, true);
+      //   XFormTransformService.rotate(xForm, 360.0*Math.random(), true);
+      //   XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), true);
+    }
+  }
+  // Either update the currently selected flame (to not need to create a new thumbnail
+  // in the thumbnail ribbon after each run of the script...
+  Flame selFlame = pEnv.getCurrFlame();
+  if(selFlame!=null) {
+    selFlame.assign(flame);
+    pEnv.refreshUI();
+  }
+  // ...or load the flame in the editor and refresh the UI
+  else {
+    pEnv.setCurrFlame(flame);
+  }
+}
