@@ -867,6 +867,16 @@ for (const st of GENERATORS) {
     const sh = (fl) => iterateShader(fl, packLayer(fl, fl.layers[0]));
     ok(sh(pf(1)).includes('float e_x = S_x') && sh(pf(-1)).includes('float e_px = S_px') && !sh(pf(null)).includes('e_x = S_x') && !sh(pf(null)).includes('e_px = S_px'), 'GPU: moved variations get the enforced wrapper, others none');
   }
+  {
+    // the "?" sheet lists each linked variation's real parameter names (a cell may hold a note above the name)
+    const R = await import('../engine/variations/registry.js');
+    const sheet = JSON.parse(fs.readFileSync(new URL('../assets/sheets/variations.json', import.meta.url), 'utf8'));
+    const off = sheet.rows.filter(r => r[1] && R.hasVariation(r[1])).filter(r => {
+      const names = r[8].map(c => c.split('\n').pop().trim());
+      return R.allParamNames(r[1]).some(n => !names.includes(n));
+    }).map(r => r[0]);
+    ok(off.length === 0, 'variations sheet: every linked variation lists its real parameter names' + (off.length ? ' (not: ' + off.slice(0, 8).join(', ') + ')' : ''));
+  }
   const ps = plotShaders(g({ postSymmetryType: 'P6', conformalType: 'DROSTE' }), computeView(g({}), 320, 240), gp2);
   ok(ps.vs.includes('uPost0') && ps.vs.includes('uPost1') && ps.instances === gp2.kSym * gp2.kConf, 'GPU: plot shader with the post snippets, one instance per copy');
   // every colour type and effect renders on the CPU (and the colour types build a GPU shader)
