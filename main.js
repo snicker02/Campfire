@@ -24,7 +24,7 @@ import { Overlay } from './ui/overlay.js';
 import { openVarRef } from './ui/varref.js';
 import { GRID_TYPES, GRID_DEFAULTS, GRID_USES } from './ui/grid.js';
 
-const VERSION = '0.10.16';
+const VERSION = '0.10.17';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
