@@ -856,6 +856,17 @@ for (const st of GENERATORS) {
       ok(gq && Math.abs(gq.countScale * gq.kSym - s.getOps().length * cells) < 1e-9, 'GPU: ' + t + ' uses the CPU lattice range (weight ' + s.getOps().length * cells + ')');
     }
   }
+  {
+    // a priority override (enforced variation) runs on the GPU, wrapped as iterator.js runs it
+    const { layerKey } = await import('../engine/gpu/glslgen.js');
+    const pf = (pr, name = 'epispiral') => { const fl = parseFlames('<flame name="p" size="320 240" center="0 0" scale="40"><xform weight="1" color="0" linear="1" swirl="0.3" coefs="0.6 0.2 -0.2 0.6 0.3 0.1"/><xform weight="1" color="1" spherical="1" coefs="0.5 0 0 0.5 0 0"/><palette count="2" format="RGB">FF0000 00FF00</palette></flame>').flames[0]; fl.layers[0].xforms[0].variations.push({ name, amount: 0.05, params: {}, priority: pr }); return fl; };
+    ok(gpuUnsupportedReason(pf(1)) === null && gpuUnsupportedReason(pf(-1)) === null && gpuUnsupportedReason(pf(0, 'post_curl')) === null && gpuUnsupportedReason(pf(1, 'pre_blur')) === null, 'GPU: variations moved by a priority override run on the GPU');
+    ok(String(gpuUnsupportedReason(pf(2))).includes('priority override'), 'GPU: priority 2 on an ordinary variation stays on the CPU');
+    const L0 = (fl) => fl.layers[0];
+    ok(layerKey(pf(1), L0(pf(1))) !== layerKey(pf(null), L0(pf(null))) && layerKey(pf(1), L0(pf(1))) !== layerKey(pf(-1), L0(pf(-1))), 'GPU: a priority override changes the shader cache key');
+    const sh = (fl) => iterateShader(fl, packLayer(fl, fl.layers[0]));
+    ok(sh(pf(1)).includes('float e_x = S_x') && sh(pf(-1)).includes('float e_px = S_px') && !sh(pf(null)).includes('e_x = S_x') && !sh(pf(null)).includes('e_px = S_px'), 'GPU: moved variations get the enforced wrapper, others none');
+  }
   const ps = plotShaders(g({ postSymmetryType: 'P6', conformalType: 'DROSTE' }), computeView(g({}), 320, 240), gp2);
   ok(ps.vs.includes('uPost0') && ps.vs.includes('uPost1') && ps.instances === gp2.kSym * gp2.kConf, 'GPU: plot shader with the post snippets, one instance per copy');
   // every colour type and effect renders on the CPU (and the colour types build a GPU shader)

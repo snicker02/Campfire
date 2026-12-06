@@ -3,7 +3,7 @@
 // Search covers names, authors and variables; the current transform's variations are one tap away.
 import { el } from './widgets.js';
 
-const DATA = 'assets/sheets/variations.json?v=0.10.11';
+const DATA = 'assets/sheets/variations.json?v=0.10.12';
 let data = null, box = null, rowsEl = null, q = null, statusSel = null, countEl = null, chipsEl = null, exact = '';
 
 async function load() {
