@@ -162,9 +162,10 @@ function xformProblems(xf, bad, inSub) {
     if (why) { bad.add(v.name + ' (' + (typeof why === 'string' ? why : cw.why) + ')'); continue; }
     // a pre/post-inverse variation needs its inverse part too (tools/gpu_manual: "// inverse")
     if (g.prio === -2 || (g.prio === 2 && !g.inv)) { bad.add(v.name + ' (pre/post inverse)'); continue; }
-    // a priority override that moves a variation out of its natural group ("enforced") stays on the CPU
+    // a priority override that moves a variation to another group ("enforced") runs as on the CPU (xformFunc);
+    // a pre/post-inverse variation can't be moved, nor anything given priority +-2 (it would run in two groups)
     const up = (v.priority === null || v.priority === undefined) ? g.prio : v.priority;
-    if (g.prio === 2 ? up !== 2 : Math.sign(up) !== Math.sign(g.prio)) bad.add(v.name + ' (priority override)');
+    if (g.prio === 2 ? up !== 2 : Math.abs(up) > 1 && up !== g.prio) bad.add(v.name + ' (priority override)');
   }
 }
 
@@ -299,7 +300,8 @@ export function layerKey(flame, L) {
     if (SUBFLAME.has(n)) { const sf = subflameOf(v); return n + ':' + (sf ? layerKey(sf.flame, sf.L) : 'none'); }
     // a plot's formulas are in its GLSL
     if (isPlot(n)) { const pi = plotInstance(n, v); return n + ':' + (pi.on ? JSON.stringify(pi.texts) : 'off'); }
-    return n;
+    // a priority override changes the group it runs in
+    return v.priority === null || v.priority === undefined ? n : n + '@' + Math.sign(v.priority);
   };
   const xk = (xf, fin) => [xf.colorType || (fin ? 'NONE' : 'DIFFUSION'), xf.variations.filter(v => v.amount || v.amount === 0).map(vk)];
   return JSON.stringify([!!flame.preserveZ, !!flame.solidRendering, L.xforms.map(x => xk(x, false)), L.finalXForms.map(x => xk(x, true))]);
@@ -345,7 +347,9 @@ function packXForm(xf, fin, arr, st) {
     if (g.table) { tb = arr.length; const t = tableFor(resolveName(v.name), v, g.tableFields); for (let i = 0; i < t.length; i++) arr.push(t[i]); }
     const slot = st.init.length;
     if (g.state) st.init.push(...(g.stateReset || g.state));
-    vars.push({ g, off, slot, tb });
+    // the group it runs in: its own, or the one the transform's priority override puts it in
+    const up = v.priority === null || v.priority === undefined || g.prio === 2 ? g.prio : Math.sign(v.priority);
+    vars.push({ g, off, slot, tb, prio: up, enforced: g.prio !== 2 && Math.sign(up) !== Math.sign(g.prio) });
   }
   return { base, colorType, vars };
 }
@@ -811,7 +815,8 @@ function xformFunc(name, x, preserveZ) {
   precalc();`);
   // pre, normal, post (as XForm.initTransform); a pre/post-inverse variation (priority 2) is in two groups: its
   // inverse part among the pre variations, its forward part among the post ones, in the transform's order
-  const groups = [x.vars.filter(v => v.g.prio < 0 || v.g.prio === 2), x.vars.filter(v => v.g.prio === 0), x.vars.filter(v => v.g.prio > 0)];
+  const pr = (v) => v.prio === undefined ? v.g.prio : v.prio;
+  const groups = [x.vars.filter(v => pr(v) < 0 || pr(v) === 2), x.vars.filter(v => pr(v) === 0), x.vars.filter(v => pr(v) > 0)];
   groups.forEach((grp, gi) => {
     for (const v of grp) {
       if (v.g.quad) { lines.push(quadCode(v, b, preserveZ)); continue; }
@@ -822,7 +827,13 @@ function xformFunc(name, x, preserveZ) {
       // xform->a..f = x' = a*x + b*y + c, y' = d*x + e*y + f  (coefs[0..5] = 00 01 10 11 20 21)
       const XFI = { a: 0, b: 2, c: 4, d: 1, e: 3, f: 5 };
       code = code.replace(/@XF:(p?)([a-f])@/g, (m, q, l) => P(b + (q ? 18 : 0) + XFI[l])).replace(/@ST([0-9]|10)@/g, (m, i) => 'W_st' + (v.slot + +i)).replace(/@TB@/g, String(v.tb)).replace(/@AMT@/g, P(v.off)).replace(/@P:([^@]+)@/g, (m, pn) => P(v.off + 1 + v.g.params.indexOf(pn)));
-      lines.push('  {', code.split('\n').map(l => '    ' + l).join('\n'), '  }');
+      const body = code.split('\n').map(l => '    ' + l).join('\n');
+      // a moved variation (iterator.js "enforced", as JWildfire's XForm): among the pre variations it reads a copy
+      // of the affine point and writes into the affine point; among the normal / post ones it reads a copy of the
+      // variation point and writes into it (whatever it writes to the point it reads is dropped)
+      if (v.enforced && gi === 0) lines.push('  { float e_px = S_px, e_py = S_py, e_pz = S_pz; S_px = S_x; S_py = S_y; S_pz = S_z;', '  {', body, '  }', '  S_x = S_px; S_y = S_py; S_z = S_pz; S_px = e_px; S_py = e_py; S_pz = e_pz; }');
+      else if (v.enforced) lines.push('  { float e_x = S_x, e_y = S_y, e_z = S_z; S_x = S_px; S_y = S_py; S_z = S_pz; precalc();', '  {', body, '  }', '  S_x = e_x; S_y = e_y; S_z = e_z; precalc(); }');
+      else lines.push('  {', body, '  }');
       if (gi === 0) lines.push('  precalc(); S_useRgb = false;');
     }
   });
