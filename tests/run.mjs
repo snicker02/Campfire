@@ -877,6 +877,18 @@ for (const st of GENERATORS) {
     }).map(r => r[0]);
     ok(off.length === 0, 'variations sheet: every linked variation lists its real parameter names' + (off.length ? ' (not: ' + off.slice(0, 8).join(', ') + ')' : ''));
   }
+  {
+    // layers made in Campfire (name, visible, weight, density) are written as JWildfire's <layer> and read back
+    const { newLayer, newXForm, newVariation } = await import('../engine/flame.js');
+    const fl = g({});
+    fl.layers[0].xforms.push(newXForm({ variations: [newVariation('julia', 1)] }));
+    const L2 = newLayer(); L2.name = 'second'; L2.visible = false; L2.weight = 2.5; L2.density = 0.4;
+    L2.xforms.push(newXForm({ variations: [newVariation('spherical', 0.7)] }), newXForm({ variations: [newVariation('linear3D', 1)] }));
+    fl.layers.push(L2);
+    const rb = parseFlames(flameToXML(fl)).flames[0];
+    ok(rb.layers.length === 2 && rb.layers[1].name === 'second' && rb.layers[1].visible === false && rb.layers[1].weight === 2.5 && rb.layers[1].density === 0.4 && rb.layers[1].xforms.length === 2 && rb.layers[1].xforms[0].variations[0].name === 'spherical', 'layers: name, visible, weight, density and transforms round-trip');
+    ok(gpuUnsupportedReason(rb) === null, 'layers: a flame with a hidden layer renders on the GPU');
+  }
   const ps = plotShaders(g({ postSymmetryType: 'P6', conformalType: 'DROSTE' }), computeView(g({}), 320, 240), gp2);
   ok(ps.vs.includes('uPost0') && ps.vs.includes('uPost1') && ps.instances === gp2.kSym * gp2.kConf, 'GPU: plot shader with the post snippets, one instance per copy');
   // every colour type and effect renders on the CPU (and the colour types build a GPU shader)

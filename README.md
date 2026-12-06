@@ -4,7 +4,7 @@ A browser flame fractal editor and renderer that reads and writes JWildfire `.fl
 The renderer pipeline and the variations are ported from [JWildfire](https://github.com/thargor6/JWildfire)
 (Andreas Maschke and contributors). No dependencies, no build step: open `index.html` from any static server.
 
-**Version 0.10.13**
+**Version 0.10.14**
 
 Campfire is an independent project and is not affiliated with or endorsed by the JWildfire project.
 
@@ -245,6 +245,7 @@ node tools/build_scripts.mjs /path/to/JWildfire/resources/org/jwildfire/create/t
 
 ## Changelog
 
+- **0.10.14**: **Layers from scratch.** The Transforms panel has **+ Layer** (one transform and a copy of the current gradient), **Copy layer** and **Delete layer**, and the Layer list is always shown. With two or more layers, the layer's **Name**, **Visible**, **Layer weight** (how bright it's drawn against the others) and **Layer density** (its share of points) are there too, as in JWildfire. All of it is undoable and saved as JWildfire's `<layer>` elements; both the CPU and the GPU render layers.
 - **0.10.13**: **The "?" variations sheet uses the real parameter names.** 139 rows of `JwildfireVariations32.ods` listed names that differ from the ones Campfire and JWildfire read and write (epispiral `num` → `n`, wedge_julia `distance` → `dist`, wangtiles `scalex` → `scale_x`, tunnel `sx` → `Sx`, …), and a few had none or only some (inversion3D, kleinian3D, ifs_tile). Each is now the code's list, in its order; notes kept in a cell above the name stay. Every variation linked to Campfire now matches the code.
 - **0.10.12**: **Variations moved by a priority override run on the GPU.** A flame can move a variation out of its usual pre / normal / post group (`<name>_fx_priority` in the file, e.g. `epispiral_fx_priority="1"` runs epispiral as a post variation). The GPU used to send any such flame to the CPU ("priority override"). It now runs them as JWildfire does: moved among the pre variations, it reads a copy of the affine point and adds to it; moved among the normal or post ones, it reads a copy of the variation point and adds to that. Checked with whole renders against the CPU (`tests/priority_gpu`: every move, with and without Preserve Z, plus a four-layer user flame), all as close as two CPU renders (r 0.9997-1.0). Still on the CPU: moving a pre/post-inverse variation, priority +-2 on another one, and moving quad_cf, a formula plot or a sub-flame.
 - **0.10.11**: **GPU wallpaper and frieze symmetry: no wasted copies.** The JWildfire GPU form pads the lattice by one cell on every side (JWildfire's GPU view can be a little larger than its CPU view); Campfire's views are the same, so about half of a wallpaper group's GPU copies landed outside the view, each counted double, and the image was noisier than the CPU's. Campfire now uses the CPU's exact lattice range. P4M, P6M and FRIEZE_P2MG (`tests/post_gpu`) now plot exactly as many points per sample as the CPU and match it as closely as two CPU renders (r 0.976/0.963/0.997 at density 40 against a floor of 0.975/0.964/0.997). The conformal DROSTE map (`tests/post_gpu/droste.flame`) was looked at too: the GPU isn't brighter, the CPU converges more slowly there (its even-density sampling gives fewer, heavier hits), and at density 1500 the two agree (r 0.9994, mean 73.9 vs 74.8).
