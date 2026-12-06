@@ -211,7 +211,19 @@ export class Renderer {
     this.reqFinal = !!this.done;
     this.finisher.postMessage({ type: 'tone', gen: this.gen, flame: JSON.parse(JSON.stringify(this.flame)), final: this.reqFinal });
   }
+  // a solid flame: the surface point and its normal under (u, v), fractions of the image's width and height (or null)
+  pickSolid(u, v) {
+    if (!this.finisher) return Promise.resolve(null);
+    if (!this.picks) { this.picks = new Map(); this.pickId = 0; }
+    const id = ++this.pickId;
+    return new Promise((resolve) => {
+      this.picks.set(id, resolve);
+      this.finisher.postMessage({ type: 'pick', gen: this.gen, id, u, v });
+      setTimeout(() => { if (this.picks.has(id)) { this.picks.delete(id); resolve(null); } }, 3000);
+    });
+  }
   onFinished(m) {
+    if (m.type === 'pick') { const r = this.picks && this.picks.get(m.id); if (r) { this.picks.delete(m.id); r(m.hit); } return; }
     if (m.type !== 'image') return;
     this.finBusy = false;
     if (m.gen === this.gen && m.img && this.view) {

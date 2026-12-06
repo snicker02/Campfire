@@ -2,7 +2,7 @@
 // occlusion, shadows, and the bokeh of a solid flame's depth of field. What only changes the shading re-shades the
 // last render ('tone'); what changes where points land or what the shadow maps hold renders again ('render').
 import { el, numRow, selectRow } from './widgets.js';
-import { solidDefaults, newMaterial, newLight, applySolidRenderingDefaults, SHADOW_TYPES, LIGHT_DIFF_FUNCS } from '../engine/solid.js';
+import { solidDefaults, newMaterial, newLight, newGlobe, applySolidRenderingDefaults, SHADOW_TYPES, LIGHT_DIFF_FUNCS } from '../engine/solid.js';
 import { KERNEL_NAMES } from '../engine/filters.js';
 
 const TIPS = {
@@ -24,6 +24,11 @@ const TIPS = {
   postBokehIntensity: 'How often a bright point becomes a bokeh highlight', postBokehBrightness: 'Brightness of the bokeh highlights',
   postBokehSize: 'Size of the bokeh highlights', postBokehActivation: 'How bright a point must be to become a highlight',
   postBokehFilterKernel: 'Shape of the blur spot',
+  globe: 'A point light in the scene: it lights what is near it and fades with distance, and can be seen as a glowing ball. Campfire only: JWildfire opens the flame without it',
+  gx: 'Position in the flame\'s own coordinates (X)', gy: 'Position in the flame\'s own coordinates (Y)', gz: 'Position in the flame\'s own coordinates (Z: height)',
+  gintensity: 'Brightness of the globe\'s light', reach: 'Distance at which its light has faded to half (in flame units)',
+  visible: 'Draw the globe itself as a glowing ball (hidden behind nearer surfaces)', gsize: 'Radius of the visible ball (flame units)', glow: 'Strength of the glow around the ball',
+  place: 'Then tap the image: the globe goes just in front of the surface there',
 };
 const tip = (row, key) => { if (TIPS[key]) row.title = TIPS[key]; return row; };
 function checkRow(label, get, set, title) {
@@ -95,6 +100,45 @@ export function buildSolid(box, ctx) {
     const addL = el('button', { text: '+ Light' });
     addL.addEventListener('click', () => { f.solidLights.push({ ...newLight(), altitude: 45, azimuth: 120, intensity: 0.5, red: 1, green: 1, blue: 1, castShadows: false }); build(); ctx.changed('tone', true); });
     box.append(el('div', { class: 'btnrow' }, addL));
+
+    // light globes (Campfire): point lights in the scene, with a visible glow; only re-shade, never re-render
+    box.append(tip(el('h3', { text: 'Light globes' }), 'globe'));
+    if (!f.solidGlobes) f.solidGlobes = [];
+    // slider ranges and a new globe's reach and size follow the width the view shows (flame units)
+    const vw = Math.max(0.5, (ctx.viewWidth && ctx.viewWidth()) || 4);
+    const span = +(vw * 0.75).toPrecision(2);
+    f.solidGlobes.forEach((G, i) => {
+      const card = el('div', { class: 'subcard' });
+      box.append(card);
+      const head = el('div', { class: 'row' }, el('label', { text: 'Globe ' + (i + 1) }));
+      const del = el('button', { text: 'Remove', title: 'Remove this globe' });
+      del.addEventListener('click', () => { f.solidGlobes.splice(i, 1); build(); ctx.changed('tone', true); });
+      head.append(del); card.append(head);
+      const gnum = (label, key, o, tkey) => { const r = numRow(label, { get: () => G[key], set: (v, fin) => { G[key] = v; ctx.changed('tone', fin); }, ...o }); r.title = TIPS[tkey || key] || ''; card.append(r); return r; };
+      if (ctx.pickGlobe) {
+        const pl = el('button', { text: '⌖ Place on the image', title: TIPS.place });
+        pl.addEventListener('click', () => ctx.pickGlobe(i, () => build()));
+        card.append(el('div', { class: 'btnrow' }, pl));
+      }
+      gnum('X', 'x', { step: 0.01, slider: true, smin: (f.centreX || 0) - span, smax: (f.centreX || 0) + span, digits: 4 }, 'gx');
+      gnum('Y', 'y', { step: 0.01, slider: true, smin: (f.centreY || 0) - span, smax: (f.centreY || 0) + span, digits: 4 }, 'gy');
+      gnum('Z', 'z', { step: 0.01, slider: true, smin: -span, smax: span, digits: 4 }, 'gz');
+      card.append(colorRow('Colour', () => [G.red, G.green, G.blue], ([r, g, b], fin) => { G.red = r; G.green = g; G.blue = b; ctx.changed('tone', fin); }));
+      gnum('Intensity', 'intensity', { min: 0, step: 0.05, slider: true, smin: 0, smax: 4 }, 'gintensity');
+      gnum('Reach', 'reach', { min: 0.001, step: 0.01, slider: true, smin: +(vw * 0.005).toPrecision(2), smax: +(vw * 0.5).toPrecision(2), digits: 4 }, 'reach');
+      card.append(tip(checkRow('Visible', () => G.visible, (v) => { G.visible = v; build(); ctx.changed('tone', true); }, TIPS.visible), 'visible'));
+      if (G.visible) {
+        gnum('Size', 'size', { min: 0, step: 0.005, slider: true, smin: 0, smax: +(vw * 0.05).toPrecision(2), digits: 4 }, 'gsize');
+        gnum('Glow', 'glow', { min: 0, step: 0.05, slider: true, smin: 0, smax: 4 }, 'glow');
+      }
+    });
+    const addG = el('button', { text: '+ Globe', title: TIPS.globe });
+    addG.addEventListener('click', () => {
+      const G = { ...newGlobe(), x: +(f.centreX || 0).toFixed(4), y: +(f.centreY || 0).toFixed(4), z: +(vw * 0.1).toPrecision(3), intensity: 2, reach: +(vw * 0.08).toPrecision(3), size: +(vw * 0.012).toPrecision(3) };
+      f.solidGlobes.push(G); build(); ctx.changed('tone', true);
+      if (ctx.pickGlobe) ctx.pickGlobe(f.solidGlobes.length - 1, () => build());
+    });
+    box.append(el('div', { class: 'btnrow' }, addG));
 
     // materials
     box.append(el('h3', { text: 'Materials' }));

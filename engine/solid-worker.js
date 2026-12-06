@@ -3,7 +3,7 @@
 // request returns the shaded image, so normals, ambient occlusion, shadows and the post DOF never hold up the page.
 // Ambient occlusion, the costly part, is worked out only near the cells that changed since the last image, and
 // shared out between a few helper workers (engine/solid-ao-worker.js) when there is enough of it.
-import { SolidRaster, solidImage, loadGPURaster, computeNormals, aoParams, aoPlan, aoRows, aoStore, aoBlur, ZMIN } from './solid.js';
+import { SolidRaster, solidImage, loadGPURaster, computeNormals, aoParams, aoPlan, aoRows, aoStore, aoBlur, pickSurface, ZMIN } from './solid.js';
 
 let gen = -1, R = null, view = null, helperCount = null, minShared = 30000;
 let busy = false;
@@ -105,6 +105,14 @@ self.onmessage = (e) => {
     if (m.aoHelpers !== undefined) { helperCount = m.aoHelpers; minShared = 0; } // tests: a fixed number of helpers
     R = new SolidRaster(view, { mode: 'full', ...m.opts });
     for (let i = queue.length - 1; i >= 0; i--) if (queue[i].gen !== gen) queue.splice(i, 1);
+    return;
+  }
+  // the surface under a point of the image (placing a light globe): only reads the raster, so it never waits.
+  // u, v: the point as a fraction of the image's width and height
+  if (m.type === 'pick') {
+    let hit = null;
+    if (R && view && m.gen === gen) hit = pickSurface(R, view, m.u * view.imageW * view.os + view.borderWidth, m.v * view.imageH * view.os + view.borderWidth, 6 * view.os);
+    self.postMessage({ type: 'pick', id: m.id, hit });
     return;
   }
   // merges and loads wait while an image is being made, so the raster holds still under it

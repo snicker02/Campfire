@@ -473,6 +473,56 @@ for (const st of GENERATORS) {
     for (let i = 0; i < img.length; i += 4) { if (img[i] + img[i + 1] + img[i + 2] > 30) lit++; if (img[i] !== img[i]) finite = false; }
     ok(finite && lit > 300 && !it.warnings.size, `solid: a ${label} solid flame renders (${lit} lit pixels)`);
   }
+  // light globes (Campfire): point lights with a visible glow
+  {
+    const g = mkFlame();
+    const it = new FlameIterator(g, 96, 72, 5);
+    const acc = new Float64Array(it.view.rasterW * it.view.rasterH * 4);
+    while (it.samples < 30 * it.view.rasterW * it.view.rasterH) it.iterate(20000, acc);
+    const v = it.view, Rr = it.solidR;
+    const img0 = toneMap(g, acc, v, achievedDensity(it.samples, v));
+    const g0 = JSON.parse(JSON.stringify(g)); g0.solidGlobes = [];
+    ok(toneMap(g0, acc, v, achievedDensity(it.samples, v)).every((x, i) => x === img0[i]), 'globes: a flame without globes shades as before');
+    // a globe far away along a distant light's direction lights a surface exactly as that light does
+    const L = { ...S.newLight(), altitude: 40, azimuth: 70, intensity: 0.7, red: 1, green: 1, blue: 1, castShadows: false };
+    const d = S.lightView({ solidLights: [L] })[0].dir;
+    const nn = Math.hypot(d[0] + 0.2, d[1], d[2] + 0.3);
+    const R1 = { ox: [0.1], oy: [-0.2], oz: [0.3], r: [180], g: [120], b: [90], mat: [0] }, N1 = { nx: [(d[0] + 0.2) / nn], ny: [d[1] / nn], nz: [(d[2] + 0.3) / nn] };
+    const base = { ...S.solidDefaults(), solidAo: false, balanceRed: 1, balanceGreen: 1, balanceBlue: 1, bgColor: [0, 0, 0] };
+    const a = [0, 0, 0], b = [0, 0, 0];
+    S.shadeCell({ ...base, solidLights: [L], solidGlobes: [] }, 0, R1, N1, null, null, S.lightView({ solidLights: [L] }), a);
+    S.shadeCell({ ...base, solidLights: [], solidGlobes: [{ ...S.newGlobe(), x: 0.1 + d[0] * 1e5, y: -0.2 + d[1] * 1e5, z: 0.3 + d[2] * 1e5, intensity: 0.7, reach: 1e12, red: 1, green: 1, blue: 1 }] }, 0, R1, N1, null, null, [], b);
+    ok(a.every((x, i) => Math.abs(x - b[i]) < 1e-6) && a[0] > 100, 'globes: a far globe lights a surface as a distant light from that direction does');
+    // tapping the image finds a surface point and a normal towards the camera; a globe there is drawn
+    const h = S.pickSurface(Rr, v, v.rasterW / 2, v.rasterH / 2, 8);
+    const m = v.m;
+    ok(h && h.p.every(Number.isFinite) && Math.abs(Math.hypot(...h.n) - 1) < 1e-6 && m[2] * h.n[0] + m[5] * h.n[1] + m[8] * h.n[2] >= 0, 'globes: picking finds the surface under a point, with its normal towards the camera');
+    const off = 0.05 * v.camW, gG = JSON.parse(JSON.stringify(g));
+    gG.solidLights.forEach(q => q.intensity = 0);
+    const G = { ...S.newGlobe(), x: h.p[0] + h.n[0] * off, y: h.p[1] + h.n[1] * off, z: h.p[2] + h.n[2] * off, intensity: 3, reach: 0.2 * v.camW, size: 0.03 * v.camW, red: 1, green: 0.5, blue: 0.2 };
+    gG.solidGlobes = [G];
+    const lum = (im, x, y) => { const o = (y * v.imageW + x) * 4; return im[o] + im[o + 1] + im[o + 2]; };
+    const c = S.projectPoint(v, G.x, G.y, G.z), cx = Math.round((c.fx - v.borderWidth) / v.os), cy = Math.round((c.fy - v.borderWidth) / v.os);
+    const imgG = toneMap(gG, acc, v, achievedDensity(it.samples, v));
+    const gH = JSON.parse(JSON.stringify(gG)); gH.solidGlobes[0].visible = false;
+    const imgH = toneMap(gH, acc, v, achievedDensity(it.samples, v));
+    const gN = JSON.parse(JSON.stringify(gG)); gN.solidGlobes = [];
+    const imgN = toneMap(gN, acc, v, achievedDensity(it.samples, v));
+    let litNear = 0, lit0 = 0;
+    for (let y = 0; y < v.imageH; y++) for (let x = 0; x < v.imageW; x++) { litNear += lum(imgH, x, y); lit0 += lum(imgN, x, y); }
+    ok(lum(imgG, cx, cy) > 450 && lum(imgG, cx, cy) > lum(imgH, cx, cy) + 100, 'globes: a visible globe is drawn as a bright ball where it is');
+    ok(litNear > lit0 * 1.2, 'globes: a globe lights the surfaces around it (hidden or not)');
+    // a globe behind a surface: its ball is hidden
+    const gB = JSON.parse(JSON.stringify(gG)); gB.solidGlobes[0] = { ...G, x: h.p[0] - h.n[0] * off, y: h.p[1] - h.n[1] * off, z: h.p[2] - h.n[2] * off, intensity: 0.001 };
+    const cb = S.projectPoint(v, gB.solidGlobes[0].x, gB.solidGlobes[0].y, gB.solidGlobes[0].z);
+    const imgB = toneMap(gB, acc, v, achievedDensity(it.samples, v));
+    const bx = Math.round((cb.fx - v.borderWidth) / v.os), by = Math.round((cb.fy - v.borderWidth) / v.os);
+    ok(Math.abs(lum(imgB, bx, by) - lum(imgN, bx, by)) < 6, 'globes: a globe behind a surface isn\'t seen');
+    // .flame: Campfire's attributes, read back the same; none written without globes
+    const { flameToXML: toX, parseFlames: pf } = await import('../engine/flamexml.js');
+    const back = pf(toX(gG)).flames[0];
+    ok(JSON.stringify(back.solidGlobes) === JSON.stringify(gG.solidGlobes) && !/sld_render_globe/.test(toX(g0)), 'globes: saved and read back; a flame without globes writes none');
+  }
   // the renderers' fast AO and smooth shadows (exact: false): kept between images, only cells near changes worked out
   // again, which must give what a fresh pass gives; close to the exact (JWildfire) form up to the jitter's noise
   {

@@ -20,6 +20,11 @@ export function newMaterial() {
 export function newLight() {
   return { altitude: 0, azimuth: 0, intensity: 0.5, red: 0, green: 0, blue: 0, castShadows: true, shadowIntensity: 0.8 };
 }
+// a light globe (Campfire, not in JWildfire): a point light at (x, y, z) in flame space. Its light fades with the
+// distance d as 1 / (1 + (d / reach)²) (half at reach); visible: drawn as a glowing ball of the given size
+export function newGlobe() {
+  return { x: 0, y: 0, z: 0.5, red: 1, green: 0.85, blue: 0.6, intensity: 1, reach: 1, size: 0.04, glow: 1, visible: true };
+}
 // SolidRenderSettings.setupDefaultMaterials / setupDefaultLights
 export function defaultMaterials() {
   return [{ ...newMaterial(), ambient: 0.5, diffuse: 0.7, phong: 0.6, phongSize: 24.0, phongRed: 1, phongGreen: 1, phongBlue: 1, reflMapIntensity: 0.5 }];
@@ -38,7 +43,7 @@ export function solidDefaults() {
     solidAoFalloff: 0.5, solidAoAffectDiffuse: 0.1,
     solidShadowType: 'OFF', solidShadowmapBias: 0.01, solidShadowmapSize: 2048, solidShadowSmoothRadius: 1.0,
     postBokehFilterKernel: 'SINEPOW15', postBokehIntensity: 0.005, postBokehBrightness: 1.0, postBokehSize: 2.0, postBokehActivation: 0.2,
-    solidMaterials: defaultMaterials(), solidLights: defaultLights(),
+    solidMaterials: defaultMaterials(), solidLights: defaultLights(), solidGlobes: [],
   };
 }
 export const SHADOW_TYPES = ['OFF', 'FAST', 'SMOOTH'];
@@ -80,6 +85,13 @@ const LIGHT = [
   ['sld_render_light_altitude', 'altitude', 'n'], ['sld_render_light_azimuth', 'azimuth', 'n'], ['sld_render_light_intensity', 'intensity', 'n'],
   ['sld_render_light_red', 'red', 'n'], ['sld_render_light_green', 'green', 'n'], ['sld_render_light_blue', 'blue', 'n'],
   ['sld_render_light_shadows', 'castShadows', 'b'], ['sld_render_light_shadow_intensity', 'shadowIntensity', 'n'],
+];
+// light globes: Campfire's own attributes (JWildfire ignores them, and keeps only the distant lights)
+const GLOBE = [
+  ['sld_render_globe_x', 'x', 'n'], ['sld_render_globe_y', 'y', 'n'], ['sld_render_globe_z', 'z', 'n'],
+  ['sld_render_globe_red', 'red', 'n'], ['sld_render_globe_green', 'green', 'n'], ['sld_render_globe_blue', 'blue', 'n'],
+  ['sld_render_globe_intensity', 'intensity', 'n'], ['sld_render_globe_reach', 'reach', 'n'], ['sld_render_globe_size', 'size', 'n'],
+  ['sld_render_globe_glow', 'glow', 'n'], ['sld_render_globe_visible', 'visible', 'b'],
 ];
 // is this flame attribute one of solid rendering's? (the reader keeps them out of the unknown-attribute list)
 export function isSolidAttr(name) { return name === 'sld_render_enabled' || name.startsWith('sld_render_') || name.startsWith('post_bokeh_'); }
@@ -123,6 +135,16 @@ export function readSolidAttrs(f, attrs) {
       f.solidLights.push(l);
     }
   }
+  v = get('sld_render_globe_count');
+  if (v !== null) {
+    const n = Math.max(0, parseInt(v, 10) || 0);
+    f.solidGlobes = [];
+    for (let i = 0; i < n; i++) {
+      const g = newGlobe();
+      for (const [a, k, kind] of GLOBE) { const s = get(a + i); if (s !== null) g[k] = conv(kind, s, g[k]); }
+      f.solidGlobes.push(g);
+    }
+  }
 }
 // the attributes in JWildfire's order, only when solid rendering is on; attr(name, value) formats one
 export function writeSolidAttrs(f, attr, fmt) {
@@ -136,6 +158,11 @@ export function writeSolidAttrs(f, attr, fmt) {
   const lights = f.solidLights || [];
   s += attr('sld_render_ligtht_count', String(lights.length));
   lights.forEach((l, i) => { for (const [a, k, kind] of LIGHT) s += attr(a + i, val(kind, l[k])); });
+  const globes = f.solidGlobes || [];
+  if (globes.length) {
+    s += attr('sld_render_globe_count', String(globes.length));
+    globes.forEach((g, i) => { for (const [a, k, kind] of GLOBE) s += attr(a + i, val(kind, g[k])); });
+  }
   return s;
 }
 
@@ -731,6 +758,34 @@ export function shadeCell(f, c, R, N, ao, vis, lv, out) {
         }
       }
     }
+    // light globes: as a light from the direction of the globe, fading with the distance (no shadows)
+    const globes = f.solidGlobes;
+    if (globes && globes.length) {
+      const px = R.ox[c], py = R.oy[c], pz = R.oz[c];
+      for (let i = 0; i < globes.length; i++) {
+        const G = globes[i];
+        let dx = G.x - px, dy = G.y - py, dz = G.z - pz;
+        const d2 = dx * dx + dy * dy + dz * dz, d = Math.sqrt(d2);
+        if (!(d > EPS)) continue;
+        dx /= d; dy /= d; dz /= d;
+        const reach = G.reach > EPS ? G.reach : EPS;
+        const att = G.intensity / (1 + d2 / (reach * reach));
+        if (!(att > EPS)) continue;
+        // (as a distant light's direction (lightView): from the surface towards the light)
+        const cosa = dx * nx + dy * ny + dz * nz;
+        if (cosa > EPS) {
+          const s = mat.diff(cosa) * diffuse * att;
+          rr += (G.red + or * ambient / 3.0) * s; gg += (G.green + og * ambient / 3.0) * s; bb += (G.blue + ob * ambient / 3.0) * s;
+        }
+        if (spec > EPS) {
+          const vr = dz - 2.0 * cosa * nz;
+          if (vr < EPS) {
+            const s = Math.pow(mat.diff(-vr), mat.phongSize) * spec * att;
+            rr += mat.pr * G.red * s; gg += mat.pg * G.green * s; bb += mat.pb * G.blue * s;
+          }
+        }
+      }
+    }
   }
   out[0] = rr * 255; out[1] = gg * 255; out[2] = bb * 255;
 }
@@ -810,8 +865,95 @@ export function solidImage(flame, R, view, out, final = true, pre = null) {
     out[o] = r8; out[o + 1] = g8; out[o + 2] = b8; out[o + 3] = a8;
     if (dofOut) dofOut[pY * imageW + pX] = dof;
   }
+  if (flame.solidGlobes && flame.solidGlobes.length) drawGlobes(flame, R, view, out);
   if (dofOut && final) postDOF(flame, out, dofOut, imageW, imageH);
   return out;
+}
+
+// a flame-space point on the raster, as the iterator plots a solid point (projectSolid): raster x, y and the
+// depth the z-buffer keeps (larger = nearer), or null behind the camera
+export function projectPoint(v, x, y, z) {
+  const m = v.m;
+  let cx = m[0] * x + m[3] * y + m[6] * z, cy = m[1] * x + m[4] * y + m[7] * z, cz = m[2] * x + m[5] * y + m[8] * z;
+  cx += v.camPosX; cy += v.camPosY; cz += v.camPosZ;
+  const zr = 1.0 - v.persp * cz + v.camPosZ;
+  if (zr < EPS) return null;
+  const px = cx / zr, py = cy / zr;
+  return { fx: (px * v.cosa + py * v.sina + v.rcX) * v.bws, fy: (py * v.cosa - px * v.sina + v.rcY) * v.bhs, depth: cz * v.bws };
+}
+// the visible globes: a bright core of the globe's size and a glow around it, both hidden where a surface is nearer
+// than the globe (added to the image, before the depth of field)
+function drawGlobes(flame, R, v, out) {
+  const { os, borderWidth: bw, rasterW: W, rasterH: H, imageW, imageH } = v;
+  const m = v.m;
+  for (const G of flame.solidGlobes) {
+    if (!G.visible || !(G.size > 0) || !(G.intensity > 0)) continue;
+    const c = projectPoint(v, G.x, G.y, G.z);
+    if (!c) continue;
+    // the radius on screen: a point one size along the camera's x axis
+    const e = projectPoint(v, G.x + G.size * m[0], G.y + G.size * m[3], G.z + G.size * m[6]);
+    if (!e) continue;
+    const ix = (c.fx - bw) / os, iy = (c.fy - bw) / os;
+    const rp = Math.max(0.75, Math.hypot(e.fx - c.fx, e.fy - c.fy) / os);
+    const glow = Math.max(0, G.glow) * Math.min(4, G.intensity);
+    // the glow falls as (r / d)², to under a level at rp * sqrt(255 * glow); at most 400 pixels out
+    const reach = Math.min(400, rp * (1 + Math.sqrt(255 * glow)));
+    const x0 = Math.max(0, Math.floor(ix - reach)), x1 = Math.min(imageW - 1, Math.ceil(ix + reach));
+    const y0 = Math.max(0, Math.floor(iy - reach)), y1 = Math.min(imageH - 1, Math.ceil(iy + reach));
+    const cr = Math.min(1, G.red), cg = Math.min(1, G.green), cb = Math.min(1, G.blue);
+    // the core: the light's colour washed towards white, as a bright source looks
+    const kr = 255 * (0.45 + 0.55 * cr), kg = 255 * (0.45 + 0.55 * cg), kb = 255 * (0.45 + 0.55 * cb);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      // a surface nearer than the globe hides it
+      const rx = Math.min(W - 1, Math.max(0, Math.trunc(x * os + bw + os / 2))), ry = Math.min(H - 1, Math.max(0, Math.trunc(y * os + bw + os / 2)));
+      if (R.z[ry * W + rx] > c.depth) continue;
+      const d = Math.hypot(x + 0.5 - ix, y + 0.5 - iy);
+      const core = Math.min(1, Math.max(0, rp + 0.5 - d)); // the disc, its edge smoothed over a pixel
+      const halo = d > rp ? glow * (rp * rp) / (d * d) * 0.5 : glow * 0.5;
+      const o = (y * imageW + x) << 2;
+      out[o] = Math.min(255, out[o] + core * kr + (1 - core) * halo * 255 * cr);
+      out[o + 1] = Math.min(255, out[o + 1] + core * kg + (1 - core) * halo * 255 * cg);
+      out[o + 2] = Math.min(255, out[o + 2] + core * kb + (1 - core) * halo * 255 * cb);
+      if (out[o + 3] < 255) out[o + 3] = Math.max(out[o + 3], Math.round(255 * Math.min(1, core + halo)));
+    }
+  }
+}
+
+// the surface point under a raster position (the nearest cell with a point, within a few cells): its flame-space
+// position and its normal turned towards the camera, or null (placing a light globe by tapping the image)
+export function pickSurface(R, v, rx, ry, radius = 6) {
+  const W = R.W, H = R.H;
+  const x0 = Math.round(rx), y0 = Math.round(ry);
+  let best = -1, bd = Infinity;
+  for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
+    const x = x0 + dx, y = y0 + dy;
+    if (x < 0 || y < 0 || x >= W || y >= H) continue;
+    const c = y * W + x;
+    if (!(R.oz[c] > ZMIN)) continue;
+    const d = dx * dx + dy * dy;
+    if (d < bd) { bd = d; best = c; }
+  }
+  if (best < 0) return null;
+  const x = best % W, y = (best - x) / W;
+  // the normal there, as computeNormals works it out
+  const { ox, oy, oz } = R;
+  const xb = ox[best], yb = oy[best], zb = oz[best];
+  let nx = 0, ny = 0, nz = 0, samples = 0;
+  for (let k = 0; k < 16 && samples < 8; k++) {
+    const P = PAIRS[k], axp = x + P[0], ayp = y + P[1], bxp = x + P[2], byp = y + P[3];
+    if (axp < 0 || axp >= W || ayp < 0 || ayp >= H || bxp < 0 || bxp >= W || byp < 0 || byp >= H) continue;
+    const a = ayp * W + axp, b = byp * W + bxp;
+    if (!(oz[a] > ZMIN) || !(oz[b] > ZMIN)) continue;
+    const ax = xb - ox[a], ay = yb - oy[a], az = zb - oz[a], bx = xb - ox[b], by = yb - oy[b], bz = zb - oz[b];
+    nx += ay * bz - az * by; ny += az * bx - ax * bz; nz += ax * by - ay * bx; samples++;
+  }
+  const r = Math.hypot(nx, ny, nz);
+  if (r > EPS) { nx /= r; ny /= r; nz /= r; } else { nx = 0; ny = 0; nz = 0; }
+  // towards the camera: along the normal the camera depth grows
+  const m = v.m;
+  if (m[2] * nx + m[5] * ny + m[8] * nz < 0) { nx = -nx; ny = -ny; nz = -nz; }
+  if (r <= EPS) { nx = m[2]; ny = m[5]; nz = m[8]; }
+  return { p: [xb, yb, zb], n: [nx, ny, nz] };
 }
 
 // render/postdof: each pixel spread over a disc as wide as its DOF distance (Tools.FTOI(dist * 10), at least 2),

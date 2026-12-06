@@ -4,7 +4,7 @@ A browser flame fractal editor and renderer that reads and writes JWildfire `.fl
 The renderer pipeline and the variations are ported from [JWildfire](https://github.com/thargor6/JWildfire)
 (Andreas Maschke and contributors). No dependencies, no build step: open `index.html` from any static server.
 
-**Version 0.10.15**
+**Version 0.10.16**
 
 Campfire is an independent project and is not affiliated with or endorsed by the JWildfire project.
 
@@ -246,6 +246,7 @@ node tools/build_scripts.mjs /path/to/JWildfire/resources/org/jwildfire/create/t
 
 ## Changelog
 
+- **0.10.16**: **Light globes** (Solid panel): point lights placed in the scene, a Campfire addition to JWildfire's distant lights. A globe lights what is near it and fades with distance (half its light at **Reach**), tints the highlights with its colour, and can be **Visible** as a glowing ball (**Size**, **Glow**) that nearer surfaces hide. **+ Globe**, then tap the image: it goes just in front of the surface there (**⌖ Place on the image** moves it later), or set X / Y / Z. Changing a globe only re-shades the finished render, so it is live on phones too; globes cast no shadows. Saved as `sld_render_globe_*` attributes, which JWildfire ignores (the flame opens there with its distant lights only). Checked: a far-away globe lights exactly as a distant light from that direction; a globe behind a surface isn't seen; CPU and GPU give the same globes.
 - **0.10.15**: **Brad Stefanov's scripts in the Style list.** 55 of Brad's 62 random-flame scripts are under *JWildfire scripts*, credited "— Brad Stefanov" (from Acrylic Pouring and Bead Curtain to Yummy Gnarls; the solid ones render solid). The 7 left out need JWildfire's weighting fields. To run them the script support gained: scripts with their own classes (Circular-flame's sub-flame generator), JWildfire's sub-flame wrapping (embedFlame), `new Variation(amount, func)` / `addVariation(variation)`, a variable named `var`, FlameWriter / Tools.readFile through memory, AllRandomFlameGenerator, AllRandomGradientGenerator and RandomBGColorMutation; and a dialog that is commented out no longer rules a script out. That also brings 13 more of JWildfire's own scripts in (Escher Flux, Oily, Plastic, SuperSusan, the TM Plane scripts, Textured Cylinders, Wrap into SubFlame and others): 188 scripts now, up from 120.
 - **0.10.14**: **Layers from scratch.** The Transforms panel has **+ Layer** (one transform and a copy of the current gradient), **Copy layer** and **Delete layer**, and the Layer list is always shown. With two or more layers, the layer's **Name**, **Visible**, **Layer weight** (how bright it's drawn against the others) and **Layer density** (its share of points) are there too, as in JWildfire. All of it is undoable and saved as JWildfire's `<layer>` elements; both the CPU and the GPU render layers.
 - **0.10.13**: **The "?" variations sheet uses the real parameter names.** 139 rows of `JwildfireVariations32.ods` listed names that differ from the ones Campfire and JWildfire read and write (epispiral `num` → `n`, wedge_julia `distance` → `dist`, wangtiles `scalex` → `scale_x`, tunnel `sx` → `Sx`, …), and a few had none or only some (inversion3D, kleinian3D, ifs_tile). Each is now the code's list, in its order; notes kept in a cell above the name stay. Every variation linked to Campfire now matches the code.
