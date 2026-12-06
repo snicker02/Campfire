@@ -123,6 +123,8 @@ export class Overlay {
   // ------------------------------------------------------------ pointer handling
   down(e) {
     if (!this.app.flame) return;
+    // placing a light globe: this tap picks the surface point (main.js app.pickAt)
+    if (this.app.globePick && this.pointers.size === 0) { const p = this.local(e); e.preventDefault(); this.app.pickAt(p[0] / this.cssW, p[1] / this.cssH); return; }
     try { this.cv.setPointerCapture(e.pointerId); } catch (err) { }
     const p = this.local(e);
     this.pointers.set(e.pointerId, { x: p[0], y: p[1], x0: p[0], y0: p[1] });

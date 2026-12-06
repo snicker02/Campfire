@@ -24,7 +24,7 @@ import { Overlay } from './ui/overlay.js';
 import { openVarRef } from './ui/varref.js';
 import { GRID_TYPES, GRID_DEFAULTS, GRID_USES } from './ui/grid.js';
 
-const VERSION = '0.10.15';
+const VERSION = '0.10.16';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -1288,6 +1288,32 @@ function buildColoring() {
 // ------------------------------------------------------------------ panels: Symmetry, Conformal, Effects (JWildfire extensions v1.15)
 const extCtx = { flame: () => app.flame, changed: (kind, fin) => changed(kind, fin), exportContours: () => { ensureFlameImages(app.flame).catch(() => false).then(() => startFinalRender(true)); } };
 const solidCtx = { ...extCtx, solidToggled: () => { buildColoring(); buildXforms(); } };
+// light globes: "Place on the image" waits for a tap on the render, then puts the globe just in front of the surface
+// there (its point and normal come from the solid raster in the finisher worker)
+app.globePick = null;
+// the width of the flame the view shows, in flame units (a new globe's reach and size, the sliders' ranges)
+solidCtx.viewWidth = () => preview && preview.view && preview.view.camW ? preview.view.camW : 0;
+solidCtx.pickGlobe = (i, done) => {
+  app.globePick = { i, done };
+  $('cOverlay').style.cursor = 'crosshair';
+  toast('Tap the flame where globe ' + (i + 1) + ' should go (Esc cancels)');
+};
+function endGlobePick() { app.globePick = null; $('cOverlay').style.cursor = ''; }
+app.pickAt = async (u, v) => {
+  const gp = app.globePick, f = app.flame;
+  if (!gp || !f.solidGlobes || !f.solidGlobes[gp.i]) { endGlobePick(); return; }
+  const hit = preview && preview.pickSolid ? await preview.pickSolid(u, v) : null;
+  if (!hit) { toast('No surface there: tap on the flame (or wait for the render)'); return; }
+  const G = f.solidGlobes[gp.i];
+  // in front of the surface by a little more than the globe's size (at least 3% of the view's width)
+  const camW = preview.view && preview.view.camW ? preview.view.camW : 2;
+  const off = Math.max(G.size * 2.5, 0.03 * camW);
+  G.x = +(hit.p[0] + hit.n[0] * off).toFixed(5); G.y = +(hit.p[1] + hit.n[1] * off).toFixed(5); G.z = +(hit.p[2] + hit.n[2] * off).toFixed(5);
+  endGlobePick();
+  if (gp.done) gp.done();
+  changed('tone', true);
+};
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && app.globePick) { endGlobePick(); toast('Placing cancelled'); } });
 function buildExtPanels() {
   buildSymmetry($('symProps'), extCtx);
   buildConformal($('confProps'), extCtx);
