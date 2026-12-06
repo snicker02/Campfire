@@ -1,18 +1,24 @@
 // script2js.mjs — translate JWildfire's built-in random-flame scripts (*.jwfscript, Java class bodies
 // run by JWildfire's "RunRandomScript" random generator) into one JS module.
-// Usage: node tools/script2js.mjs <scriptDir> <outFile>
+// Usage: node tools/script2js.mjs <scriptDir> [<scriptDir> ...] <outFile>
+// A folder with a CREDIT file credits all its scripts to the name in it; a script in a later folder replaces one
+// of the same name in an earlier folder.
 // Uses the expression/statement translator of jwf2js.mjs in "script mode": JWildfire API classes
 // (Flame, XForm, XFormTransformService, ...) are left as identifiers and provided by
 // engine/scripts/scriptapi.js; `new SomethingFunc()` becomes a variation lookup.
 import fs from 'fs';
 import path from 'path';
-import { tokenize, parseClass, Conv, emitClass, Fail } from './jwf2js.mjs';
+import { tokenize, parseClass, Conv, emitClass, Fail, registerInner, resolveInnerBases, innerOrder } from './jwf2js.mjs';
 
-const [dir, outFile] = process.argv.slice(2);
-if (!dir || !outFile) { console.error('usage: node tools/script2js.mjs <scriptDir> <outFile>'); process.exit(1); }
+const args = process.argv.slice(2);
+const outFile = args.pop(), dirs = args;
+if (!dirs.length || !outFile) { console.error('usage: node tools/script2js.mjs <scriptDir> [<scriptDir> ...] <outFile>'); process.exit(1); }
 
 // same filters as RunRandomScriptRandomFlameGenerator.ScriptEntry
+// (Campfire looks at the code without its comments: a commented-out dialog doesn't run)
+const stripComments = (s) => s.replace(/"(?:[^"\\\n]|\\.)*"|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (m) => m[0] === '"' ? m : ' ');
 function validateScript(s) {
+  s = s && stripComments(s);
   return s && !['showInputDialog', 'showMessageDialog', 'showOpenDialog', 'FormBuilder', 'getParamByName', 'setScriptProperty', 'getScriptProperty'].some(k => s.includes(k));
 }
 function fixScript(s) {
@@ -32,18 +38,31 @@ function creditFor(name) {
 }
 
 Conv.prototype.scriptMode = true;
-const files = fs.readdirSync(dir).filter(f => f.endsWith('.jwfscript')).sort();
+// every folder's scripts by name (the file name); a later folder replaces an earlier one
+const byName = new Map();
+for (const dir of dirs) {
+  let credit = '';
+  try { credit = fs.readFileSync(path.join(dir, 'CREDIT'), 'utf8').trim(); } catch (e) { }
+  for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.jwfscript'))) {
+    // (names of a credited folder are tidied; JWildfire's own keep their spacing, which saved choices refer to)
+    const raw = f.replace(/\.jwfscript$/, ''), name = credit ? raw.replace(/\s+/g, ' ').trim() : raw;
+    byName.set(name, { f, dir, name, credit });
+  }
+}
+const files = [...byName.values()].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+// "var" is an ordinary name in Java (a variable called var); it isn't in JS
+const renameVar = (s) => s.replace(/"(?:[^"\\\n]|\\.)*"|\bvar\b/g, (m) => m[0] === '"' ? m : 'var_');
 const blocks = [], failed = [];
 let idx = 0;
-for (const f of files) {
-  const name = f.replace(/\.jwfscript$/, '');
+for (const { f, dir, name, credit } of files) {
   let src = fs.readFileSync(path.join(dir, f), 'utf8');
   if (!validateScript(src)) { failed.push([f, 'uses dialogs / script params (skipped by JWildfire too)']); continue; }
   src = fixScript(src);
   // the header comment (license / author) of the script, kept above the translation
   const hdr = (src.match(/^\s*\/\*[\s\S]*?\*\//) || [''])[0].trim();
   const gradients = [...new Set([...src.matchAll(/"([A-Za-z0-9_]+\.ugr)"/g)].map(m => m[1]))];
-  let body = src.replace(/^\s*import\s+[^;]+;/gm, '');
+  // (String.getBytes(): a resource here takes the text itself)
+  let body = renameVar(src.replace(/^\s*import\s+[^;]+;/gm, '')).replace(/\.getBytes\(\)/g, '');
   // fully qualified names -> simple names (the runtime provides the classes)
   body = body.replace(/\b(?:org\.jwildfire|java\.(?:util|lang|io))\.(?:[a-z0-9_]+\.)*([A-Z]\w*)/g, '$1');
   // import static ...DrawMode.HIDDEN
@@ -53,9 +72,13 @@ for (const f of files) {
     const toks = tokenize(`public class ${cls} extends VariationFunc {\n${body}\n}`);
     const ci = parseClass(toks, f);
     if (!ci.methods.has('run')) throw new Fail('no run()');
-    let code = emitClass(ci, new Map([[cls, ci]]));
+    // a script's own classes (e.g. a SubFlameRandomFlameGenerator subclass) are emitted after it as S<n>$Name
+    const all = new Map([[cls, ci]]);
+    registerInner(ci, all); resolveInnerBases(all);
+    let code = emitClass(ci, all);
+    for (const ic of innerOrder(ci, all)) code += '\n' + emitClass(ic, all);
     code = code.replace(`class ${cls} extends VariationFunc {`, `class ${cls} extends ScriptBase {`);
-    blocks.push({ name, cls, code, hdr, gradients, credit: creditFor(name) });
+    blocks.push({ name, cls, code, hdr, gradients, credit: credit || creditFor(name) });
   } catch (e) {
     failed.push([f, (e instanceof Fail ? '' : 'crash: ') + e.message]);
   }
@@ -68,6 +91,7 @@ let out = `// GENERATED by tools/script2js.mjs from JWildfire's built-in random-
 import { ScriptBase, __newVar, Flame, Layer, XForm, Variation, VariationFunc, VariationFuncList, XFormTransformService, RGBPalette, RGBColor,
   RandomGradientMutation, StrongHueRandomGradientGenerator, StripesRandomGradientGenerator, UniversalPaletteReader, EditPlane, DrawMode, ColorType,
   BGColorType, PostSymmetryType, FilterKernelType, FilteringType, LightDiffFuncPreset, ShadowType, MaterialSettings, DistantLight, SubFlameRandomFlameGenerator,
+  FlameWriter, AllRandomGradientGenerator, RandomBGColorMutation, AIPostDenoiserType, AllRandomFlameGenerator,
   Random, RandomNumberGenerator, List, ArrayList, Arrays, Prefs, Tools, Double, Integer } from './scriptapi.js';
 import { MathLib, JMath, __toInt, __toLong, __newArr, __strEq } from '../variations/varbase.js';
 const { sin, cos, tan, sqrt, sqr, atan2, atan, acos, asin, exp, log, log10, pow, floor, round, rint, trunc, frac, fmod, fabs, iabs, sign, min, max, iMin, iMax, sinh, cosh, tanh, M_PI, M_PI_2, M_PI_4, M_1_PI, M_2_PI, M_2PI, M_1_2PI, M_SQRT2, M_E, EPSILON, SMALL_EPSILON } = MathLib;

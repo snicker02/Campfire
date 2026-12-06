@@ -1,33 +1,33 @@
 {
- "ok": 120,
+ "ok": 188,
  "unavailable": [
   {
-   "name": "Escher Flux",
-   "why": "variation not available: hexes"
+   "name": "Dream of Fields BS",
+   "why": "WeightingFieldMutation is not defined"
   },
   {
-   "name": "Keep 'Em Separated and Framed BS",
-   "why": "variation not available: prepost_circlize"
+   "name": "Infinite-Perspective-BS",
+   "why": "WeightingFieldMutation is not defined"
   },
   {
-   "name": "TM Plane 1xFinal",
-   "why": "variation not available: yplot2d_wf; variation not available: plane_wf; variation not available: dc_crackle_wf; variation not available: arctruchet; variation not available: sunvoroni"
+   "name": "Manhattan BS",
+   "why": "WeightingFieldType is not defined"
   },
   {
-   "name": "TM Plane 2xFinals",
-   "why": "variation not available: plane_wf; variation not available: sunflower; variation not available: jac_sn; variation not available: wangtiles; variation not available: sunvoroni"
+   "name": "Mobiq Fields Painting BS",
+   "why": "WeightingFieldMutation is not defined"
   },
   {
-   "name": "TM Plane",
-   "why": "variation not available: plane_wf; variation not available: arctruchet; variation not available: isosfplot3d_wf"
+   "name": "Pell-Mell BS",
+   "why": "WeightingFieldType is not defined"
   },
   {
-   "name": "Wrap into SubFlame",
-   "why": "subflame not supported"
+   "name": "Snarly2 BS",
+   "why": "WeightingFieldMutation is not defined"
   },
   {
-   "name": "Yummy Gnarls BS",
-   "why": "variation not available: polarplot3d_wf"
+   "name": "Suzi at the Circus in a Field - BS",
+   "why": "WeightingFieldType is not defined"
   }
  ]
 }

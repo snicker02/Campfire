@@ -3,7 +3,10 @@
 // Ported from RunRandomScriptRandomFlameGenerator / RandomFlameGeneratorSampler,
 // JWildfire (C) Andreas Maschke, GNU LGPL 2.1 or later.
 import { SCRIPTS } from './generated.js';
-import { Flame, XForm, VariationFuncList, XFormTransformService as T, toModel } from './scriptapi.js';
+import { Flame, XForm, VariationFuncList, XFormTransformService as T, toModel, __setRandomFlameGenerators } from './scriptapi.js';
+import { CLASSES as RANDGEN } from '../randgen/generated.js';
+// scripts may ask JWildfire's random generators for a flame (AllRandomFlameGenerator)
+__setRandomFlameGenerators(RANDGEN);
 import { randomPalette, flameQuality, sampleAttractor } from '../random.js';
 import { is3dProjectionRequired } from '../flame.js';
 
@@ -96,7 +99,7 @@ export function runScript(name) {
 }
 
 // how much of the current view the flame covers (2D views only; 3D cameras are trusted)
-function inViewFraction(f) {
+export function inViewFraction(f) {
   if (is3dProjectionRequired(f) || f.layers.length !== 1) return 1;
   const s = sampleAttractor(f, 8000);
   if (!s || !s.n) return 0;

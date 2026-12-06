@@ -1,0 +1,213 @@
+/* ScriptInfo
+author="Brad Stefanov" category="Randomizer"
+info="Script from a scratch flame "
+*/
+import org.jwildfire.create.tina.base.Flame;
+import org.jwildfire.create.tina.base.XForm;
+import org.jwildfire.create.tina.palette.RGBPalette;
+import org.jwildfire.create.tina.script.ScriptRunnerEnvironment;
+import org.jwildfire.create.tina.transform.XFormTransformService;
+import org.jwildfire.create.tina.base.Layer;
+import org.jwildfire.create.tina.variation.VariationFunc;
+import org.jwildfire.create.tina.variation.VariationFuncList;
+import org.jwildfire.create.tina.mutagen.RandomGradientMutation;
+import org.jwildfire.create.tina.transform.XFormTransformService;
+
+public void run(ScriptRunnerEnvironment pEnv) throws Exception {
+  // create a new flame
+  Flame flame=new Flame();  flame.getLayers().clear(); // get rid of the default layer because we create all layers by ourselves  // set the flame main attributes
+  flame.setCamRoll(0);
+  flame.setCamPitch(0);
+  flame.setCamYaw(0);
+  flame.setCamPerspective(0);
+  flame.setWidth(423);
+  flame.setHeight(317);
+  flame.setPixelsPerUnit(26.42716221);
+  flame.setCamZoom(1);
+  // create layer 1
+  {
+    Layer layer = new Layer();
+    flame.getLayers().add(layer);
+    layer.setWeight(1);
+    layer.setVisible(true);
+    // create a random gradient
+    new RandomGradientMutation().execute(layer);
+    // create transform 1
+    {
+      XForm xForm = new XForm();
+      layer.getXForms().add(xForm);
+      xForm.setWeight(0.5);
+      xForm.setColor(0.90808769);
+      xForm.setColorSymmetry(0);
+
+      xForm.setCoeff00(0.08814517); // a
+      xForm.setCoeff10(-0.40098765); // b
+      xForm.setCoeff20(0.12530954); // e
+      xForm.setCoeff01(0.40098765); // c
+      xForm.setCoeff11(0.08814517); // d
+      xForm.setCoeff21(-1.20834204); // f
+
+      xForm.setPostCoeff00(1.39149784);
+      xForm.setPostCoeff10(-6.47472869);
+      xForm.setPostCoeff01(6.47472869);
+      xForm.setPostCoeff11(1.39149784);
+      xForm.setPostCoeff20(-2.26452248);
+      xForm.setPostCoeff21(-0.66235045);
+
+      // variation 1
+      {
+        VariationFunc varFunc=VariationFuncList.getVariationFuncInstance("line", true);
+        varFunc.setParameter("delta", 2.14);
+        varFunc.setParameter("phi", 2.24);
+        xForm.addVariation(1.468, varFunc);
+      }
+      // variation 2
+      xForm.addVariation(0.44, VariationFuncList.getVariationFuncInstance("bubble", true));
+      // random affine transforms (uncomment to play around)
+         XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, false);
+         XFormTransformService.rotate(xForm, 360.0*Math.random(), false);
+         XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), false);
+      // random affine post transforms (uncomment to play around)
+         XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, true);
+         XFormTransformService.rotate(xForm, 360.0*Math.random(), true);
+         XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), true);
+    }
+    // create transform 2
+    {
+      XForm xForm = new XForm();
+      layer.getXForms().add(xForm);
+      xForm.setWeight(0.5);
+      xForm.setColor(0.6345878);
+      xForm.setColorSymmetry(0);
+
+      xForm.setCoeff00(0.04143526); // a
+      xForm.setCoeff10(-0.00645983); // b
+      xForm.setCoeff20(-0.28642182); // e
+      xForm.setCoeff01(0.00645983); // c
+      xForm.setCoeff11(0.04143526); // d
+      xForm.setCoeff21(0.7339559); // f
+
+      xForm.setPostCoeff00(1.39149784);
+      xForm.setPostCoeff10(-6.47472869);
+      xForm.setPostCoeff01(6.47472869);
+      xForm.setPostCoeff11(1.39149784);
+      xForm.setPostCoeff20(-2.26452248);
+      xForm.setPostCoeff21(-0.66235045);
+
+      // variation 1
+      {
+        VariationFunc varFunc=VariationFuncList.getVariationFuncInstance("pdj", true);
+        varFunc.setParameter("a", 1);
+        varFunc.setParameter("b", 2);
+        varFunc.setParameter("c", 3);
+        varFunc.setParameter("d", 4);
+        xForm.addVariation(1.468, varFunc);
+      }
+      // variation 2
+      xForm.addVariation(0.44, VariationFuncList.getVariationFuncInstance("bubble", true));
+      // random affine transforms (uncomment to play around)
+         XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, false);
+         XFormTransformService.rotate(xForm, 360.0*Math.random(), false);
+         XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), false);
+      // random affine post transforms (uncomment to play around)
+         XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, true);
+         XFormTransformService.rotate(xForm, 360.0*Math.random(), true);
+         XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), true);
+    }
+    // create transform 3
+    {
+      XForm xForm = new XForm();
+      layer.getXForms().add(xForm);
+      xForm.setWeight(0.5);
+      xForm.setColor(0.33393784);
+      xForm.setColorSymmetry(0);
+
+      xForm.setCoeff00(0.04143526); // a
+      xForm.setCoeff10(-0.00645983); // b
+      xForm.setCoeff20(0.9308709); // e
+      xForm.setCoeff01(0.00645983); // c
+      xForm.setCoeff11(0.04143526); // d
+      xForm.setCoeff21(0.40278068); // f
+
+      xForm.setPostCoeff00(0.69503184);
+      xForm.setPostCoeff10(-3.23402774);
+      xForm.setPostCoeff01(3.23402774);
+      xForm.setPostCoeff11(0.69503184);
+      xForm.setPostCoeff20(4.7080586);
+      xForm.setPostCoeff21(-1.50371453);
+
+      // variation 1
+      {
+        VariationFunc varFunc=VariationFuncList.getVariationFuncInstance("pdj", true);
+        varFunc.setParameter("a", 1);
+        varFunc.setParameter("b", 2);
+        varFunc.setParameter("c", 3);
+        varFunc.setParameter("d", 4);
+        xForm.addVariation(1.468, varFunc);
+      }
+      // variation 2
+      xForm.addVariation(0.44, VariationFuncList.getVariationFuncInstance("bubble", true));
+      // random affine transforms (uncomment to play around)
+      //   XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, false);
+      //   XFormTransformService.rotate(xForm, 360.0*Math.random(), false);
+      //   XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), false);
+      // random affine post transforms (uncomment to play around)
+      //   XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, true);
+      //   XFormTransformService.rotate(xForm, 360.0*Math.random(), true);
+      //   XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), true);
+    }
+    // create transform 4
+    {
+      XForm xForm = new XForm();
+      layer.getXForms().add(xForm);
+      xForm.setWeight(0.5);
+      xForm.setColor(0.1421023);
+      xForm.setColorSymmetry(0);
+
+      xForm.setCoeff00(0.04143526); // a
+      xForm.setCoeff10(-0.00645983); // b
+      xForm.setCoeff20(0.9308709); // e
+      xForm.setCoeff01(0.00645983); // c
+      xForm.setCoeff11(0.04143526); // d
+      xForm.setCoeff21(0.40278068); // f
+
+      xForm.setPostCoeff00(2.45850463);
+      xForm.setPostCoeff10(0.05762027);
+      xForm.setPostCoeff01(-0.05762027);
+      xForm.setPostCoeff11(2.45850463);
+      xForm.setPostCoeff20(1.08303249);
+      xForm.setPostCoeff21(-4.59169973);
+
+      // variation 1
+      {
+        VariationFunc varFunc=VariationFuncList.getVariationFuncInstance("pdj", true);
+        varFunc.setParameter("a", 1);
+        varFunc.setParameter("b", 2);
+        varFunc.setParameter("c", 3);
+        varFunc.setParameter("d", 4);
+        xForm.addVariation(1.468, varFunc);
+      }
+      // variation 2
+      xForm.addVariation(0.44, VariationFuncList.getVariationFuncInstance("bubble", true));
+      // random affine transforms (uncomment to play around)
+      //   XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, false);
+      //   XFormTransformService.rotate(xForm, 360.0*Math.random(), false);
+      //   XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), false);
+      // random affine post transforms (uncomment to play around)
+      //   XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, true);
+      //   XFormTransformService.rotate(xForm, 360.0*Math.random(), true);
+      //   XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), true);
+    }
+  }
+  // Either update the currently selected flame (to not need to create a new thumbnail
+  // in the thumbnail ribbon after each run of the script...
+  Flame selFlame = pEnv.getCurrFlame();
+  if(selFlame!=null) {
+    selFlame.assign(flame);
+    pEnv.refreshUI();
+  }
+  // ...or load the flame in the editor and refresh the UI
+  else {
+    pEnv.setCurrFlame(flame);
+  }
+}

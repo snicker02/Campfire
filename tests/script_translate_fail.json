@@ -8,10 +8,6 @@
   "uses dialogs / script params (skipped by JWildfire too)"
  ],
  [
-  "HypertilePoincare_Rev2.jwfscript",
-  "uses dialogs / script params (skipped by JWildfire too)"
- ],
- [
   "LU-Choose-Lumiere-.jwfscript",
   "uses dialogs / script params (skipped by JWildfire too)"
  ],
@@ -21,34 +17,6 @@
  ],
  [
   "LU-ChooseJS2-Lumiere-.jwfscript",
-  "uses dialogs / script params (skipped by JWildfire too)"
- ],
- [
-  "Oily_Juliascope_Rev1.jwfscript",
-  "uses dialogs / script params (skipped by JWildfire too)"
- ],
- [
-  "Oily_Rev3.jwfscript",
-  "uses dialogs / script params (skipped by JWildfire too)"
- ],
- [
-  "Plastic.jwfscript",
-  "uses dialogs / script params (skipped by JWildfire too)"
- ],
- [
-  "SphericalCross_Rev2.jwfscript",
-  "uses dialogs / script params (skipped by JWildfire too)"
- ],
- [
-  "SuperSusan_Rev1.jwfscript",
-  "uses dialogs / script params (skipped by JWildfire too)"
- ],
- [
-  "Textured_Cylinders_Rev01_by_MH.jwfscript",
-  "uses dialogs / script params (skipped by JWildfire too)"
- ],
- [
-  "TomsSpiralSpiral_Rev3.jwfscript",
   "uses dialogs / script params (skipped by JWildfire too)"
  ],
  [

@@ -1,0 +1,642 @@
+/* ScriptInfo
+name = Manhattan BS
+author = Brad Stefanov" 
+category = Randomizer"
+info="Randomizes a flame by Brad Stefanov that uses layers"
+*/
+
+import org.jwildfire.create.tina.base.Flame;
+import org.jwildfire.create.tina.base.XForm;
+import org.jwildfire.create.tina.palette.RGBPalette;
+import org.jwildfire.create.tina.script.ScriptRunnerEnvironment;
+import org.jwildfire.create.tina.transform.XFormTransformService;
+import org.jwildfire.create.tina.base.Layer;
+import org.jwildfire.create.tina.base.DrawMode;
+import org.jwildfire.create.tina.base.ColorType;
+import org.jwildfire.create.tina.variation.Variation;
+import org.jwildfire.create.tina.variation.VariationFunc;
+import org.jwildfire.create.tina.variation.VariationFuncList;
+import org.jwildfire.create.tina.mutagen.RandomGradientMutation;
+import org.jwildfire.create.tina.transform.XFormTransformService;
+import org.jwildfire.create.tina.base.EditPlane;
+
+public void run(ScriptRunnerEnvironment pEnv) throws Exception {
+  // create a new flame
+  Flame flame=new Flame();
+  flame.getLayers().clear(); // get rid of the default layer because we create all layers by ourselves
+  // set the flame main attributes
+  flame.setCamRoll(0);
+  flame.setCentreX(0);
+  flame.setCentreY(0);
+  flame.setCamPitch(0);
+  flame.setCamYaw(0);
+  flame.setCamBank(0);
+  flame.setCamPerspective(0);
+  flame.setWidth(800);
+  flame.setHeight(600);
+  flame.setPixelsPerUnit(109.6);
+  flame.setCamZoom(1);
+  flame.setBGTransparency(false);
+  // Uncomment setBrightness or setGamma if essential for the flame
+  // flame.setBrightness(4.0);
+  // flame.setGamma(4.0);
+  flame.setWhiteLevel(130);
+  flame.setName("Manhattan BS script by Brad Stefanov"); 
+  flame.setPreserveZ(false);
+  // create layer 1
+  {
+    Layer layer = new Layer();
+    flame.getLayers().add(layer);
+    layer.setWeight(1);
+    layer.setDensity(1);
+    layer.setVisible(true);
+    // create a random gradient
+    new RandomGradientMutation().execute(layer);
+    // create xform 1
+    {
+      XForm xForm = new XForm();
+      layer.getXForms().add(xForm);
+      xForm.setWeight(54.8);
+      xForm.setColor(0);
+      xForm.setColorSymmetry(0);
+      xForm.setDrawMode(DrawMode.NORMAL);
+      xForm.setMaterial(0);
+      xForm.setMaterialSpeed(0);
+
+      xForm.setCoeff00(0.0000000000000001); // a
+      xForm.setCoeff10(1.0); // b
+      xForm.setCoeff20(0.10296258); // e
+      xForm.setCoeff01(-1.0); // c
+      xForm.setCoeff11(0.0000000000000001); // d
+      xForm.setCoeff21(0.02745669); // f
+
+      xForm.setPostCoeff00(0.0000000000000001);
+      xForm.setPostCoeff10(1.02530483);
+      xForm.setPostCoeff01(-1.02530483);
+      xForm.setPostCoeff11(0.0000000000000001);
+      xForm.setPostCoeff20(0.0);
+      xForm.setPostCoeff21(0.0);
+
+      xForm.setWeightingFieldType(org.jwildfire.create.tina.base.weightingfield.WeightingFieldType.CELLULAR_NOISE);
+      xForm.setWeightingFieldInput(org.jwildfire.create.tina.base.weightingfield.WeightingFieldInputType.AFFINE);
+      xForm.setWeightingFieldColorIntensity(0);
+      xForm.setWeightingFieldVarAmountIntensity(0.1*Math.random());
+      xForm.setWeightingFieldVarParam1Intensity(0);
+      xForm.setWeightingFieldVarParam1VarName("");
+      xForm.setWeightingFieldVarParam1ParamName("");
+      xForm.setWeightingFieldVarParam2Intensity(0);
+      xForm.setWeightingFieldVarParam2VarName("");
+      xForm.setWeightingFieldVarParam2ParamName("");
+      xForm.setWeightingFieldVarParam3Intensity(0);
+      xForm.setWeightingFieldVarParam3VarName("");
+      xForm.setWeightingFieldVarParam3ParamName("");
+      xForm.setWeightingFieldJitterIntensity(0);
+      xForm.setWeightingFieldNoiseSeed((int) (Math.random() * 32145.0 + 2.5));
+      xForm.setWeightingFieldNoiseFrequency(0.3*Math.random());
+      xForm.setWeightingFieldCellularNoiseReturnType(org.jwildfire.create.tina.base.weightingfield.CellularNoiseReturnType.CELL_VALUE);
+      xForm.setWeightingFieldCellularNoiseDistanceFunction(org.jwildfire.create.tina.base.weightingfield.CellularNoiseDistanceFunction.MANHATTAN);
+
+      // variation 1
+      xForm.addVariation(1, VariationFuncList.getVariationFuncInstance("linear3D", true));
+      // set default edit plane
+      flame.setEditPlane(EditPlane.XY);
+      // random affine transforms (uncomment to play around)
+       XFormTransformService.scale(xForm, 1.0-Math.random()*0.005, true, true, false);
+      //   XFormTransformService.rotate(xForm, 360.0*Math.random(), false);
+         XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), false);
+      // random affine post transforms (uncomment to play around)
+      //   XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, true);
+      //   XFormTransformService.rotate(xForm, 360.0*Math.random(), true);
+         XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), true);
+    }
+    // create xform 2
+    {
+      XForm xForm = new XForm();
+      layer.getXForms().add(xForm);
+      xForm.setWeight(0.5);
+      xForm.setColor(0);
+      xForm.setColorSymmetry(0);
+      xForm.setDrawMode(DrawMode.NORMAL);
+      xForm.setMaterial(0);
+      xForm.setMaterialSpeed(0);
+
+      xForm.setCoeff00(1); // a
+      xForm.setCoeff10(0); // b
+      xForm.setCoeff20(0); // e
+      xForm.setCoeff01(0); // c
+      xForm.setCoeff11(1); // d
+      xForm.setCoeff21(0); // f
+
+      xForm.setPostCoeff00(1);
+      xForm.setPostCoeff10(0);
+      xForm.setPostCoeff01(0);
+      xForm.setPostCoeff11(1);
+      xForm.setPostCoeff20(0);
+      xForm.setPostCoeff21(0);
+
+      // variation 1
+      {
+        VariationFunc varFunc=VariationFuncList.getVariationFuncInstance("nBlur", true);
+        varFunc.setParameter("numEdges", 4);
+        varFunc.setParameter("numStripes", 0);
+        varFunc.setParameter("ratioStripes", 1);
+        varFunc.setParameter("ratioHole", 0.984);
+        varFunc.setParameter("circumCircle", 0);
+        varFunc.setParameter("adjustToLinear", 1);
+        varFunc.setParameter("equalBlur", 1);
+        varFunc.setParameter("exactCalc", 0);
+        varFunc.setParameter("highlightEdges", 1);
+        xForm.addVariation(1, varFunc);
+      }
+      // set default edit plane
+      flame.setEditPlane(EditPlane.XY);
+      // random affine transforms (uncomment to play around)
+      //   XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, false);
+      //   XFormTransformService.rotate(xForm, 360.0*Math.random(), false);
+      //   XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), false);
+      // random affine post transforms (uncomment to play around)
+         XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, true);
+         XFormTransformService.rotate(xForm, 360.0*Math.random(), true);
+         XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), true);
+    }
+  }
+    // create layer 2
+  {
+    Layer layer = new Layer();
+    flame.getLayers().add(layer);
+    layer.setWeight(1);
+    layer.setDensity(1);
+    layer.setVisible(true);
+    // create a random gradient
+    new RandomGradientMutation().execute(layer);
+    // create xform 1
+    {
+      XForm xForm = new XForm();
+      layer.getXForms().add(xForm);
+      xForm.setWeight(54.8);
+      xForm.setColor(0);
+      xForm.setColorSymmetry(0);
+      xForm.setDrawMode(DrawMode.NORMAL);
+      xForm.setMaterial(0);
+      xForm.setMaterialSpeed(0);
+
+      xForm.setCoeff00(0.0000000000000001); // a
+      xForm.setCoeff10(1.0); // b
+      xForm.setCoeff20(0.10296258); // e
+      xForm.setCoeff01(-1.0); // c
+      xForm.setCoeff11(0.0000000000000001); // d
+      xForm.setCoeff21(0.02745669); // f
+
+      xForm.setPostCoeff00(0.0000000000000001);
+      xForm.setPostCoeff10(1.02530483);
+      xForm.setPostCoeff01(-1.02530483);
+      xForm.setPostCoeff11(0.0000000000000001);
+      xForm.setPostCoeff20(0.0);
+      xForm.setPostCoeff21(0.0);
+
+      xForm.setWeightingFieldType(org.jwildfire.create.tina.base.weightingfield.WeightingFieldType.CELLULAR_NOISE);
+      xForm.setWeightingFieldInput(org.jwildfire.create.tina.base.weightingfield.WeightingFieldInputType.AFFINE);
+      xForm.setWeightingFieldColorIntensity(0);
+      xForm.setWeightingFieldVarAmountIntensity(0.1*Math.random());
+      xForm.setWeightingFieldVarParam1Intensity(0);
+      xForm.setWeightingFieldVarParam1VarName("");
+      xForm.setWeightingFieldVarParam1ParamName("");
+      xForm.setWeightingFieldVarParam2Intensity(0);
+      xForm.setWeightingFieldVarParam2VarName("");
+      xForm.setWeightingFieldVarParam2ParamName("");
+      xForm.setWeightingFieldVarParam3Intensity(0);
+      xForm.setWeightingFieldVarParam3VarName("");
+      xForm.setWeightingFieldVarParam3ParamName("");
+      xForm.setWeightingFieldJitterIntensity(0);
+      xForm.setWeightingFieldNoiseSeed((int) (Math.random() * 32145.0 + 2.5));
+      xForm.setWeightingFieldNoiseFrequency(0.3*Math.random());
+      xForm.setWeightingFieldCellularNoiseReturnType(org.jwildfire.create.tina.base.weightingfield.CellularNoiseReturnType.CELL_VALUE);
+      xForm.setWeightingFieldCellularNoiseDistanceFunction(org.jwildfire.create.tina.base.weightingfield.CellularNoiseDistanceFunction.MANHATTAN);
+
+      // variation 1
+      xForm.addVariation(1, VariationFuncList.getVariationFuncInstance("linear3D", true));
+      // set default edit plane
+      flame.setEditPlane(EditPlane.XY);
+      // random affine transforms (uncomment to play around)
+         XFormTransformService.scale(xForm, 1.0-Math.random()*0.005, true, true, false);
+      //   XFormTransformService.rotate(xForm, 360.0*Math.random(), false);
+         XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), false);
+      // random affine post transforms (uncomment to play around)
+      //   XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, true);
+      //   XFormTransformService.rotate(xForm, 360.0*Math.random(), true);
+         XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), true);
+    }
+    // create xform 2
+    {
+      XForm xForm = new XForm();
+      layer.getXForms().add(xForm);
+      xForm.setWeight(0.5);
+      xForm.setColor(0);
+      xForm.setColorSymmetry(0);
+      xForm.setDrawMode(DrawMode.NORMAL);
+      xForm.setMaterial(0);
+      xForm.setMaterialSpeed(0);
+
+      xForm.setCoeff00(1); // a
+      xForm.setCoeff10(0); // b
+      xForm.setCoeff20(0); // e
+      xForm.setCoeff01(0); // c
+      xForm.setCoeff11(1); // d
+      xForm.setCoeff21(0); // f
+
+      xForm.setPostCoeff00(1);
+      xForm.setPostCoeff10(0);
+      xForm.setPostCoeff01(0);
+      xForm.setPostCoeff11(1);
+      xForm.setPostCoeff20(0);
+      xForm.setPostCoeff21(0);
+
+      // variation 1
+      {
+        VariationFunc varFunc=VariationFuncList.getVariationFuncInstance("nBlur", true);
+        varFunc.setParameter("numEdges", 4);
+        varFunc.setParameter("numStripes", 0);
+        varFunc.setParameter("ratioStripes", 1);
+        varFunc.setParameter("ratioHole", 0.984);
+        varFunc.setParameter("circumCircle", 0);
+        varFunc.setParameter("adjustToLinear", 1);
+        varFunc.setParameter("equalBlur", 1);
+        varFunc.setParameter("exactCalc", 0);
+        varFunc.setParameter("highlightEdges", 1);
+        xForm.addVariation(1, varFunc);
+      }
+      // set default edit plane
+      flame.setEditPlane(EditPlane.XY);
+      // random affine transforms (uncomment to play around)
+      //   XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, false);
+      //   XFormTransformService.rotate(xForm, 360.0*Math.random(), false);
+      //   XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), false);
+      // random affine post transforms (uncomment to play around)
+         XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, true);
+         XFormTransformService.rotate(xForm, 360.0*Math.random(), true);
+         XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), true);
+    }
+  }
+      // create layer 3
+  {
+    Layer layer = new Layer();
+    flame.getLayers().add(layer);
+    layer.setWeight(1);
+    layer.setDensity(1);
+    layer.setVisible(true);
+    // create a random gradient
+    new RandomGradientMutation().execute(layer);
+    // create xform 1
+    {
+      XForm xForm = new XForm();
+      layer.getXForms().add(xForm);
+      xForm.setWeight(54.8);
+      xForm.setColor(0);
+      xForm.setColorSymmetry(0);
+      xForm.setDrawMode(DrawMode.NORMAL);
+      xForm.setMaterial(0);
+      xForm.setMaterialSpeed(0);
+
+      xForm.setCoeff00(0.0000000000000001); // a
+      xForm.setCoeff10(1.0); // b
+      xForm.setCoeff20(0.10296258); // e
+      xForm.setCoeff01(-1.0); // c
+      xForm.setCoeff11(0.0000000000000001); // d
+      xForm.setCoeff21(0.02745669); // f
+
+      xForm.setPostCoeff00(0.0000000000000001);
+      xForm.setPostCoeff10(1.02530483);
+      xForm.setPostCoeff01(-1.02530483);
+      xForm.setPostCoeff11(0.0000000000000001);
+      xForm.setPostCoeff20(0.0);
+      xForm.setPostCoeff21(0.0);
+
+      xForm.setWeightingFieldType(org.jwildfire.create.tina.base.weightingfield.WeightingFieldType.CELLULAR_NOISE);
+      xForm.setWeightingFieldInput(org.jwildfire.create.tina.base.weightingfield.WeightingFieldInputType.AFFINE);
+      xForm.setWeightingFieldColorIntensity(0);
+      xForm.setWeightingFieldVarAmountIntensity(0.1*Math.random());
+      xForm.setWeightingFieldVarParam1Intensity(0);
+      xForm.setWeightingFieldVarParam1VarName("");
+      xForm.setWeightingFieldVarParam1ParamName("");
+      xForm.setWeightingFieldVarParam2Intensity(0);
+      xForm.setWeightingFieldVarParam2VarName("");
+      xForm.setWeightingFieldVarParam2ParamName("");
+      xForm.setWeightingFieldVarParam3Intensity(0);
+      xForm.setWeightingFieldVarParam3VarName("");
+      xForm.setWeightingFieldVarParam3ParamName("");
+      xForm.setWeightingFieldJitterIntensity(0);
+      xForm.setWeightingFieldNoiseSeed((int) (Math.random() * 32145.0 + 2.5));
+      xForm.setWeightingFieldNoiseFrequency(0.3*Math.random());
+      xForm.setWeightingFieldCellularNoiseReturnType(org.jwildfire.create.tina.base.weightingfield.CellularNoiseReturnType.CELL_VALUE);
+      xForm.setWeightingFieldCellularNoiseDistanceFunction(org.jwildfire.create.tina.base.weightingfield.CellularNoiseDistanceFunction.MANHATTAN);
+
+      // variation 1
+      xForm.addVariation(1, VariationFuncList.getVariationFuncInstance("linear3D", true));
+      // set default edit plane
+      flame.setEditPlane(EditPlane.XY);
+      // random affine transforms (uncomment to play around)
+         XFormTransformService.scale(xForm, 1.0-Math.random()*0.005, true, true, false);
+      //   XFormTransformService.rotate(xForm, 360.0*Math.random(), false);
+         XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), false);
+      // random affine post transforms (uncomment to play around)
+      //   XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, true);
+      //   XFormTransformService.rotate(xForm, 360.0*Math.random(), true);
+         XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), true);
+    }
+    // create xform 2
+    {
+      XForm xForm = new XForm();
+      layer.getXForms().add(xForm);
+      xForm.setWeight(0.5);
+      xForm.setColor(0);
+      xForm.setColorSymmetry(0);
+      xForm.setDrawMode(DrawMode.NORMAL);
+      xForm.setMaterial(0);
+      xForm.setMaterialSpeed(0);
+
+      xForm.setCoeff00(1); // a
+      xForm.setCoeff10(0); // b
+      xForm.setCoeff20(0); // e
+      xForm.setCoeff01(0); // c
+      xForm.setCoeff11(1); // d
+      xForm.setCoeff21(0); // f
+
+      xForm.setPostCoeff00(1);
+      xForm.setPostCoeff10(0);
+      xForm.setPostCoeff01(0);
+      xForm.setPostCoeff11(1);
+      xForm.setPostCoeff20(0);
+      xForm.setPostCoeff21(0);
+
+      // variation 1
+      {
+        VariationFunc varFunc=VariationFuncList.getVariationFuncInstance("nBlur", true);
+        varFunc.setParameter("numEdges", 4);
+        varFunc.setParameter("numStripes", 0);
+        varFunc.setParameter("ratioStripes", 1);
+        varFunc.setParameter("ratioHole", 0.984);
+        varFunc.setParameter("circumCircle", 0);
+        varFunc.setParameter("adjustToLinear", 1);
+        varFunc.setParameter("equalBlur", 1);
+        varFunc.setParameter("exactCalc", 0);
+        varFunc.setParameter("highlightEdges", 1);
+        xForm.addVariation(1, varFunc);
+      }
+      // set default edit plane
+      flame.setEditPlane(EditPlane.XY);
+      // random affine transforms (uncomment to play around)
+      //   XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, false);
+      //   XFormTransformService.rotate(xForm, 360.0*Math.random(), false);
+      //   XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), false);
+      // random affine post transforms (uncomment to play around)
+         XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, true);
+         XFormTransformService.rotate(xForm, 360.0*Math.random(), true);
+         XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), true);
+    }
+  }
+      // create layer 4
+  {
+    Layer layer = new Layer();
+    flame.getLayers().add(layer);
+    layer.setWeight(1);
+    layer.setDensity(1);
+    layer.setVisible(true);
+    // create a random gradient
+    new RandomGradientMutation().execute(layer);
+    // create xform 1
+    {
+      XForm xForm = new XForm();
+      layer.getXForms().add(xForm);
+      xForm.setWeight(54.8);
+      xForm.setColor(0);
+      xForm.setColorSymmetry(0);
+      xForm.setDrawMode(DrawMode.NORMAL);
+      xForm.setMaterial(0);
+      xForm.setMaterialSpeed(0);
+
+      xForm.setCoeff00(0.0000000000000001); // a
+      xForm.setCoeff10(1.0); // b
+      xForm.setCoeff20(0.10296258); // e
+      xForm.setCoeff01(-1.0); // c
+      xForm.setCoeff11(0.0000000000000001); // d
+      xForm.setCoeff21(0.02745669); // f
+
+      xForm.setPostCoeff00(0.0000000000000001);
+      xForm.setPostCoeff10(1.02530483);
+      xForm.setPostCoeff01(-1.02530483);
+      xForm.setPostCoeff11(0.0000000000000001);
+      xForm.setPostCoeff20(0.0);
+      xForm.setPostCoeff21(0.0);
+
+      xForm.setWeightingFieldType(org.jwildfire.create.tina.base.weightingfield.WeightingFieldType.CELLULAR_NOISE);
+      xForm.setWeightingFieldInput(org.jwildfire.create.tina.base.weightingfield.WeightingFieldInputType.AFFINE);
+      xForm.setWeightingFieldColorIntensity(0);
+      xForm.setWeightingFieldVarAmountIntensity(0.1*Math.random());
+      xForm.setWeightingFieldVarParam1Intensity(0);
+      xForm.setWeightingFieldVarParam1VarName("");
+      xForm.setWeightingFieldVarParam1ParamName("");
+      xForm.setWeightingFieldVarParam2Intensity(0);
+      xForm.setWeightingFieldVarParam2VarName("");
+      xForm.setWeightingFieldVarParam2ParamName("");
+      xForm.setWeightingFieldVarParam3Intensity(0);
+      xForm.setWeightingFieldVarParam3VarName("");
+      xForm.setWeightingFieldVarParam3ParamName("");
+      xForm.setWeightingFieldJitterIntensity(0);
+      xForm.setWeightingFieldNoiseSeed((int) (Math.random() * 32145.0 + 2.5));
+      xForm.setWeightingFieldNoiseFrequency(0.3*Math.random());
+      xForm.setWeightingFieldCellularNoiseReturnType(org.jwildfire.create.tina.base.weightingfield.CellularNoiseReturnType.CELL_VALUE);
+      xForm.setWeightingFieldCellularNoiseDistanceFunction(org.jwildfire.create.tina.base.weightingfield.CellularNoiseDistanceFunction.MANHATTAN);
+
+      // variation 1
+      xForm.addVariation(1, VariationFuncList.getVariationFuncInstance("linear3D", true));
+      // set default edit plane
+      flame.setEditPlane(EditPlane.XY);
+      // random affine transforms (uncomment to play around)
+         XFormTransformService.scale(xForm, 1.0-Math.random()*0.005, true, true, false);
+      //   XFormTransformService.rotate(xForm, 360.0*Math.random(), false);
+         XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), false);
+      // random affine post transforms (uncomment to play around)
+      //   XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, true);
+      //   XFormTransformService.rotate(xForm, 360.0*Math.random(), true);
+         XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), true);
+    }
+    // create xform 2
+    {
+      XForm xForm = new XForm();
+      layer.getXForms().add(xForm);
+      xForm.setWeight(0.5);
+      xForm.setColor(0);
+      xForm.setColorSymmetry(0);
+      xForm.setDrawMode(DrawMode.NORMAL);
+      xForm.setMaterial(0);
+      xForm.setMaterialSpeed(0);
+
+      xForm.setCoeff00(1); // a
+      xForm.setCoeff10(0); // b
+      xForm.setCoeff20(0); // e
+      xForm.setCoeff01(0); // c
+      xForm.setCoeff11(1); // d
+      xForm.setCoeff21(0); // f
+
+      xForm.setPostCoeff00(1);
+      xForm.setPostCoeff10(0);
+      xForm.setPostCoeff01(0);
+      xForm.setPostCoeff11(1);
+      xForm.setPostCoeff20(0);
+      xForm.setPostCoeff21(0);
+
+      // variation 1
+      {
+        VariationFunc varFunc=VariationFuncList.getVariationFuncInstance("nBlur", true);
+        varFunc.setParameter("numEdges", 4);
+        varFunc.setParameter("numStripes", 0);
+        varFunc.setParameter("ratioStripes", 1);
+        varFunc.setParameter("ratioHole", 0.984);
+        varFunc.setParameter("circumCircle", 0);
+        varFunc.setParameter("adjustToLinear", 1);
+        varFunc.setParameter("equalBlur", 1);
+        varFunc.setParameter("exactCalc", 0);
+        varFunc.setParameter("highlightEdges", 1);
+        xForm.addVariation(1, varFunc);
+      }
+      // set default edit plane
+      flame.setEditPlane(EditPlane.XY);
+      // random affine transforms (uncomment to play around)
+      //   XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, false);
+      //   XFormTransformService.rotate(xForm, 360.0*Math.random(), false);
+      //   XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), false);
+      // random affine post transforms (uncomment to play around)
+         XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, true);
+         XFormTransformService.rotate(xForm, 360.0*Math.random(), true);
+         XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), true);
+    }
+  }
+      // create layer 5
+  {
+    Layer layer = new Layer();
+    flame.getLayers().add(layer);
+    layer.setWeight(1);
+    layer.setDensity(1);
+    layer.setVisible(true);
+    // create a random gradient
+    new RandomGradientMutation().execute(layer);
+    // create xform 1
+    {
+      XForm xForm = new XForm();
+      layer.getXForms().add(xForm);
+      xForm.setWeight(54.8);
+      xForm.setColor(0);
+      xForm.setColorSymmetry(0);
+      xForm.setDrawMode(DrawMode.NORMAL);
+      xForm.setMaterial(0);
+      xForm.setMaterialSpeed(0);
+
+      xForm.setCoeff00(0.0000000000000001); // a
+      xForm.setCoeff10(1.0); // b
+      xForm.setCoeff20(0.10296258); // e
+      xForm.setCoeff01(-1.0); // c
+      xForm.setCoeff11(0.0000000000000001); // d
+      xForm.setCoeff21(0.02745669); // f
+
+      xForm.setPostCoeff00(0.0000000000000001);
+      xForm.setPostCoeff10(1.02530483);
+      xForm.setPostCoeff01(-1.02530483);
+      xForm.setPostCoeff11(0.0000000000000001);
+      xForm.setPostCoeff20(0.0);
+      xForm.setPostCoeff21(0.0);
+
+      xForm.setWeightingFieldType(org.jwildfire.create.tina.base.weightingfield.WeightingFieldType.CELLULAR_NOISE);
+      xForm.setWeightingFieldInput(org.jwildfire.create.tina.base.weightingfield.WeightingFieldInputType.AFFINE);
+      xForm.setWeightingFieldColorIntensity(0);
+      xForm.setWeightingFieldVarAmountIntensity(0.1*Math.random());
+      xForm.setWeightingFieldVarParam1Intensity(0);
+      xForm.setWeightingFieldVarParam1VarName("");
+      xForm.setWeightingFieldVarParam1ParamName("");
+      xForm.setWeightingFieldVarParam2Intensity(0);
+      xForm.setWeightingFieldVarParam2VarName("");
+      xForm.setWeightingFieldVarParam2ParamName("");
+      xForm.setWeightingFieldVarParam3Intensity(0);
+      xForm.setWeightingFieldVarParam3VarName("");
+      xForm.setWeightingFieldVarParam3ParamName("");
+      xForm.setWeightingFieldJitterIntensity(0);
+      xForm.setWeightingFieldNoiseSeed((int) (Math.random() * 32145.0 + 2.5));
+      xForm.setWeightingFieldNoiseFrequency(0.3*Math.random());
+      xForm.setWeightingFieldCellularNoiseReturnType(org.jwildfire.create.tina.base.weightingfield.CellularNoiseReturnType.CELL_VALUE);
+      xForm.setWeightingFieldCellularNoiseDistanceFunction(org.jwildfire.create.tina.base.weightingfield.CellularNoiseDistanceFunction.MANHATTAN);
+
+      // variation 1
+      xForm.addVariation(1, VariationFuncList.getVariationFuncInstance("linear3D", true));
+      // set default edit plane
+      flame.setEditPlane(EditPlane.XY);
+      // random affine transforms (uncomment to play around)
+         XFormTransformService.scale(xForm, 1.0-Math.random()*0.005, true, true, false);
+      //   XFormTransformService.rotate(xForm, 360.0*Math.random(), false);
+         XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), false);
+      // random affine post transforms (uncomment to play around)
+      //   XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, true);
+      //   XFormTransformService.rotate(xForm, 360.0*Math.random(), true);
+         XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), true);
+    }
+    // create xform 2
+    {
+      XForm xForm = new XForm();
+      layer.getXForms().add(xForm);
+      xForm.setWeight(0.5);
+      xForm.setColor(0);
+      xForm.setColorSymmetry(0);
+      xForm.setDrawMode(DrawMode.NORMAL);
+      xForm.setMaterial(0);
+      xForm.setMaterialSpeed(0);
+
+      xForm.setCoeff00(1); // a
+      xForm.setCoeff10(0); // b
+      xForm.setCoeff20(0); // e
+      xForm.setCoeff01(0); // c
+      xForm.setCoeff11(1); // d
+      xForm.setCoeff21(0); // f
+
+      xForm.setPostCoeff00(1);
+      xForm.setPostCoeff10(0);
+      xForm.setPostCoeff01(0);
+      xForm.setPostCoeff11(1);
+      xForm.setPostCoeff20(0);
+      xForm.setPostCoeff21(0);
+
+      // variation 1
+      {
+        VariationFunc varFunc=VariationFuncList.getVariationFuncInstance("nBlur", true);
+        varFunc.setParameter("numEdges", 4);
+        varFunc.setParameter("numStripes", 0);
+        varFunc.setParameter("ratioStripes", 1);
+        varFunc.setParameter("ratioHole", 0.984);
+        varFunc.setParameter("circumCircle", 0);
+        varFunc.setParameter("adjustToLinear", 1);
+        varFunc.setParameter("equalBlur", 1);
+        varFunc.setParameter("exactCalc", 0);
+        varFunc.setParameter("highlightEdges", 1);
+        xForm.addVariation(1, varFunc);
+      }
+      // set default edit plane
+      flame.setEditPlane(EditPlane.XY);
+      // random affine transforms (uncomment to play around)
+      //   XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, false);
+      //   XFormTransformService.rotate(xForm, 360.0*Math.random(), false);
+      //   XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), false);
+      // random affine post transforms (uncomment to play around)
+         XFormTransformService.scale(xForm, 1.25-Math.random()*0.5, true, true, true);
+         XFormTransformService.rotate(xForm, 360.0*Math.random(), true);
+         XFormTransformService.localTranslate(xForm, 1.0-2.0*Math.random(), 1.0-2.0*Math.random(), true);
+    }
+  }
+  // Either update the currently selected flame (to not need to create a new thumbnail
+  // in the thumbnail ribbon after each run of the script...
+  Flame selFlame = pEnv.getCurrFlame();
+  if(selFlame!=null) {
+    selFlame.assign(flame);
+    pEnv.refreshUI();
+  }
+  // ...or load the flame in the editor and refresh the UI
+  else {
+    pEnv.setCurrFlame(flame);
+  }
+}

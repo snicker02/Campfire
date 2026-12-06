@@ -9,7 +9,9 @@ import { execFileSync } from 'child_process';
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const dir = process.argv[2];
 if (!dir) { console.error('usage: node tools/build_scripts.mjs <scriptDir>'); process.exit(1); }
-execFileSync('node', [path.join(root, 'tools/script2js.mjs'), dir, path.join(root, 'engine/scripts/generated.js')], { stdio: 'inherit' });
+// JWildfire's own scripts, then Brad Stefanov's (tools/scripts/brad-stefanov; they replace a same-named JWildfire one)
+const extra = path.join(root, 'tools/scripts/brad-stefanov');
+execFileSync('node', [path.join(root, 'tools/script2js.mjs'), dir, extra, path.join(root, 'engine/scripts/generated.js')], { stdio: 'inherit' });
 
 const { SCRIPTS } = await import(path.join(root, 'engine/scripts/generated.js') + '?t=' + Date.now());
 const { runScript } = await import(path.join(root, 'engine/scripts/runscript.js'));

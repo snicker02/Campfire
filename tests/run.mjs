@@ -889,6 +889,21 @@ for (const st of GENERATORS) {
     ok(rb.layers.length === 2 && rb.layers[1].name === 'second' && rb.layers[1].visible === false && rb.layers[1].weight === 2.5 && rb.layers[1].density === 0.4 && rb.layers[1].xforms.length === 2 && rb.layers[1].xforms[0].variations[0].name === 'spherical', 'layers: name, visible, weight, density and transforms round-trip');
     ok(gpuUnsupportedReason(rb) === null, 'layers: a flame with a hidden layer renders on the GPU');
   }
+  {
+    // Brad Stefanov's scripts (tools/scripts/brad-stefanov) are in the Style list and run
+    const { SCRIPT_LIST } = await import('../engine/scripts/list.js');
+    const RS = await import('../engine/scripts/runscript.js');
+    const brad = SCRIPT_LIST.filter(x => x.credit === 'Brad Stefanov');
+    ok(brad.length >= 55, 'scripts: ' + brad.length + ' of Brad Stefanov\'s scripts are listed');
+    const runs = (n) => { try { const f = RS.runScript(n); return f && f.layers.length && f.layers.some(L => L.xforms.length) ? f : null; } catch (e) { return null; } };
+    // each one: its own class (sub-flame), new Variation(amount, func), AllRandomFlameGenerator + files, RandomBGColorMutation, a commented-out dialog
+    const circ = runs('Circular-flame-BS'), pw = [0, 1, 2, 3, 4].map(() => runs('Patchwork Subflame BS JS')).find(Boolean);
+    ok(circ && circ.layers[0].xforms.some(x => x.variations.some(v => v.name === 'subflame_wf' && v.res && /<flame/.test(v.res.flame || ''))), 'scripts: a script\'s own sub-flame generator embeds the flame as subflame_wf');
+    ok(runs('Brownian Tile BS') && runs('Mobiglynn BS'), 'scripts: new Variation(amount, func) and addVariation(variation)');
+    ok(pw && pw.layers[0].xforms.filter(x => x.variations.some(v => v.name === 'subflame_wf')).length >= 1, 'scripts: AllRandomFlameGenerator, FlameWriter.writeFlame and Tools.readFile (Patchwork Subflame)');
+    ok(runs('Lazy Gnarl BS EF') && runs('Solid-3D-Gnarl-Random-Chooser-BS-MH-TZ'), 'scripts: a commented-out dialog doesn\'t rule a script out');
+    ok(SCRIPT_LIST.some(x => x.name === 'Wrap into SubFlame'), 'scripts: JWildfire\'s Wrap into SubFlame runs (embedFlame)');
+  }
   const ps = plotShaders(g({ postSymmetryType: 'P6', conformalType: 'DROSTE' }), computeView(g({}), 320, 240), gp2);
   ok(ps.vs.includes('uPost0') && ps.vs.includes('uPost1') && ps.instances === gp2.kSym * gp2.kConf, 'GPU: plot shader with the post snippets, one instance per copy');
   // every colour type and effect renders on the CPU (and the colour types build a GPU shader)
