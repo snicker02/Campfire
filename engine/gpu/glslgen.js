@@ -1153,6 +1153,7 @@ uniform int uSym; uniform vec2 uSymC; uniform float uSymHalf, uSymCa, uSymSa; un
 uniform float uAA, uAAr, uBws, uBhs; uniform uint uSeed;
 ${solid ? `uniform int uPass;
 uniform mat3 uLM; uniform vec4 uLS; uniform float uLN;   // shadow pass: light rows, map scale (xs, ys, xc, yc), size
+uniform vec3 uGP; uniform float uGN;                     // a light globe's cube map pass: its position, face size
 uniform vec4 uSd; uniform vec3 uSf;   // solid DOF: (area, fade band, 1 / exponent, camZ), focus
 flat out float vZ; flat out vec4 vA, vB;` : 'out vec4 vCol;'}
 ${postDecl}
@@ -1205,7 +1206,21 @@ ${snips.length ? `  // v1.15 post symmetry, then conformal map: one random copy 
   float S_px = x, S_py = y, S_pz = z; bool S_doHide = false;
 ${postCode}
   x = S_px; y = S_py; z = S_pz;` : ''}
-${solid ? `  if (uPass == 2) {
+${solid ? `  if (uPass == 3) {
+    // a light globe's cube shadow map (engine/solid.js cubeCell): six faces side by side, the nearest distance
+    vec3 d = vec3(x, y, z) - uGP, ad = abs(d);
+    float face, mm, u, w;
+    if (ad.x >= ad.y && ad.x >= ad.z) { face = d.x > 0.0 ? 0.0 : 1.0; mm = ad.x; u = d.y; w = d.z; }
+    else if (ad.y >= ad.z) { face = d.y > 0.0 ? 2.0 : 3.0; mm = ad.y; u = d.x; w = d.z; }
+    else { face = d.z > 0.0 ? 4.0 : 5.0; mm = ad.z; u = d.x; w = d.y; }
+    if (!(mm > 1e-12)) { off(); return; }
+    float cx = min(floor((u / mm * 0.5 + 0.5) * uGN), uGN - 1.0), cy = min(floor((w / mm * 0.5 + 0.5) * uGN), uGN - 1.0);
+    vZ = -length(d); vA = vec4(0.0); vB = vec4(0.0);
+    gl_Position = vec4(-1.0 + 2.0 * (face * uGN + cx + 0.5) / (6.0 * uGN), -1.0 + 2.0 * (cy + 0.5) / uGN, 0.0, 1.0);
+    gl_PointSize = 1.0;
+    return;
+  }
+  if (uPass == 2) {
     // ShadowCalculator.addShadowMapSamples: every point, wherever the camera sees it
     vec3 l = vec3(x, y, z) * uLM;
     float lx = trunc(uLS.x * l.x + uLS.z + 0.5), ly = trunc(uLS.y * l.y + uLS.w + 0.5);

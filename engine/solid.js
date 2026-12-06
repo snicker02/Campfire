@@ -23,7 +23,7 @@ export function newLight() {
 // a light globe (Campfire, not in JWildfire): a point light at (x, y, z) in flame space. Its light fades with the
 // distance d as 1 / (1 + (d / reach)²) (half at reach); visible: drawn as a glowing ball of the given size
 export function newGlobe() {
-  return { x: 0, y: 0, z: 0.5, red: 1, green: 0.85, blue: 0.6, intensity: 1, reach: 1, size: 0.04, glow: 1, visible: true };
+  return { x: 0, y: 0, z: 0.5, red: 1, green: 0.85, blue: 0.6, intensity: 1, reach: 1, size: 0.04, glow: 1, visible: true, castShadows: false, shadowIntensity: 0.8 };
 }
 // SolidRenderSettings.setupDefaultMaterials / setupDefaultLights
 export function defaultMaterials() {
@@ -53,8 +53,34 @@ export const REFL_MAPPINGS = ['SPHERICAL', 'BLINN_NEWELL'];
 export function solidActive(f) { return !!f.solidRendering; }
 // Flame.isWithShadows
 export function withShadows(f) {
-  return solidActive(f) && (f.solidShadowType === 'FAST' || f.solidShadowType === 'SMOOTH') && (f.solidLights || []).some(l => l.castShadows);
+  return solidActive(f) && (f.solidShadowType === 'FAST' || f.solidShadowType === 'SMOOTH') && ((f.solidLights || []).some(l => l.castShadows) || globeShadows(f));
 }
+// light globes that cast shadows (Campfire): each has a cube shadow map, after the distant lights' maps
+export function globeShadows(f) { return (f.solidGlobes || []).some(g => g.castShadows); }
+
+// a cube shadow map's cell for a point at (dx, dy, dz) from its globe: six faces of S x S side by side in one row
+// (face f's cell (px, py) at py * 6S + f * S + px, as the GPU lays them out), or -1 at the globe itself. The face
+// is the axis the direction leans on most; the GPU shader (glslgen.js plotShaders, pass 3) does the same
+export function cubeCell(dx, dy, dz, S) {
+  const ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy, az = dz < 0 ? -dz : dz;
+  let face, m, u, v;
+  if (ax >= ay && ax >= az) { face = dx > 0 ? 0 : 1; m = ax; u = dy; v = dz; }
+  else if (ay >= az) { face = dy > 0 ? 2 : 3; m = ay; u = dx; v = dz; }
+  else { face = dz > 0 ? 4 : 5; m = az; u = dx; v = dy; }
+  if (!(m > 1e-12)) return -1;
+  let px = Math.floor((u / m * 0.5 + 0.5) * S), py = Math.floor((v / m * 0.5 + 0.5) * S);
+  if (px > S - 1) px = S - 1; if (py > S - 1) py = S - 1;
+  return py * 6 * S + face * S + px;
+}
+// the size of a globe's cube faces: half the distant lights' map size (each face covers a quarter of what a light
+// map does), at most 682 so the six faces fit a 4096 texture
+export const CUBE_MAX = 682;
+export function cubeSize(f, ppuScale, max = CUBE_MAX) {
+  let sz = fto0(f.solidShadowmapSize * ppuScale / 2);
+  if (sz < 64) sz = 64;
+  return Math.min(max, sz);
+}
+const fto0 = (v) => v > 0 ? Math.trunc(v + 0.5) : v < 0 ? -Math.trunc(-v + 0.5) : 0;
 
 // Flame.setDefaultSolidRenderingSettings: what JWildfire's editor does when solid rendering is switched on
 export function applySolidRenderingDefaults(f) {
@@ -92,6 +118,7 @@ const GLOBE = [
   ['sld_render_globe_red', 'red', 'n'], ['sld_render_globe_green', 'green', 'n'], ['sld_render_globe_blue', 'blue', 'n'],
   ['sld_render_globe_intensity', 'intensity', 'n'], ['sld_render_globe_reach', 'reach', 'n'], ['sld_render_globe_size', 'size', 'n'],
   ['sld_render_globe_glow', 'glow', 'n'], ['sld_render_globe_visible', 'visible', 'b'],
+  ['sld_render_globe_shadows', 'castShadows', 'b'], ['sld_render_globe_shadow_intensity', 'shadowIntensity', 'n'],
 ];
 // is this flame attribute one of solid rendering's? (the reader keeps them out of the unknown-attribute list)
 export function isSolidAttr(name) { return name === 'sld_render_enabled' || name.startsWith('sld_render_') || name.startsWith('post_bokeh_'); }
@@ -215,9 +242,9 @@ export class SolidRaster {
       this.recIdx = new Int32Array(4096); this.rec = new Float32Array(4096 * REC); this.nRec = 0;
     }
     // shadow maps (ShadowCalculator): a depth per cell as seen from each shadow-casting light
-    this.maps = shadowSizes.map(sz => sz > 0 ? { size: sz, z: new Float32Array(sz * sz).fill(ZMIN), xs: 0, ys: 0, xc: 0, yc: 0, pre: null, preN: 0, dirty: mode === 'full' ? null : new Uint8Array(sz * sz), dl: mode === 'full' ? null : [] } : null);
+    this.maps = shadowSizes.map(sz => sz && sz.cube > 0 ? { cube: true, size: sz.cube, z: new Float32Array(6 * sz.cube * sz.cube).fill(ZMIN), xs: 0, ys: 0, xc: 0, yc: 0, pre: null, preN: -1, dirty: mode === 'full' ? null : new Uint8Array(6 * sz.cube * sz.cube), dl: mode === 'full' ? null : [] } : sz > 0 ? { size: sz, z: new Float32Array(sz * sz).fill(ZMIN), xs: 0, ys: 0, xc: 0, yc: 0, pre: null, preN: 0, dirty: mode === 'full' ? null : new Uint8Array(sz * sz), dl: mode === 'full' ? null : [] } : null);
     this.maps.forEach((m, i) => {
-      if (!m) return;
+      if (!m || m.cube) return;
       const b = bounds && bounds[i];
       if (b) { m.xs = b.xs; m.ys = b.ys; m.xc = b.xc; m.yc = b.yc; m.preN = -1; }
       else { m.pre = new Float32Array(PRE_SHADOWMAP_SIZE * 3); m.preN = 0; }
@@ -247,6 +274,18 @@ export class SolidRaster {
     R[o] = z; R[o + 1] = r; R[o + 2] = g; R[o + 3] = b; R[o + 4] = ox; R[o + 5] = oy; R[o + 6] = oz; R[o + 7] = mat; R[o + 8] = dof; R[o + 9] = recv ? 1 : 0;
   }
 
+  // a globe's cube shadow map (one sample): the point at (dx, dy, dz) from the globe; the nearest point per cell
+  plotCube(i, dx, dy, dz) {
+    const m = this.maps[i];
+    if (!m) return;
+    const c = cubeCell(dx, dy, dz, m.size);
+    if (c < 0) return;
+    const z = -Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (z > m.z[c]) {
+      m.z[c] = z;
+      if (m.dirty && !m.dirty[c]) { m.dirty[c] = 1; m.dl.push(c); }
+    }
+  }
   // ShadowCalculator.addShadowMapSamples (one sample): x, y, z in light space
   plotShadow(i, x, y, z) {
     const m = this.maps[i];
@@ -323,6 +362,8 @@ export function loadGPURaster(R, d) {
     const m = R.maps[i];
     if (!u || !m) return;
     const S = m.size, st = u.stride, src = u.data;
+    // a globe's cube map: the GPU lays it out as the CPU does (one row of six faces)
+    if (m.cube) { for (let k = 0; k < m.z.length; k++) m.z[k] = src[k * st]; return; }
     for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) m.z[px * S + py] = src[(py * S + px) * st];
   });
 }
@@ -346,12 +387,15 @@ export function shadowBounds(pre, size) {
 }
 
 // the shadow map size for a render: sld_render_shadowmap_size scaled with the render (getPixelsPerUnitScale), >= 64
+// light globes that cast shadows follow the lights, as { cube: face size }
 export function shadowMapSizes(f, ppuScale) {
   if (!withShadows(f)) return [];
   const fto = (v) => v > 0 ? Math.trunc(v + 0.5) : v < 0 ? -Math.trunc(-v + 0.5) : 0;
   let sz = fto(f.solidShadowmapSize * ppuScale);
   if (sz < 64) sz = 64;
-  return (f.solidLights || []).map(l => l.castShadows ? sz : 0);
+  const out = (f.solidLights || []).map(l => l.castShadows ? sz : 0);
+  if (globeShadows(f)) { const cs = cubeSize(f, ppuScale); for (const g of f.solidGlobes) out.push(g.castShadows ? { cube: cs } : 0); }
+  return out;
 }
 
 // ------------------------------------------------------------------ shading
@@ -621,7 +665,8 @@ export function computeShadows(f, R, N = null, exact = true) {
       for (let l = -radius; l <= radius; l++) kernel[(radius + k) * size + (radius + l)] = K.f(Math.sqrt(kk + (l * inv) * (l * inv)));
     }
   }
-  return lights.map((L, i) => {
+  const nL = lights.length;
+  const lightVis = lights.map((L, i) => {
     const m = R.maps[i], a = lv[i].m;
     if (!m || !a) return null;
     // accelerateShadows: 1 where the cell is lit, 0 in shadow, ZMIN where it doesn't map
@@ -637,7 +682,48 @@ export function computeShadows(f, R, N = null, exact = true) {
         acc[c] = lz < m.z[x * m.size + y] - bias ? 0.0 : 1.0;
       }
     }
-    const shadowInt = 1.0 - clamp01(L.shadowIntensity);
+    return visOf(acc, L.shadowIntensity);
+  });
+  // light globes (Campfire): the cube map's nearest distance in the cell towards the cell's point. A cube cell is
+  // 2d / S wide at the distance d, so the bias grows with the distance (points on a slanted surface in one cell
+  // differ by about that much)
+  const globes = f.solidGlobes || [];
+  const globeVis = globes.map((G, gi) => {
+    const m = R.maps[nL + gi];
+    if (!m || !m.cube || !G.castShadows) return null;
+    // slope-scaled: on a surface the light grazes, one cell spans a long stretch of it (by 1 / cos of the angle)
+    const S = m.size, acc = new Float32Array(n).fill(ZMIN), kb = 2.5 * 2.0 / S;
+    for (let c = 0; c < n; c++) {
+      const X = ox[c]; if (X === ZMIN) continue;
+      const Y = oy[c]; if (Y === ZMIN) continue;
+      const Z = oz[c]; if (Z === ZMIN) continue;
+      const dx = X - G.x, dy = Y - G.y, dz = Z - G.z;
+      const k = cubeCell(dx, dy, dz, S);
+      if (k < 0) continue;
+      // the nearest point in the cell and its neighbours on the same face: a cell the render left without a point
+      // of the occluder (its points are spread thin at first) doesn't let light through
+      const row = 6 * S, py = Math.floor(k / row), fx = k - py * row, face = Math.floor(fx / S), px = fx - face * S;
+      let near = ZMIN;
+      for (let yy = py > 0 ? py - 1 : py; yy <= py + 1 && yy < S; yy++) for (let xx = px > 0 ? px - 1 : px; xx <= px + 1 && xx < S; xx++) {
+        const z = m.z[yy * row + face * S + xx];
+        if (z > near) near = z;
+      }
+      if (near === ZMIN) { acc[c] = 1.0; continue; }
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      let slope = 1.0;
+      if (N && N.nx[c] !== ZMIN) {
+        const cosa = Math.abs(dx * N.nx[c] + dy * N.ny[c] + dz * N.nz[c]) / d;
+        slope = 1.0 / Math.max(cosa, 0.1);
+      }
+      acc[c] = d > -near + bias + kb * d * slope ? 0.0 : 1.0;
+    }
+    return visOf(acc, G.shadowIntensity);
+  });
+  return [...lightVis, ...globeVis];
+
+  // the visibility from the lit / shadowed cells: as they are (fast) or blurred on the image (smooth)
+  function visOf(acc, intensity) {
+    const shadowInt = 1.0 - clamp01(intensity);
     const vis = new Float32Array(n);
     if (!soften) {
       for (let c = 0; c < n; c++) vis[c] = clamp01((acc[c] > ZMIN ? acc[c] : 1.0) + shadowInt);
@@ -691,7 +777,7 @@ export function computeShadows(f, R, N = null, exact = true) {
       }
     }
     return vis;
-  });
+  }
 }
 
 // LightDiffFuncPreset
@@ -764,14 +850,18 @@ export function shadeCell(f, c, R, N, ao, vis, lv, out) {
       const px = R.ox[c], py = R.oy[c], pz = R.oz[c];
       for (let i = 0; i < globes.length; i++) {
         const G = globes[i];
-        let dx = G.x - px, dy = G.y - py, dz = G.z - pz;
+        // its shadow (computeShadows puts the globes' visibility after the lights')
+        const gv = vis && vis[lights.length + i] ? vis[lights.length + i][c] : 1.0;
+        if (!(gv > EPS)) continue;
+        // (as a distant light's direction (lightView), the direction the light travels: from the globe to the point;
+        // the normals point into the surface, away from the camera)
+        let dx = px - G.x, dy = py - G.y, dz = pz - G.z;
         const d2 = dx * dx + dy * dy + dz * dz, d = Math.sqrt(d2);
         if (!(d > EPS)) continue;
         dx /= d; dy /= d; dz /= d;
         const reach = G.reach > EPS ? G.reach : EPS;
-        const att = G.intensity / (1 + d2 / (reach * reach));
+        const att = gv * G.intensity / (1 + d2 / (reach * reach));
         if (!(att > EPS)) continue;
-        // (as a distant light's direction (lightView): from the surface towards the light)
         const cosa = dx * nx + dy * ny + dz * nz;
         if (cosa > EPS) {
           const s = mat.diff(cosa) * diffuse * att;

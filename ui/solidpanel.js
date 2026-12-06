@@ -29,6 +29,7 @@ const TIPS = {
   gintensity: 'Brightness of the globe\'s light', reach: 'Distance at which its light has faded to half (in flame units)',
   visible: 'Draw the globe itself as a glowing ball (hidden behind nearer surfaces)', gsize: 'Radius of the visible ball (flame units)', glow: 'Strength of the glow around the ball',
   place: 'Then tap the image: the globe goes just in front of the surface there',
+  gshadows: 'This globe casts shadows (when Shadows is on, below). Its shadow map is made while rendering, so moving the globe renders again',
 };
 const tip = (row, key) => { if (TIPS[key]) row.title = TIPS[key]; return row; };
 function checkRow(label, get, set, title) {
@@ -112,17 +113,19 @@ export function buildSolid(box, ctx) {
       box.append(card);
       const head = el('div', { class: 'row' }, el('label', { text: 'Globe ' + (i + 1) }));
       const del = el('button', { text: 'Remove', title: 'Remove this globe' });
-      del.addEventListener('click', () => { f.solidGlobes.splice(i, 1); build(); ctx.changed('tone', true); });
+      del.addEventListener('click', () => { const cast = shadows && G.castShadows; f.solidGlobes.splice(i, 1); build(); ctx.changed(cast ? 'render' : 'tone', true); });
       head.append(del); card.append(head);
-      const gnum = (label, key, o, tkey) => { const r = numRow(label, { get: () => G[key], set: (v, fin) => { G[key] = v; ctx.changed('tone', fin); }, ...o }); r.title = TIPS[tkey || key] || ''; card.append(r); return r; };
+      // a globe that casts shadows: moving it re-renders (its cube shadow map is filled while rendering)
+      const posKind = () => shadows && G.castShadows ? 'render' : 'tone';
+      const gnum = (label, key, o, tkey, kind) => { const r = numRow(label, { get: () => G[key], set: (v, fin) => { G[key] = v; ctx.changed(kind ? kind() : 'tone', fin); }, ...o }); r.title = TIPS[tkey || key] || ''; card.append(r); return r; };
       if (ctx.pickGlobe) {
         const pl = el('button', { text: '⌖ Place on the image', title: TIPS.place });
-        pl.addEventListener('click', () => ctx.pickGlobe(i, () => build()));
+        pl.addEventListener('click', () => ctx.pickGlobe(i, () => build(), posKind));
         card.append(el('div', { class: 'btnrow' }, pl));
       }
-      gnum('X', 'x', { step: 0.01, slider: true, smin: (f.centreX || 0) - span, smax: (f.centreX || 0) + span, digits: 4 }, 'gx');
-      gnum('Y', 'y', { step: 0.01, slider: true, smin: (f.centreY || 0) - span, smax: (f.centreY || 0) + span, digits: 4 }, 'gy');
-      gnum('Z', 'z', { step: 0.01, slider: true, smin: -span, smax: span, digits: 4 }, 'gz');
+      gnum('X', 'x', { step: 0.01, slider: true, smin: (f.centreX || 0) - span, smax: (f.centreX || 0) + span, digits: 4 }, 'gx', posKind);
+      gnum('Y', 'y', { step: 0.01, slider: true, smin: (f.centreY || 0) - span, smax: (f.centreY || 0) + span, digits: 4 }, 'gy', posKind);
+      gnum('Z', 'z', { step: 0.01, slider: true, smin: -span, smax: span, digits: 4 }, 'gz', posKind);
       card.append(colorRow('Colour', () => [G.red, G.green, G.blue], ([r, g, b], fin) => { G.red = r; G.green = g; G.blue = b; ctx.changed('tone', fin); }));
       gnum('Intensity', 'intensity', { min: 0, step: 0.05, slider: true, smin: 0, smax: 4 }, 'gintensity');
       gnum('Reach', 'reach', { min: 0.001, step: 0.01, slider: true, smin: +(vw * 0.005).toPrecision(2), smax: +(vw * 0.5).toPrecision(2), digits: 4 }, 'reach');
@@ -130,6 +133,11 @@ export function buildSolid(box, ctx) {
       if (G.visible) {
         gnum('Size', 'size', { min: 0, step: 0.005, slider: true, smin: 0, smax: +(vw * 0.05).toPrecision(2), digits: 4 }, 'gsize');
         gnum('Glow', 'glow', { min: 0, step: 0.05, slider: true, smin: 0, smax: 4 }, 'glow');
+      }
+      card.append(tip(checkRow('Casts shadows', () => G.castShadows, (v) => { G.castShadows = v; build(); ctx.changed(shadows || v ? 'render' : 'tone', true); }, TIPS.gshadows), 'gshadows'));
+      if (G.castShadows) {
+        if (!shadows) card.append(el('p', { class: 'muted', text: 'Turn Shadows on (below) for this globe\'s shadows.' }));
+        else gnum('Shadow darkness', 'shadowIntensity', { min: 0, max: 1, step: 0.01, slider: true, smin: 0, smax: 1 }, 'shadowIntensity');
       }
     });
     const addG = el('button', { text: '+ Globe', title: TIPS.globe });
@@ -180,7 +188,7 @@ export function buildSolid(box, ctx) {
     box.append(el('h3', { text: 'Shadows' }));
     box.append(tip(selectRow('Shadows', SHADOW_TYPES.map(t => [t, { OFF: 'off', FAST: 'fast (sharp)', SMOOTH: 'smooth (soft)' }[t]]), () => f.solidShadowType, (v) => { f.solidShadowType = v; build(); ctx.changed('render', true); }), 'solidShadowType'));
     if (shadows) {
-      if (!f.solidLights.some(L => L.castShadows)) box.append(el('p', { class: 'muted', text: 'No light casts shadows: tick Casts shadows on a light.' }));
+      if (!f.solidLights.some(L => L.castShadows) && !(f.solidGlobes || []).some(G => G.castShadows)) box.append(el('p', { class: 'muted', text: 'No light casts shadows: tick Casts shadows on a light or a globe.' }));
       num('Map size', f, 'solidShadowmapSize', { min: 64, max: 8192, int: true, step: 64, slider: true, smin: 256, smax: 4096 }, 'render');
       num('Bias', f, 'solidShadowmapBias', { min: 0, step: 0.001, slider: true, smin: 0, smax: 0.1 }, 'tone');
       if (f.solidShadowType === 'SMOOTH') num('Softness', f, 'solidShadowSmoothRadius', { min: 0, step: 0.05, slider: true, smin: 0, smax: 5 }, 'tone');

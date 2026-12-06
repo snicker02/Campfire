@@ -6,7 +6,7 @@
 import { computeView } from '../iterator.js';
 import { toneMap, achievedDensity } from '../tonemap.js';
 import { gpuUnsupportedReason, gpuTrail, layerKey, packLayer, iterateShader, plotShaders, gpuPost, gpuDOF, dofUniforms, PAR_W, TABLE, FUSE } from './glslgen.js';
-import { solidActive, withShadows, shadowMapSizes, lightView, ZMIN } from '../solid.js';
+import { solidActive, withShadows, shadowMapSizes, lightView, cubeSize, ZMIN } from '../solid.js';
 import { probeShadowBounds } from '../renderer.js';
 
 const EPS = 1e-8;
@@ -141,9 +141,12 @@ export class GPURenderer {
     this.solid = null;
     if (solidActive(flame)) {
       const sh = withShadows(flame);
+      // (a light globe's six cube faces sit side by side in one texture: at most a sixth of the texture limit wide)
+      const cmax = Math.floor(this.maxTex / 6);
       this.solid = {
         withDOF: Math.abs(flame.camDOF || 0) > EPS, legacy: !flame.newCamDOF,
-        sizes: shadowMapSizes(flame, width / flame.width), lights: sh ? lightView(flame).map(l => l.m) : [],
+        sizes: shadowMapSizes(flame, width / flame.width).map(sz => sz && sz.cube > 0 ? { cube: Math.min(sz.cube, cmax, cubeSize(flame, width / flame.width)) } : sz),
+        globes: flame.solidGlobes || [],
         bounds: sh ? probeShadowBounds(flame, width, height, this.seedBase + this.gen) : null,
       };
     }
@@ -179,7 +182,16 @@ export class GPURenderer {
       }
       // shadow maps (ShadowCalculator): one light-space z-buffer per shadow-casting light, its scale fixed in advance
       this.shadowMaps = [];
+      const nL = solid ? (flame.solidLights || []).length : 0;
       if (solid) solid.sizes.forEach((sz, i) => {
+        if (sz && sz.cube > 0) {
+          // a light globe's cube shadow map (6S x S)
+          const S = sz.cube, G = solid.globes[i - nL];
+          const tex = this.tex(6 * S, S, gl.R32F, gl.RED), fb = this.fbo([tex]);
+          gl.clearBufferfv(gl.COLOR, 0, [ZMIN, 0, 0, 0]);
+          this.shadowMaps.push({ tex, fb, size: S, cube: true, g: [G.x, G.y, G.z] });
+          return;
+        }
         const b = solid.bounds && solid.bounds[i];
         if (!(sz > 0) || !b) { this.shadowMaps.push(null); return; }
         if (sz > this.maxTex) throw new Error(`shadow map ${sz}px is over the GPU texture limit ${this.maxTex}`);
@@ -463,13 +475,25 @@ export class GPURenderer {
     gl.enable(gl.BLEND); gl.blendEquation(gl.MAX);
     gl.uniform1i(q.uPass, 2);
     for (const M of this.shadowMaps) {
-      if (!M) continue;
+      if (!M || M.cube) continue;
       gl.bindFramebuffer(gl.FRAMEBUFFER, M.fb);
       gl.viewport(0, 0, M.size, M.size);
       gl.uniformMatrix3fv(q.uLM, false, Float32Array.from(M.m));
       gl.uniform4f(q.uLS, M.b.xs, M.b.ys, M.b.xc, M.b.yc);
       gl.uniform1f(q.uLN, M.size);
       gl.drawArraysInstanced(gl.POINTS, 0, SW * SH, this.instances);
+    }
+    // light globes' cube maps
+    if (this.shadowMaps.some(M => M && M.cube)) {
+      gl.uniform1i(q.uPass, 3);
+      for (const M of this.shadowMaps) {
+        if (!M || !M.cube) continue;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, M.fb);
+        gl.viewport(0, 0, 6 * M.size, M.size);
+        gl.uniform3f(q.uGP, M.g[0], M.g[1], M.g[2]);
+        gl.uniform1f(q.uGN, M.size);
+        gl.drawArraysInstanced(gl.POINTS, 0, SW * SH, this.instances);
+      }
     }
     gl.blendEquation(gl.FUNC_ADD);
     gl.disable(gl.BLEND);
@@ -511,7 +535,7 @@ export class GPURenderer {
     }
     let z = zt[0];
     if (zt.length > 1) { z = new Float32Array(n * zs); let o = 0; for (const t of zt) { z.set(t, o); o += t.length; } }
-    const maps = this.shadowMaps.map(M => M ? this.readFloat(M.fb, M.size, M.size, 1) : null);
+    const maps = this.shadowMaps.map(M => M ? this.readFloat(M.fb, M.cube ? 6 * M.size : M.size, M.size, 1) : null);
     return { z, zStride: zs, A, B, maps };
   }
   solidTone() {

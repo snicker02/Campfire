@@ -483,15 +483,17 @@ for (const st of GENERATORS) {
     const img0 = toneMap(g, acc, v, achievedDensity(it.samples, v));
     const g0 = JSON.parse(JSON.stringify(g)); g0.solidGlobes = [];
     ok(toneMap(g0, acc, v, achievedDensity(it.samples, v)).every((x, i) => x === img0[i]), 'globes: a flame without globes shades as before');
-    // a globe far away along a distant light's direction lights a surface exactly as that light does
+    // a globe far away against a distant light's direction (where the light comes from) lights a surface exactly as
+    // that light does
     const L = { ...S.newLight(), altitude: 40, azimuth: 70, intensity: 0.7, red: 1, green: 1, blue: 1, castShadows: false };
     const d = S.lightView({ solidLights: [L] })[0].dir;
     const nn = Math.hypot(d[0] + 0.2, d[1], d[2] + 0.3);
     const R1 = { ox: [0.1], oy: [-0.2], oz: [0.3], r: [180], g: [120], b: [90], mat: [0] }, N1 = { nx: [(d[0] + 0.2) / nn], ny: [d[1] / nn], nz: [(d[2] + 0.3) / nn] };
+    // (the normals point into the surface: a lit surface's normal runs along the light's direction)
     const base = { ...S.solidDefaults(), solidAo: false, balanceRed: 1, balanceGreen: 1, balanceBlue: 1, bgColor: [0, 0, 0] };
     const a = [0, 0, 0], b = [0, 0, 0];
     S.shadeCell({ ...base, solidLights: [L], solidGlobes: [] }, 0, R1, N1, null, null, S.lightView({ solidLights: [L] }), a);
-    S.shadeCell({ ...base, solidLights: [], solidGlobes: [{ ...S.newGlobe(), x: 0.1 + d[0] * 1e5, y: -0.2 + d[1] * 1e5, z: 0.3 + d[2] * 1e5, intensity: 0.7, reach: 1e12, red: 1, green: 1, blue: 1 }] }, 0, R1, N1, null, null, [], b);
+    S.shadeCell({ ...base, solidLights: [], solidGlobes: [{ ...S.newGlobe(), x: 0.1 - d[0] * 1e5, y: -0.2 - d[1] * 1e5, z: 0.3 - d[2] * 1e5, intensity: 0.7, reach: 1e12, red: 1, green: 1, blue: 1 }] }, 0, R1, N1, null, null, [], b);
     ok(a.every((x, i) => Math.abs(x - b[i]) < 1e-6) && a[0] > 100, 'globes: a far globe lights a surface as a distant light from that direction does');
     // tapping the image finds a surface point and a normal towards the camera; a globe there is drawn
     const h = S.pickSurface(Rr, v, v.rasterW / 2, v.rasterH / 2, 8);
@@ -536,6 +538,71 @@ for (const st of GENERATORS) {
         }
       }
       ok(worst <= 1, 'globes: the glow fades out smoothly (largest step in its outer part: ' + worst + ')');
+    }
+    // globe shadows: cube maps. A box on a floor, a globe above and beside it (points plotted directly)
+    {
+      const boxScene = (type, cast, records) => {
+        const fb = newFlame(); fb.width = 200; fb.height = 150; fb.pixelsPerUnit = 35; fb.camPitch = 50; fb.camYaw = 20;
+        fb.solidRendering = true; S.applySolidRenderingDefaults(fb); fb.solidAo = false;
+        fb.layers[0].xforms = [newXForm({ variations: [newVariation('linear3D', 1)] })];
+        fb.solidLights.forEach(q => { q.intensity = 0.1; q.castShadows = false; });
+        fb.solidMaterials[0].ambient = 0.25; fb.solidShadowType = type;
+        fb.solidGlobes = [{ ...S.newGlobe(), x: 0.9, y: 0.7, z: 1.4, intensity: 3, reach: 1.5, size: 0.06, castShadows: cast, shadowIntensity: 0.9 }];
+        const itb = new FlameIterator(fb, 200, 150, 1, { solid: { mode: records ? 'records' : 'full' } });
+        itb.curP = { material: 0, receiveOnlyShadows: false };
+        let sd = 12345; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+        const plot = (x, y, z) => itb.projectSolid({ x, y, z, redColor: 200, greenColor: 200, blueColor: 200 }, null, 1);
+        for (let k = 0; k < 400000; k++) plot(rnd() * 5 - 2.5, rnd() * 5 - 2.5, 0);
+        for (let k = 0; k < 200000; k++) { const a = rnd() * 0.8 - 0.4, b = rnd() * 0.8 - 0.4, c = rnd() * 0.8 + 0.1, fc = Math.floor(rnd() * 5);
+          plot(...(fc === 0 ? [a, b, 0.9] : fc === 1 ? [0.4, a, c] : fc === 2 ? [-0.4, a, c] : fc === 3 ? [a, 0.4, c] : [a, -0.4, c])); }
+        return { fb, it: itb };
+      };
+      const off = boxScene('OFF', false), on = boxScene('FAST', true), soft = boxScene('SMOOTH', true);
+      ok(S.withShadows(on.fb) && on.it.solidR.maps.length === 3 && on.it.solidR.maps[2].cube && S.shadowMapSizes(on.fb, 1)[2].cube > 0, 'globe shadows: a globe that casts shadows gets a cube map after the lights\' maps');
+      // the floor cells whose way to the globe crosses the box (the shadow), and the rest of the floor near the globe
+      const Gp = [0.9, 0.7, 1.4], hitsBox = (P) => {
+        let t0 = 0, t1 = 1;
+        for (const [k, lo, hi] of [[0, -0.4, 0.4], [1, -0.4, 0.4], [2, 0.1, 0.9]]) {
+          const d = Gp[k] - P[k];
+          if (Math.abs(d) < 1e-12) { if (P[k] < lo || P[k] > hi) return false; continue; }
+          let a = (lo - P[k]) / d, b = (hi - P[k]) / d; if (a > b) [a, b] = [b, a];
+          t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) return false;
+        }
+        return true;
+      };
+      const floorMeans = (sc) => {
+        const Rb = sc.it.solidR, v2 = sc.it.view, img = S.solidImage(sc.fb, Rb, v2, null, true);
+        let sh = 0, nsh = 0, li = 0, nli = 0;
+        for (let y = 0; y < v2.imageH; y++) for (let x = 0; x < v2.imageW; x++) {
+          const c = (y * v2.os + v2.borderWidth) * Rb.W + x * v2.os + v2.borderWidth;
+          if (Rb.oz[c] !== 0) continue;
+          const P = [Rb.ox[c], Rb.oy[c], 0], o = (y * v2.imageW + x) * 4, l = img[o] + img[o + 1] + img[o + 2];
+          if (hitsBox(P)) { sh += l; nsh++; } else if (Math.hypot(P[0] - 0.9, P[1] - 0.7) < 1.5) { li += l; nli++; }
+        }
+        return { shadow: sh / nsh, lit: li / nli, n: nsh };
+      };
+      const mOff = floorMeans(off), mOn = floorMeans(on), mSoft = floorMeans(soft);
+      // the globe's own share of the light there (without it: the ambient and the dim distant lights)
+      const none = boxScene('OFF', false); none.fb.solidGlobes[0].intensity = 0;
+      const mNone = floorMeans(none), share = (m) => (m.shadow - mNone.shadow) / (mOff.shadow - mNone.shadow);
+      ok(mOn.n > 200 && share(mOn) < 0.25 && share(mSoft) < 0.45, `globe shadows: the floor behind the box is in shadow (the globe's light left: fast ${share(mOn).toFixed(2)}, smooth ${share(mSoft).toFixed(2)})`);
+      ok(Math.abs(mOn.lit - mOff.lit) < mOff.lit * 0.05, 'globe shadows: the floor the globe sees stays lit (' + (mOn.lit / mOff.lit).toFixed(3) + ')');
+      // the box face towards the globe (x = 0.4) doesn't shadow itself
+      const faceMean = (sc) => { const Rb = sc.it.solidR, v2 = sc.it.view, img = S.solidImage(sc.fb, Rb, v2, null, true); let t = 0, n = 0;
+        for (let y = 0; y < v2.imageH; y++) for (let x = 0; x < v2.imageW; x++) { const c = (y * v2.os + v2.borderWidth) * Rb.W + x * v2.os + v2.borderWidth;
+          if (Math.abs(Rb.ox[c] - 0.4) > 1e-6) continue; const o = (y * v2.imageW + x) * 4; t += img[o] + img[o + 1] + img[o + 2]; n++; } return n ? t / n : -1; };
+      const fOff = faceMean(off), fOn = faceMean(on);
+      ok(fOff > 0 && Math.abs(fOn - fOff) < fOff * 0.08, 'globe shadows: the box face towards the globe doesn\'t shadow itself (' + (fOn / fOff).toFixed(3) + ')');
+      // the render workers' records carry the cube maps (records mode = plotted directly)
+      const rec = boxScene('FAST', true, true), M = new S.SolidRaster(rec.it.view, { mode: 'full', shadowSizes: S.shadowMapSizes(rec.fb, 1) });
+      M.merge(rec.it.solidR.takeRecords());
+      ok(M.maps[2].z.every((z, k) => z === on.it.solidR.maps[2].z[k]), 'globe shadows: the workers\' records rebuild the cube map exactly');
+      // cubeCell: the six faces and their corners stay in their own cells
+      const Sz = 64, seen = new Set();
+      for (const d of [[1, 0.2, -0.3], [-1, 0.2, -0.3], [0.2, 1, 0.3], [0.2, -1, 0.3], [0.1, 0.2, 1], [0.1, 0.2, -1], [1, 1, 1], [-1, -1, -1], [1, -0.999, 0.999]]) {
+        const k = S.cubeCell(...d, Sz); seen.add(Math.floor((k % (6 * Sz)) / Sz)); if (!(k >= 0 && k < 6 * Sz * Sz)) seen.add('bad');
+      }
+      ok(!seen.has('bad') && seen.size === 6 && S.cubeCell(0, 0, 0, Sz) === -1, 'globe shadows: every direction lands in one of the six faces');
     }
     // .flame: Campfire's attributes, read back the same; none written without globes
     const { flameToXML: toX, parseFlames: pf } = await import('../engine/flamexml.js');

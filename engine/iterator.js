@@ -9,7 +9,7 @@ import { buildChain, javaFlame, needsChain } from './postsym.js';
 import { COLOR_TYPES, isDiffusionVariant, isPattern, diffuse, patternIndex, patternParams, pingPong, contrast } from './colortypes.js';
 import { TrailPlotter } from './trail.js';
 import { createDOF } from './dof.js';
-import { SolidRaster, solidActive, withShadows, shadowMapSizes, lightView } from './solid.js';
+import { SolidRaster, solidActive, withShadows, shadowMapSizes, lightView, globeShadows } from './solid.js';
 
 const EPS = 1e-8;
 const TABLE = 1024;
@@ -399,13 +399,16 @@ export class FlameIterator {
       this.post = ch.project; this.countScale = ch.countScale;
     } else if (point) { const sink = this.sink; this.post = q => point(q, sink); }
     // solid rendering: a z-buffer instead of the density (engine/solid.js); its own DOF (post DOF) and no antialiasing
-    this.solidR = null;
+    this.solidR = null; this.solidCubes = null;
     if (solidActive(flame)) {
       const so = opts.solid || {};
       const ppuScale = imageW / flame.width;
       this.solidR = new SolidRaster(this.view, { mode: so.mode || 'full', withDOF: Math.abs(flame.camDOF || 0) > EPS, shadowSizes: shadowMapSizes(flame, ppuScale), bounds: so.bounds || null });
       this.view.solid = this.solidR;
       this.solidLights = withShadows(flame) ? lightView(flame).map(l => l.m) : null;
+      // light globes that cast shadows: [map index, x, y, z] (their cube maps follow the lights' maps)
+      const nL = (flame.solidLights || []).length;
+      this.solidCubes = withShadows(flame) && globeShadows(flame) ? flame.solidGlobes.map((g, i) => g.castShadows ? [nL + i, g.x, g.y, g.z] : null).filter(Boolean) : null;
       this.solidDOF = Math.abs(flame.camDOF || 0) > EPS ? { legacy: !flame.newCamDOF, camZ: Number(flame.camZ) || 0, fx: Number(flame.focusX) || 0, fy: Number(flame.focusY) || 0, fz: Number(flame.focusZ) || 0, area: Number(flame.camDOFArea ?? 0.5), expo: Number(flame.camDOFExponent ?? 2) || 2 } : null;
     }
     this.curP = null;
@@ -530,6 +533,10 @@ FlameIterator.prototype.projectSolid = function (q, acc, lw) {
       const a = ls[i];
       if (a !== null) R.plotShadow(i, x * a[0] + y * a[1] + z * a[2], x * a[3] + y * a[4] + z * a[5], x * a[6] + y * a[7] + z * a[8]);
     }
+  }
+  if (this.solidCubes !== null && !p.receiveOnlyShadows && x === x && y === y && z === z) {
+    const cs = this.solidCubes;
+    for (let i = 0; i < cs.length; i++) { const g = cs[i]; R.plotCube(g[0], x - g[1], y - g[2], z - g[3]); }
   }
   let cx = m[0] * x + m[3] * y + m[6] * z, cy = m[1] * x + m[4] * y + m[7] * z, cz = m[2] * x + m[5] * y + m[8] * z;
   cx += v.camPosX; cy += v.camPosY; cz += v.camPosZ;
