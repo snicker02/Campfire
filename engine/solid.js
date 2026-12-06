@@ -896,8 +896,10 @@ function drawGlobes(flame, R, v, out) {
     const ix = (c.fx - bw) / os, iy = (c.fy - bw) / os;
     const rp = Math.max(0.75, Math.hypot(e.fx - c.fx, e.fy - c.fy) / os);
     const glow = Math.max(0, G.glow) * Math.min(4, G.intensity);
-    // the glow falls as (r / d)², to under a level at rp * sqrt(255 * glow); at most 400 pixels out
-    const reach = Math.min(400, rp * (1 + Math.sqrt(255 * glow)));
+    // the glow falls as (r / d)², to under a level at rp * sqrt(255 * glow), and is faded smoothly to nothing at
+    // that distance (a window (1 - (d / reach)²)²), so it ends without an edge; at most 3/4 of the image's size out
+    const reach = Math.max(rp + 1, Math.min(0.75 * Math.max(imageW, imageH), rp * (1 + Math.sqrt(255 * glow))));
+    const reach2 = reach * reach;
     const x0 = Math.max(0, Math.floor(ix - reach)), x1 = Math.min(imageW - 1, Math.ceil(ix + reach));
     const y0 = Math.max(0, Math.floor(iy - reach)), y1 = Math.min(imageH - 1, Math.ceil(iy + reach));
     const cr = Math.min(1, G.red), cg = Math.min(1, G.green), cb = Math.min(1, G.blue);
@@ -909,7 +911,9 @@ function drawGlobes(flame, R, v, out) {
       if (R.z[ry * W + rx] > c.depth) continue;
       const d = Math.hypot(x + 0.5 - ix, y + 0.5 - iy);
       const core = Math.min(1, Math.max(0, rp + 0.5 - d)); // the disc, its edge smoothed over a pixel
-      const halo = d > rp ? glow * (rp * rp) / (d * d) * 0.5 : glow * 0.5;
+      if (d >= reach) continue;
+      const wnd = 1 - d * d / reach2;
+      const halo = (d > rp ? glow * (rp * rp) / (d * d) * 0.5 : glow * 0.5) * wnd * wnd;
       const o = (y * imageW + x) << 2;
       out[o] = Math.min(255, out[o] + core * kr + (1 - core) * halo * 255 * cr);
       out[o + 1] = Math.min(255, out[o + 1] + core * kg + (1 - core) * halo * 255 * cg);

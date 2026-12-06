@@ -518,6 +518,25 @@ for (const st of GENERATORS) {
     const imgB = toneMap(gB, acc, v, achievedDensity(it.samples, v));
     const bx = Math.round((cb.fx - v.borderWidth) / v.os), by = Math.round((cb.fy - v.borderWidth) / v.os);
     ok(Math.abs(lum(imgB, bx, by) - lum(imgN, bx, by)) < 6, 'globes: a globe behind a surface isn\'t seen');
+    // a large globe's glow ends without an edge (no visible square around it)
+    {
+      const { computeView: cv } = await import('../engine/iterator.js');
+      const fg = mkFlame(); fg.width = 1000; fg.height = 1000; fg.pixelsPerUnit = 200; fg.bgColor = [0, 0, 0];
+      const vg = cv(fg, 1000, 1000), Rg = new S.SolidRaster(vg, { mode: 'full' });
+      let worst = 0;
+      for (const [size, glow] of [[0.25, 4], [0.6, 2]]) {
+        fg.solidGlobes = [{ ...S.newGlobe(), x: 0.4, y: 0.3, z: 0, size, glow }];
+        const im = S.solidImage(fg, Rg, vg, null, true);
+        const c0 = S.projectPoint(vg, 0.4, 0.3, 0), e0 = S.projectPoint(vg, 0.4 + size * vg.m[0], 0.3 + size * vg.m[3], size * vg.m[6]);
+        const gx = (c0.fx - vg.borderWidth) / vg.os, gy = (c0.fy - vg.borderWidth) / vg.os, rp = Math.hypot(e0.fx - c0.fx, e0.fy - c0.fy) / vg.os;
+        for (let y = 1; y < 1000; y++) for (let x = 1; x < 1000; x++) {
+          if (Math.hypot(x - gx, y - gy) < rp * 4) continue;
+          const o = (y * 1000 + x) * 4;
+          worst = Math.max(worst, Math.abs(im[o] - im[o - 4]), Math.abs(im[o] - im[o - 4000]));
+        }
+      }
+      ok(worst <= 1, 'globes: the glow fades out smoothly (largest step in its outer part: ' + worst + ')');
+    }
     // .flame: Campfire's attributes, read back the same; none written without globes
     const { flameToXML: toX, parseFlames: pf } = await import('../engine/flamexml.js');
     const back = pf(toX(gG)).flames[0];
