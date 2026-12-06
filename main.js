@@ -24,7 +24,7 @@ import { Overlay } from './ui/overlay.js';
 import { openVarRef } from './ui/varref.js';
 import { GRID_TYPES, GRID_DEFAULTS, GRID_USES } from './ui/grid.js';
 
-const VERSION = '0.10.17';
+const VERSION = '0.10.18';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -1293,8 +1293,8 @@ const solidCtx = { ...extCtx, solidToggled: () => { buildColoring(); buildXforms
 app.globePick = null;
 // the width of the flame the view shows, in flame units (a new globe's reach and size, the sliders' ranges)
 solidCtx.viewWidth = () => preview && preview.view && preview.view.camW ? preview.view.camW : 0;
-solidCtx.pickGlobe = (i, done) => {
-  app.globePick = { i, done };
+solidCtx.pickGlobe = (i, done, kind) => {
+  app.globePick = { i, done, kind };
   $('cOverlay').style.cursor = 'crosshair';
   toast('Tap the flame where globe ' + (i + 1) + ' should go (Esc cancels)');
 };
@@ -1311,7 +1311,8 @@ app.pickAt = async (u, v) => {
   G.x = +(hit.p[0] + hit.n[0] * off).toFixed(5); G.y = +(hit.p[1] + hit.n[1] * off).toFixed(5); G.z = +(hit.p[2] + hit.n[2] * off).toFixed(5);
   endGlobePick();
   if (gp.done) gp.done();
-  changed('tone', true);
+  // (a globe that casts shadows renders again: its shadow map is made while rendering)
+  changed(gp.kind ? gp.kind() : 'tone', true);
 };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && app.globePick) { endGlobePick(); toast('Placing cancelled'); } });
 function buildExtPanels() {
