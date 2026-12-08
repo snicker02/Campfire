@@ -24,7 +24,7 @@ import { Overlay } from './ui/overlay.js';
 import { openVarRef } from './ui/varref.js';
 import { GRID_TYPES, GRID_DEFAULTS, GRID_USES } from './ui/grid.js';
 
-const VERSION = '0.10.18';
+const VERSION = '0.10.19';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -1641,19 +1641,25 @@ $('bLastFlame').onclick = () => {
   toast('Reopened the last session\'s flame');
 };
 boot();
-// shared image shelf (snicker02.github.io/shared/bridge.js): "Save current" takes the last finished render of
-// this flame, otherwise the live preview. Campfire doesn't take images in, so there's no "Load here".
+// shared shelf (snicker02.github.io/shared/bridge.js, v1.1+): images and flames.
+// Images: "Save current" takes the last finished render of this flame, otherwise the live preview; Campfire doesn't
+// take images in. Flames: "＋ Save flame" / "Send current flame to" put this flame's XML on the shelf (with the same
+// picture as its thumbnail), so Nephele, Syntaxis… can open it; a flame from the shelf ("Load here", or an app
+// opening Campfire with ?shelf=<id>) loads like an opened .flame file.
 if (window.SnickerShelf) {
   const bShelf = $('bShelf');
   bShelf.hidden = false;
+  const currentPicture = () => {
+    if (lastRender && lastRender.xml === flameToXML(app.flame, VERSION)) return lastRender.blob; // unchanged since the render
+    return new Promise((res, rej) => cRender.toBlob(b => b ? res(b) : rej(new Error('encode failed')), 'image/png'));
+  };
   window.SnickerShelf.mount({
     app: 'Campfire',
     button: bShelf,
-    getImage: () => {
-      if (lastRender && lastRender.xml === flameToXML(app.flame, VERSION)) return lastRender.blob; // unchanged since the render
-      return new Promise((res, rej) => cRender.toBlob(b => b ? res(b) : rej(new Error('encode failed')), 'image/png'));
-    },
+    getImage: currentPicture,
     getMeta: () => ({ name: (app.flame.name || 'campfire').replace(/[^\w\-.]+/g, '_') + '.png' }),
+    getFlame: () => ({ xml: flameToXML(app.flame, VERSION), name: app.flame.name || 'Campfire flame', preview: currentPicture() }),
+    onFlame: (xml, item) => loadXML(xml, (item && item.name) || 'shelf flame'),
   });
 }
 window.campfire = app; // for debugging
