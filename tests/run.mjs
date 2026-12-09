@@ -1172,5 +1172,42 @@ for (const st of GENERATORS) {
   ok(!g.toonEnabled, 'toon stays off in files without it');
 }
 
+// 0.10.20: JWildfire's randomize button (a click: randomize(), a right click: mutate(1))
+{
+  const R = await import('../engine/variations/registry.js');
+  const withParams = R.variationNames().filter(n => (R.createVariation(n).getParameterNames() || []).length > 0);
+  const off = withParams.filter(n => !R.canRandomize(n));
+  ok(R.canRandomize('julian') && R.canRandomize('kleinian3D') && R.canRandomize('hopalong'), 'randomize button on for julian, kleinian3D, hopalong');
+  ok(!R.canRandomize('elliptic') && !R.canRandomize('ztwister') && !R.canRandomize('dc_worley') && !R.canRandomize('glsl_mandala') && !R.canRandomize('curliecue'), 'randomize button off where JWildfire turns it off');
+  ok(!R.canRandomize('linear3D') && !R.canRandomize('spherical'), 'randomize button off without parameters');
+  ok(off.length === 73, `73 variations with parameters turn the button off (${off.length})`);
+  // every randomizable variation randomizes and nudges without errors or non-finite values
+  let failed = [], nonFinite = 0, nudgeNone = 0;
+  for (const n of withParams.filter(x => R.canRandomize(x))) {
+    const v = { name: n, params: R.defaultParams(n) };
+    const st = R.newVariationState(n); if (st.res) v.res = st.res;
+    const a = R.randomizeVariation(v), b = R.randomizeVariation(v, true);
+    if (!a || !b) { failed.push(n); continue; }
+    if (b.length === 0) nudgeNone++;
+    for (const x of Object.values(v.params)) if (!isFinite(x)) nonFinite++;
+  }
+  ok(failed.length === 0, 'every randomizable variation randomizes and nudges: ' + failed.join(' '));
+  ok(nonFinite === 0, 'randomizing stores only finite values');
+  // the variation's own ranges (AmoebaFunc.randomize: lobes 2 .. 15, amp -0.5 .. 0.5)
+  let lo = Infinity, hi = -Infinity, alo = Infinity, ahi = -Infinity;
+  const am = { name: 'amoeba', params: R.defaultParams('amoeba') };
+  for (let i = 0; i < 400; i++) { R.randomizeVariation(am); lo = Math.min(lo, am.params.lobes); hi = Math.max(hi, am.params.lobes); alo = Math.min(alo, am.params.amp); ahi = Math.max(ahi, am.params.amp); }
+  ok(lo >= 2 && hi <= 15 && hi - lo > 10 && alo >= -0.5 && ahi <= 0.5, `amoeba randomizes in its own ranges (lobes ${lo.toFixed(2)}..${hi.toFixed(2)}, amp ${alo.toFixed(2)}..${ahi.toFixed(2)})`);
+  // the default mutate nudges one parameter by about 1% or 0.1 (ints by 1)
+  const ju = { name: 'julian', params: { power: 5, dist: 1 } };
+  const ch = R.randomizeVariation(ju, true);
+  ok(ch.length === 1 && (ch[0].name === 'power' ? Math.abs(ch[0].to - ch[0].from) === 1 : Math.abs(Math.abs(ch[0].to - ch[0].from) - 0.1) < 1e-9 || Math.abs(Math.abs(ch[0].to - ch[0].from) - 0.01) < 1e-9), 'julian: a nudge changes one parameter by a step');
+  // a Java field named like the method (hopalong's java.util.Random randomize) doesn't hide it
+  const ho = { name: 'hopalong', params: R.defaultParams('hopalong') };
+  ok(Array.isArray(R.randomizeVariation(ho)) && Object.values(ho.params).every(x => isFinite(x)), 'hopalong randomizes despite its randomize field');
+  const rp = R.randomizedParams('hopalong'), dp = R.defaultParams('hopalong');
+  ok(Object.keys(dp).some(k => rp[k] !== dp[k]), 'random flames randomize hopalong too');
+}
+
 console.log(`${checks - fails}/${checks} checks passed`);
 process.exit(fails ? 1 : 0);

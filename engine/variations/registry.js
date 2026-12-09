@@ -109,12 +109,68 @@ export function defaultParams(name) {
 export function randomizedParams(name) {
   const inst = createVariation(name);
   if (!inst) return {};
-  try { inst.randomize(); } catch (e) { /* keep defaults */ }
+  try { const m = classMethod(inst, 'randomize'); if (m) m.call(inst); } catch (e) { /* keep defaults */ }
   const names = inst.getParameterNames() || [];
   const vals = inst.getParameterValues() || [];
   const out = {};
   names.forEach((n, i) => { const v = Number(vals[i]); out[n] = isFinite(v) ? v : 0; });
   return out;
+}
+// JWildfire's randomize button beside each variation (NonlinearControlsDelegate): a click runs the variation's own
+// randomize(), a right click its mutate(1), which nudges one parameter picked at random (VariationFunc's defaults: a
+// random value in -2.5 .. 2.5 / -5 .. 5 for each parameter; a step of 1 or about 1% / 0.1). 259 variations have their
+// own randomize() and 22 their own mutate(), translated with them.
+// generated.js comes from an older translation that dropped these two variations' enableRandomizeButton() (false)
+const NO_RANDOMIZE_BUTTON = new Set(['elliptic', 'ztwister']);
+function classMethod(obj, name) {
+  for (let p = Object.getPrototypeOf(obj); p; p = Object.getPrototypeOf(p)) {
+    const d = Object.getOwnPropertyDescriptor(p, name);
+    if (d && typeof d.value === 'function') return d.value;
+  }
+  return null;
+}
+const randCache = new Map();
+// JWildfire enables the button when the variation has parameters and doesn't turn it off
+export function canRandomize(name) {
+  name = resolveName(name);
+  if (!randCache.has(name)) {
+    let ok = false;
+    try {
+      const f = createVariation(name);
+      ok = !!f && !NO_RANDOMIZE_BUTTON.has(name) && (f.getParameterNames() || []).length > 0 && (!classMethod(f, 'enableRandomizeButton') || classMethod(f, 'enableRandomizeButton').call(f) !== false);
+    } catch (e) { ok = false; }
+    randCache.set(name, ok);
+  }
+  return randCache.get(name);
+}
+// randomize (nudge: mutate one parameter) a model variation ({name, params, res}) in place, as JWildfire does on its
+// instance; returns [{name, from, to}] for the parameters that changed, or null if it can't
+export function randomizeVariation(v, nudge = false) {
+  if (!v || !canRandomize(v.name)) return null;
+  const f = createVariation(v.name);
+  if (!f) return null;
+  const hasRes = !!(f.getRessourceNames && f.getRessourceNames());
+  if (hasRes) applyResources(f, v.res);
+  for (const [pn, pv] of Object.entries(v.params || {})) { try { f.setParameter(pn, pv); } catch (e) { } }
+  const before = {};
+  (f.getParameterNames() || []).forEach((n, i) => { before[n] = Number(f.getParameterValues()[i]); });
+  // the method from the class: in generated.js a Java field of the same name (hopalong's and starfractal's
+  // java.util.Random `randomize`) is an own property that hides it
+  const m = classMethod(f, nudge ? 'mutate' : 'randomize');
+  if (!m) return null;
+  try { if (nudge) m.call(f, 1); else m.call(f); } catch (e) { return null; }
+  const names = f.getParameterNames() || [], vals = f.getParameterValues() || [];
+  const changes = [];
+  v.params = v.params || {};
+  names.forEach((n, i) => {
+    let x = Number(vals[i]);
+    if (!isFinite(x)) return; // keep the old value rather than store NaN / Infinity
+    if (Object.is(x, -0)) x = 0;
+    if (!(n in before) || before[n] !== x) changes.push({ name: n, from: n in before ? before[n] : (n in v.params ? v.params[n] : null), to: x });
+    v.params[n] = x;
+  });
+  if (hasRes) { const r = variationResources(f); if (r) v.res = r; }
+  return changes;
 }
 // variations whose parameter list depends on their settings (JWildfire's dynamicParameterExpansion):
 // only the parameters that apply are shown and saved, the others keep their values
