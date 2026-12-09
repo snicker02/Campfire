@@ -253,3 +253,13 @@ body.tabbed .vrbtn { top: 8px; }
   .vrchip { min-height: 32px; }
   .vrclose { min-width: 40px; min-height: 40px; }
 }
+/* 0.10.20: JWildfire's randomize buttons (the transform's variations, each variation) */
+.varhead { display: flex; align-items: center; gap: 8px; min-height: 26px; }
+.varhead #varTarget { flex: 1; min-width: 0; }
+.varhead #bRandParams { flex: none; padding: 2px 9px; font-size: 12px; }
+.var .vh .vrand { padding: 1px 5px; font-size: 13px; line-height: 1.2; }
+.vrand { touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.vrand:disabled { opacity: .35; }
+@media (pointer: coarse) { .var .vh .vrand { min-width: 34px; min-height: 30px; } .varhead #bRandParams { min-height: 34px; } }
+/* on phones the heading is hidden and the "?" sits on the Transform line: keep Randomize clear of it */
+body.tabbed .varhead { padding-right: 38px; }

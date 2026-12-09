@@ -7,7 +7,7 @@ import { gpuDOF } from './engine/gpu/glslgen.js';
 import { DOF_SHAPES, DOF_SHAPE_NAMES, DOF_SHAPE_LABELS, dofActive, dofShapeOf, applyDOFShapeDefaults } from './engine/dofshapes.js';
 import { buildSolid } from './ui/solidpanel.js';
 import { QUADS, QUAD_LABELS, QUAD_NAME, parseSub, subText, QUAD_COLOR_DEFAULTS } from './engine/variations/quadcf.js';
-import { variationNames, variationInfo, defaultParams, variationCount, hasVariation, resolveName, createVariation, newVariationState, variationResources, applyResources, isDynamicVariation } from './engine/variations/registry.js';
+import { variationNames, variationInfo, defaultParams, variationCount, hasVariation, resolveName, createVariation, newVariationState, variationResources, applyResources, isDynamicVariation, canRandomize, randomizeVariation } from './engine/variations/registry.js';
 import { ensureFlameImages, flameUsesImages, imageInfo, fileToHex, resType, loadNamedImage, namedImageInfo, IMAGE_RES, IMAGE_NAME_RES } from './engine/variations/images.js';
 import { loadObjFile, objInfo, MESH_PRIMITIVES, OBJ_RES } from './engine/variations/meshes.js';
 import { paramChoices, choiceText } from './engine/variations/choices.js';
@@ -24,7 +24,7 @@ import { Overlay } from './ui/overlay.js';
 import { openVarRef } from './ui/varref.js';
 import { GRID_TYPES, GRID_DEFAULTS, GRID_USES } from './ui/grid.js';
 
-const VERSION = '0.10.19';
+const VERSION = '0.10.20';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -671,10 +671,44 @@ const allNames = variationNames();
   $('varCount').textContent = `${variationCount()} variations available (validated against JWildfire's Java code).`;
   $('aboutVars').textContent = `This build includes ${variationCount()} of JWildfire's variations, each checked against the original Java code on the same inputs.`;
 }
+// JWildfire's randomize button: a click randomizes, a right click (a long press on touch) nudges one parameter.
+// onUse(nudge) does the work; the button ignores the click that follows a long press
+function randomButton(text, title, onUse) {
+  const b = el('button', { class: 'vrand', text, title });
+  let timer = 0, longDone = false, sx = 0, sy = 0;
+  const cancel = () => { if (timer) { clearTimeout(timer); timer = 0; } };
+  b.addEventListener('pointerdown', (e) => {
+    longDone = false;
+    if (e.pointerType === 'mouse' || e.button !== 0) return;
+    sx = e.clientX; sy = e.clientY;
+    cancel();
+    timer = setTimeout(() => { timer = 0; longDone = true; if (navigator.vibrate) { try { navigator.vibrate(15); } catch (err) { } } onUse(true); }, 500);
+  });
+  b.addEventListener('pointermove', (e) => { if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) cancel(); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, cancel);
+  b.addEventListener('click', (e) => { if (longDone) { longDone = false; e.preventDefault(); return; } onUse(false); });
+  b.addEventListener('contextmenu', (e) => { e.preventDefault(); if (longDone) return; onUse(true); });
+  return b;
+}
+const fmtChange = (c) => `${c.name} ${c.from === null || c.from === undefined ? '' : fmtNum(c.from, 4) + ' → '}${fmtNum(c.to, 4)}`;
+// the header's Randomize: off when no variation of the transform can be randomized (it is made further down)
+function refreshRandParams(xf) {
+  const b = document.getElementById('bRandParams');
+  if (b) b.disabled = !(xf && xf.variations.some(v => resolveName(v.name) !== QUAD_NAME && canRandomize(v.name)));
+}
+// randomize (or nudge one parameter of) variation k of the transform; false if it has nothing to randomize
+function randomizeVar(xf, k, nudge, quiet) {
+  const v = xf.variations[k];
+  const ch = randomizeVariation(v, nudge);
+  if (!ch) return false;
+  if (!quiet) toast(nudge ? (ch.length ? `${v.name}: ${ch.map(fmtChange).join(', ')}` : `${v.name}: no change`) : `🎲 ${v.name}`);
+  return true;
+}
 function buildVars() {
   const box = $('varList'); box.innerHTML = '';
   const xf = app.curXf();
   $('varTarget').textContent = xf ? `Transform ${app.sel.kind === 'f' ? 'F' : ''}${app.sel.i + 1}` : '';
+  refreshRandParams(xf);
   if (!xf) return;
   xf.variations.forEach((v, k) => {
     const info = variationInfo(v.name);
@@ -688,7 +722,11 @@ function buildVars() {
     const del = el('button', { text: '✕', title: 'Remove', onclick: () => { xf.variations.splice(k, 1); buildVars(); buildXforms(); changed('render', true); } });
     // the name: click to replace it with another variation (same place, amount and priority)
     const nm = el('button', { class: 'vname', title: 'Replace with another variation (keeps its place, amount and pre / normal / post)', onclick: () => app.pickVariation((n) => replaceVariation(xf, k, n), `Replace ${v.name} with…`) }, el('b', { text: v.name }), el('span', { class: 'caret', text: ' ▾' }));
-    card.append(el('div', { class: 'vh' }, nm, prSel, up, del));
+    const rnd = randomButton('🎲', `Randomize ${v.name}'s variables (right-click or long-press: nudge one of them)`, (nudge) => {
+      if (randomizeVar(xf, k, nudge)) { buildVars(); changed('render', true); }
+    });
+    if (resolveName(v.name) === QUAD_NAME || !canRandomize(v.name)) { rnd.disabled = true; rnd.title = `${v.name} has nothing to randomize`; }
+    card.append(el('div', { class: 'vh' }, nm, prSel, rnd, up, del));
     card.append(numRow('amount', { get: () => v.amount, set: (val, fin) => { v.amount = val; changed('render', fin); }, step: 0.01, slider: true, smin: -2, smax: 2 }));
     if (resolveName(v.name) === QUAD_NAME) { buildQuadCard(card, v); box.append(card); return; }
     const inst = info ? syncVariation(v) : null; // also fills v.res for the formula variations
@@ -1082,6 +1120,23 @@ $('bAddVar').onclick = () => addVariation($('varSearch').value);
   inp.addEventListener('pointerdown', (e) => { if (sheetMode()) e.preventDefault(); }, true);
   inp.addEventListener('click', (e) => { if (sheetMode()) { e.preventDefault(); openSheet(); } }, true);
   inp.addEventListener('focus', () => { if (useSheet()) { inp.blur(); openSheet(); } }, true);
+}
+// the header's Randomize: every variation of the transform (right-click / long-press: nudge one variable of one of them)
+{
+  const hb = randomButton('🎲 Randomize', "Randomize the variables of this transform's variations (right-click or long-press: nudge one variable)", (nudge) => {
+    const xf = app.flame ? app.curXf() : null; if (!xf) return;
+    const ks = xf.variations.map((v, k) => k).filter(k => resolveName(xf.variations[k].name) !== QUAD_NAME && canRandomize(xf.variations[k].name));
+    if (!ks.length) { toast('Nothing to randomize here'); return; }
+    if (nudge) randomizeVar(xf, ks[Math.floor(Math.random() * ks.length)], true);
+    else { for (const k of ks) randomizeVar(xf, k, false, true); toast(`🎲 ${ks.map(k => xf.variations[k].name).join(', ')}`); }
+    buildVars(); changed('render', true);
+  });
+  hb.id = 'bRandParams';
+  const tgt = $('varTarget');
+  const head = el('div', { class: 'varhead' });
+  tgt.replaceWith(head);
+  head.append(tgt, hb);
+  hb.disabled = true; // buildVars() sets it once a flame is loaded
 }
 $('bRandVar').onclick = () => {
   const xf = app.curXf(); if (!xf) return;
