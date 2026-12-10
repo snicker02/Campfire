@@ -24,7 +24,7 @@ import { Overlay } from './ui/overlay.js';
 import { openVarRef } from './ui/varref.js';
 import { GRID_TYPES, GRID_DEFAULTS, GRID_USES } from './ui/grid.js';
 
-const VERSION = '0.10.20';
+const VERSION = '0.11.0';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -191,6 +191,7 @@ function saveSession() {
 function updateUndo() {
   $('bUndo').disabled = app.hpos <= 0;
   $('bRedo').disabled = app.hpos >= app.history.length - 1;
+  if (window.__kit) window.__kit.syncHistory();
 }
 function undo() {
   if (app.hpos <= 0) return;
@@ -726,7 +727,7 @@ function buildVars() {
       if (randomizeVar(xf, k, nudge)) { buildVars(); changed('render', true); }
     });
     if (resolveName(v.name) === QUAD_NAME || !canRandomize(v.name)) { rnd.disabled = true; rnd.title = `${v.name} has nothing to randomize`; }
-    card.append(el('div', { class: 'vh' }, nm, prSel, rnd, up, del));
+    card.append(el('div', { class: 'vh', 'data-sk': 'keep' }, nm, prSel, rnd, up, del));   // the snicker-kit leaves the header as it is
     card.append(numRow('amount', { get: () => v.amount, set: (val, fin) => { v.amount = val; changed('render', fin); }, step: 0.01, slider: true, smin: -2, smax: 2 }));
     if (resolveName(v.name) === QUAD_NAME) { buildQuadCard(card, v); box.append(card); return; }
     const inst = info ? syncVariation(v) : null; // also fills v.res for the formula variations
@@ -848,7 +849,7 @@ function buildQuadCard(card, v) {
         save(); buildVars(); changed('render', true);
       }, `${QUAD_LABELS[q]} quadrant…`),
     }, el('b', { text: sub.name }), el('span', { class: 'caret', text: ' ▾' }));
-    qb.append(el('div', { class: 'vh' }, el('span', { class: 'qlab', text: QUAD_LABELS[q] }), pick));
+    qb.append(el('div', { class: 'vh', 'data-sk': 'keep' }, el('span', { class: 'qlab', text: QUAD_LABELS[q] }), pick));
     for (const k of ['amount', 'shiftx', 'shifty']) {
       const pn = q + '_' + k;
       if (!(pn in v.params)) v.params[pn] = k === 'amount' ? 1 : 0;
@@ -1010,6 +1011,15 @@ $('bAddVar').onclick = () => addVariation($('varSearch').value);
     list.classList.toggle('big', isBig);
     list.classList.remove('up'); list.style.maxHeight = '';
     // the big list covers the image view only: between the two bars on a wide screen
+    const pal = inp.closest('.sk-pal');
+    if (isBig && pal) {   // snicker-kit: palettes blur what is behind them, which traps position:fixed, so the list goes to the page
+      if (list.parentElement !== document.body) document.body.append(list);
+      const pr = pal.getBoundingClientRect(), roomR = innerWidth - pr.right, roomL = pr.left;
+      if (roomR >= roomL) { list.style.left = Math.round(pr.right + 8) + 'px'; list.style.right = '12px'; }
+      else { list.style.left = '12px'; list.style.right = Math.round(innerWidth - pr.left + 8) + 'px'; }
+      return;
+    }
+    if (list.parentElement !== inp.parentElement) inp.parentElement.append(list);
     if (isBig) {
       list.style.right = Math.max(8, innerWidth - $('panel').getBoundingClientRect().left + 8) + 'px';
       const L = $('panelL'); list.style.left = (L.hidden ? 12 : Math.round(L.getBoundingClientRect().right) + 8) + 'px';
@@ -1533,15 +1543,16 @@ $('selSize').addEventListener('change', () => {
 let finalR = null, finalSize = null, finalSvg = false, previewReleased = false;
 $('bRender').onclick = async () => { await ensureFlameImages(app.flame).catch(() => false); startFinalRender(false); };
 // svg: render, then save the contour lines as SVG instead of the PNG
-function startFinalRender(svg) {
-  const w = Math.round(+$('rW').value), h = Math.round(+$('rH').value), q = Math.max(1, +$('rQ').value || app.flame.sampleDensity);
-  if (!(w >= 16 && h >= 16 && w <= 16000 && h <= 16000)) { toast('Size must be 16…16000 px'); return; }
+// size (snicker-kit Export): [w, h] instead of the Render section's size
+function startFinalRender(svg, size) {
+  const w = Math.round(size ? size[0] : +$('rW').value), h = Math.round(size ? size[1] : +$('rH').value), q = Math.max(1, +$('rQ').value || app.flame.sampleDensity);
+  if (!(w >= 16 && h >= 16 && w <= 16000 && h <= 16000)) { toast('Size must be 16…16000 px'); kitFail('size must be 16…16000 px'); return; }
   const os = Math.max(1, app.flame.spatialOversampling | 0);
   const rasterBytes = w * h * os * os * 4 * 4;
   const hc = navigator.hardwareConcurrency || 4;
   const budget = Math.min(1.5e9, MEM * 0.3);
   let workers = Math.max(1, Math.min(threadCount(), Math.floor(budget / (rasterBytes * 2.2)) - 1));
-  if (rasterBytes * 4 > budget) { if (!confirm(`This render needs about ${(rasterBytes * 4 / 1e9).toFixed(1)} GB of memory and may fail. Continue?`)) return; workers = 1; }
+  if (rasterBytes * 4 > budget) { if (!confirm(`This render needs about ${(rasterBytes * 4 / 1e9).toFixed(1)} GB of memory and may fail. Continue?`)) { kitFail('cancelled'); return; } workers = 1; }
   preview.stop();
   // the CPU preview's workers and histograms go while the final render runs (it gets the memory); back after
   if (preview === cpuPreview) { cpuPreview.release(); previewReleased = true; }
@@ -1571,7 +1582,9 @@ function startFinalRender(svg) {
   finalR = new Renderer({ workers, toneLive: false, postEvery: 1500, float32: rasterBytes > 64e6, memBudget: rasterBytes * 4 > budget ? 0 : budget, ...finalOpts });
   finalR.start(fl, w, h, q);
 }
-$('bRenderCancel').onclick = () => { if (finalR) { finalR.destroy(); finalR = null; } endRender(); toast('Render cancelled'); };
+$('bRenderCancel').onclick = () => { if (finalR) { finalR.destroy(); finalR = null; } endRender(); kitFail('cancelled'); toast('Render cancelled'); };
+let kitJob = null;   // { res, rej } while a snicker-kit Export is rendering
+function kitFail(msg) { if (kitJob) { const j = kitJob; kitJob = null; j.rej(new Error(msg)); } }
 function endRender() {
   $('bRender').disabled = false; $('bRenderCancel').hidden = true; $('rProg').hidden = true;
   if (previewReleased) { previewReleased = false; restart(); }
@@ -1600,6 +1613,13 @@ function finishRender(rgba, w, h) {
   }
   const cv = el('canvas', { width: w, height: h });
   cv.getContext('2d').putImageData(new ImageData(rgba, w, h), 0, 0);
+  if (kitJob) {   // the kit's Export saves it (its own name and format)
+    const j = kitJob; kitJob = null; j.res(cv);
+    cv.toBlob((blob) => { lastRender = { blob, xml: renderXml }; }, 'image/png');
+    if (finalR) { finalR.destroy(); finalR = null; }
+    endRender();
+    return;
+  }
   cv.toBlob((blob) => {
     lastRender = { blob, xml: renderXml };
     const url = URL.createObjectURL(blob);
@@ -1677,7 +1697,7 @@ function boot() {
     const q = +localStorage.getItem('campfire.prevQ'); if (q) { app.previewQ = q; $('selPrevQ').value = String(q); }
     const r = +localStorage.getItem('campfire.prevRes'); if (r) { app.previewRes = r; $('selPrevRes').value = String(r); }
   } catch (e) { }
-  initTabs(() => { layout(); updateHint(); });
+  if (!window.SnickerKit) initTabs(() => { layout(); updateHint(); });   // with the kit, kit-glue.js makes palettes and phone tabs
   new ResizeObserver(() => layout()).observe($('viewbox'));
   loadExamplesList();
   updateHint();
@@ -1718,3 +1738,16 @@ if (window.SnickerShelf) {
   });
 }
 window.campfire = app; // for debugging
+// snicker-kit (kit-glue.js) builds the desktop palettes and the phone tabs from this
+window.campfireKit = {
+  size: () => [app.flame.width, app.flame.height],
+  exportCanvas: (w, h) => new Promise(async (res, rej) => {
+    if (kitJob || finalR) { rej(new Error('a render is already running')); return; }
+    kitJob = { res, rej };
+    await ensureFlameImages(app.flame).catch(() => false);
+    startFinalRender(false, [w, h]);
+  }),
+  history: () => ({ undo: app.hpos > 0, redo: app.hpos < app.history.length - 1 }),
+  undo, redo,
+  relayout: () => layout(),
+};

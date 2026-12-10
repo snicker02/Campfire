@@ -53,7 +53,7 @@ main#app { flex: 1; display: flex; min-height: 0; }
 .warn { position: absolute; left: 8px; top: 8px; right: 8px; font-size: 12px; color: #ffd7a0; background: rgba(60,25,0,.85); border: 1px solid #7a4a10; padding: 6px 10px; border-radius: 6px; max-height: 40%; overflow: auto; }
 .warn button { float: right; padding: 0 6px; }
 
-#tabbar { display: none; }
+
 aside#panel { width: var(--panelW); flex: none; overflow-y: auto; border-left: 1px solid var(--line); background: var(--bg2); padding: 4px 12px 40px; }
 /* desktop two bars: the flame-wide sections on the left, the transform ones on the right */
 aside#panelL { width: var(--panelLW, var(--panelW)); flex: none; overflow-y: auto; border-right: 1px solid var(--line); background: var(--bg2); padding: 4px 12px 40px; order: -1; }
@@ -114,25 +114,21 @@ label.inline { display: inline-flex; align-items: center; gap: 4px; color: var(-
 #rResult img { max-width: 100%; border-radius: 6px; border: 1px solid var(--line); margin-top: 6px; }
 .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: #2a2230; border: 1px solid #4a3f55; color: var(--fg); padding: 8px 14px; border-radius: 8px; z-index: 50; max-width: 90vw; }
 
-/* ---------------------------------------------------------------- phone layout */
-body.tabbed .brand .sub, body.tabbed .hint { display: none; }
-body.tabbed main#app { flex-direction: column; }
-body.tabbed #view { flex: none; height: 48dvh; }
-body.tabbed #tabbar {
-  display: flex; gap: 6px; padding: 6px 8px; overflow-x: auto; scrollbar-width: none; background: var(--bg2);
-  border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); flex: none;
-}
-body.tabbed #tabbar::-webkit-scrollbar { display: none; }
-#tabbar button { border-radius: 16px; padding: 6px 12px; flex: none; }
-#tabbar button.on { background: #3a2a1c; border-color: var(--acc); color: var(--acc2); }
-body.tabbed aside#panel { width: auto; flex: 1; min-height: 0; border-left: none; padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
-body.tabbed aside#panel > .sec { display: none; border-bottom: none; }
-body.tabbed aside#panel > .sec.tabon { display: block; }
-body.tabbed aside#panel > .sec > h2 { display: none; }
-body.tabbed.land main#app { display: grid; grid-template-columns: 1fr 300px; grid-template-rows: auto 1fr; }
-body.tabbed.land #view { grid-column: 1; grid-row: 1 / span 2; height: auto; }
-body.tabbed.land #tabbar { grid-column: 2; grid-row: 1; border-top: none; }
-body.tabbed.land aside#panel { grid-column: 2; grid-row: 2; border-left: 1px solid var(--line); }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 @media (pointer: coarse) {
   input[type=range] { height: 28px; }
@@ -214,7 +210,7 @@ input[type=range].palrange::-moz-range-track { background: transparent; }
 /* the "?" next to Variations and the variations sheet it opens (ui/varref.js) */
 .sec[data-sec="vars"] { position: relative; }
 .vrbtn { position: absolute; top: 6px; right: 0; width: 24px; height: 24px; min-height: 0; padding: 0; border-radius: 50%; font-weight: 700; color: var(--acc2); line-height: 1; }
-body.tabbed .vrbtn { top: 8px; }
+
 .vref { position: fixed; inset: 0; z-index: 2147483100; background: rgba(0, 0, 0, .55); display: flex; align-items: center; justify-content: center; }
 .vref[hidden] { display: none; }
 .vrpanel { background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; width: min(1180px, 96vw); height: min(88dvh, 900px); display: flex; flex-direction: column; overflow: hidden; }
@@ -261,5 +257,12 @@ body.tabbed .vrbtn { top: 8px; }
 .vrand { touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .vrand:disabled { opacity: .35; }
 @media (pointer: coarse) { .var .vh .vrand { min-width: 34px; min-height: 30px; } .varhead #bRandParams { min-height: 34px; } }
-/* on phones the heading is hidden and the "?" sits on the Transform line: keep Randomize clear of it */
-body.tabbed .varhead { padding-right: 38px; }
+
+
+/* snicker-kit (kit-glue.js): #viewbox is the kit's view; each panel section is a palette on desktop and a tab on phones */
+.sk-view > #viewbox { position: absolute; inset: 0; }
+.sk-legacy .btnrow, .sk-legacy .thumbs, .sk-legacy .flamelist, .sk-legacy .xflist, .sk-legacy .affine, .sk-legacy .xaos, .sk-legacy #varList,
+.sk-legacy .addvar, .sk-legacy #palStrip, .sk-legacy .prog, .sk-legacy #rResult, .sk-legacy p, .sk-legacy h3 { grid-column: 1 / -1; }
+.sk-legacy .vrbtn { top: 4px; }
+.sk-legacy .varhead { padding-right: 32px; }
+.sk-legacy .var { grid-column: 1 / -1; }

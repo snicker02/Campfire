@@ -58,7 +58,7 @@ export function numRow(label, opts) {
     kids.push(rng);
   }
   kids.push(inp);
-  const row = el('div', { class: 'row' }, kids);
+  const row = el('div', { class: 'row', 'data-wide': String(label).length > 14 ? '' : null }, kids);   // snicker-kit: long labels get a full-width field
   row.refresh = show;
   show();
   return row;
