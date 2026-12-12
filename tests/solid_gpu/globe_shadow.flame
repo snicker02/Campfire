@@ -1,0 +1,28 @@
+<flame name="box_fast" version="Campfire 0.10.18" size="400 300" center="0 0" background="0 0 0" bg_transparency="0" scale="70" rotate="0" filter="0.5" filter_sharpness="4" filter_low_density="0.025" filter_kernel="GAUSSIAN" oversample="2" quality="100" brightness="4" saturation="1" fg_opacity="1" gamma="4" gamma_threshold="0.01" vibrancy="1" low_density_brightness="0.24" balancing_red="1" balancing_green="1" balancing_blue="1" contrast="1" white_level="200" cam_persp="0" cam_zpos="0" cam_pos_x="0" cam_pos_y="0" cam_pos_z="0" cam_pitch="0.8726646259971648" cam_yaw="0.3490658503988659" cam_roll="0" cam_zoom="1" antialias_amount="0" antialias_radius="0" sld_render_enabled="1" sld_render_ao_enabled="0" sld_render_ao_intensity="0.6" sld_render_ao_search_radius="4" sld_render_ao_blur_radius="1.5" sld_render_ao_radius_samples="6" sld_render_ao_azimuth_samples="7" sld_render_ao_falloff="0.5" sld_render_ao_affect_diffuse="0.1" sld_render_shadow_type="FAST" sld_render_shadow_smooth_radius="1" sld_render_shadowmap_size="2048" sld_render_shadowmap_bias="0.01" post_bokeh_filter_kernel="SINEPOW15" post_bokeh_intensity="0.005" post_bokeh_brightness="1" post_bokeh_size="2" post_bokeh_activation="0.2" sld_render_material_count="1" sld_render_material_diffuse0="0.7" sld_render_material_ambient0="0.25" sld_render_material_phong0="0.6" sld_render_material_phong_size0="24" sld_render_material_phong_red0="1" sld_render_material_phong_green0="1" sld_render_material_phong_blue0="1" sld_render_material_refl_map_intensity0="0.5" sld_render_material_refl_map_filename0="" sld_render_material_refl_mappping0="BLINN_NEWELL" sld_render_material_light_diif_func0="COSA" sld_render_ligtht_count="2" sld_render_light_altitude0="55" sld_render_light_azimuth0="-22" sld_render_light_intensity0="0.1" sld_render_light_red0="1" sld_render_light_green0="1" sld_render_light_blue0="1" sld_render_light_shadows0="0" sld_render_light_shadow_intensity0="0.8" sld_render_light_altitude1="64" sld_render_light_azimuth1="55" sld_render_light_intensity1="0.1" sld_render_light_red1="1" sld_render_light_green1="1" sld_render_light_blue1="1" sld_render_light_shadows1="0" sld_render_light_shadow_intensity1="0.7" sld_render_globe_count="1" sld_render_globe_x0="0.9" sld_render_globe_y0="0.7" sld_render_globe_z0="1.4" sld_render_globe_red0="1" sld_render_globe_green0="0.85" sld_render_globe_blue0="0.6" sld_render_globe_intensity0="3" sld_render_globe_reach0="1.5" sld_render_globe_size0="0.06" sld_render_globe_glow0="1" sld_render_globe_visible0="1" sld_render_globe_shadows0="1" sld_render_globe_shadow_intensity0="0.9" preserve_z="0">
+  <xform weight="1" color="0.2" symmetry="0" square="5" coefs="1 0 0 1 0 0"/>
+  <xform weight="0.6" color="0.8" symmetry="0" obj_mesh_primitive_wf="1" obj_mesh_primitive_wf_primitive="5" obj_mesh_primitive_wf_scale_x="0.4" obj_mesh_primitive_wf_scale_y="0.4" obj_mesh_primitive_wf_scale_z="0.4" obj_mesh_primitive_wf_offset_z="0.5" coefs="1 0 0 1 0 0"/>
+  <palette count="256" format="RGB">
+  FFFFE6FFFEE3FFFDE1FFFCDEFFFCDBFFFBD9FFFAD6FFF9D3FFF8D1FFF7CEFFF6CBFFF6C9
+  FFF5C6FFF4C3FFF3C1FFF2BEFFF1BBFFF0B9FFEFB6FFEFB3FFEEB1FFEDAEFFECABFFEBA9
+  FFEAA6FFE9A3FFE9A1FFE89EFFE79BFFE699FFE596FFE493FFE391FFE38EFFE28BFFE189
+  FFE086FFDF83FFDE81FFDD7EFFDC7BFFDC79FFDB76FFDA73FFD971FFD86EFFD76BFFD669
+  FFD666FFD563FFD461FFD35EFFD25BFFD159FFD056FFD053FFCF51FFCE4EFFCD4BFFCC49
+  FFCB46FFCA43FFCA41FFC93EFFC83CFFC63BFEC43AFEC23AFEC139FDBF38FDBD38FDBB37
+  FCBA36FCB835FCB635FBB534FBB333FBB133FBAF32FAAE31FAAC31FAAA30F9A92FF9A72E
+  F9A52EF8A32DF8A22CF8A02CF79E2BF79C2AF79B29F69929F69728F69627F69427F59226
+  F59025F58F25F48D24F48B23F48922F38822F38621F38420F28320F2811FF27F1EF17D1D
+  F17C1DF17A1CF0781BF0761BF0751AF07319EF7119EF7018EF6E17EE6C16EE6A16EE6915
+  ED6714ED6514ED6313EC6212EC6011EC5E11EB5D10EB5B0FEA590FE95810E85710E75611
+  E65511E55412E45313E35213E25114E15014E04F15DF4E15DE4D16DD4C16DC4B17DB4A18
+  DA4918D94819D84719D7461AD6451AD5441BD4431BD3421CD2411CD1401DD03F1ECF3E1E
+  CE3D1FCD3C1FCC3B20CB3A20CA3921C93821C83722C73622C63523C53424C43324C33225
+  C23125C13026C02F26BF2E27BE2D27BD2C28BC2B29BB2A29BA292AB9282AB8272BB6252B
+  B5242CB4232CB3222DB2212DB1202EB01F2FAF1E2FAE1D30AD1C30AC1B31AB1A31AA1932
+  A91933A81934A71935A51936A41936A31937A21838A018399F183A9E183B9D183C9B183D
+  9A183E99183F9718409618419518429418439218449117459017468F17468D17478C1748
+  8B17498A174A88174B87174C86174D85174E83174F8217508116518016527E16537D1654
+  7C16557B165679165678165777165876165974165A73165B72155C71155D6F155E6E155F
+  6D15606C15616A15626915636815646715656515666415666315676214686014695F146A
+  5E146B5D146C5B146D5A146E
+  </palette>
+</flame>

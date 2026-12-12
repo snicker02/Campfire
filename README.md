@@ -4,7 +4,7 @@ A browser flame fractal editor and renderer that reads and writes JWildfire `.fl
 The renderer pipeline and the variations are ported from [JWildfire](https://github.com/thargor6/JWildfire)
 (Andreas Maschke and contributors). No dependencies, no build step: open `index.html` from any static server.
 
-**Version 0.10.20**
+**Version 0.11.1**
 
 Campfire is an independent project and is not affiliated with or endorsed by the JWildfire project.
 
@@ -240,6 +240,7 @@ node tools/build_scripts.mjs /path/to/JWildfire/resources/org/jwildfire/create/t
 ## Tests
 
 - `tests/gpu_compare.html` renders the example flames on the CPU and the GPU in the browser and compares them.
+- `tests/gpu_solid.html` starts solid flames with each kind of shadow map (a distant light's, a light globe's, both) on the GPU and checks that none falls back to the CPU.
 - `node tests/run.mjs` runs 1702 checks. It exercises every variation; parses, round-trips and renders all examples; covers Apophysis / flam3 / multi-layer input, gradients, filter normalisation and the generators; checks the j2js variations against the Java (`tests/more_java_cases.jsonl.gz`) and the JWildfire extensions v1.15 against the Java (`tests/ext_java_cases.json.gz`), their file attributes, random symmetry, the GPU's choices and a render of every new colour type and effect.
 - `tests/gpu_colortypes.html` checks the GPU colour types against the CPU ones in the browser.
 - `tests/solid_workers.html` checks that the solid finisher worker, with its ambient occlusion shared out between helper workers, gives the same image as one thread.
@@ -247,6 +248,7 @@ node tools/build_scripts.mjs /path/to/JWildfire/resources/org/jwildfire/create/t
 
 ## Changelog
 
+- **0.11.1**: **Fixed: solid flames with a light that casts shadows ran on the CPU** instead of the GPU, with "Cannot read properties of undefined (reading '0')" under the picture. 0.10.18 (light globe shadows) lost the distant lights' shadow-map matrices from the GPU set-up, so every such flame fell back. The globes' own shadows still worked, which is why it slipped through. A new browser test, `tests/gpu_solid.html`, starts three solid flames on the GPU (a distant light's shadows, a globe's, both; `tests/solid_gpu`) and fails if any falls back. It fails on 0.11.0 and passes now. The GPU's shadows match the CPU's: a solid flame with a shadow-casting light renders the same picture and shadow on both.
 - **0.11.0**: **Shared desktop controls (snicker-kit).** On desktop the two side bars become the shared snicker02 kit: a section rail on the left (Flame, Transforms, Variations, Xaos, Camera, Solid, Coloring, Symmetry, Conformal, Effects, Palette, Render), each opening as a floating palette over the view; fields can be starred to a strip at the bottom, and search finds any setting. The top bar holds Theme, Open, Export (renders the final image at any width × height with the Render section's quality, saved as PNG/JPG/WebP), Undo/Redo, Random, Reset (New), Save, Triangles, Grid, Fit, Pause, Shelf and Fullscreen. The variation search list opens beside the Variations palette. On phones the kit's docked view and tabs replace `ui/tabs.js` (kept for when the kit can't load). The transform list, affine grid, xaos table and variation card headers keep their own layout. About moved into the kit's Help.
 - **0.10.20**: **Randomize a variation's variables, as in JWildfire.** Each variation card has a 🎲 button: a click runs the variation's own `randomize()`, a right-click (a long press on touch) its `mutate(1)`, which nudges one variable picked at random; the toast says which and by how much. Both come with each variation's translation, so the ranges are JWildfire's: 259 variations have their own randomize and 22 their own mutate, and the rest use JWildfire's defaults (any value from −2.5 to 2.5, whole numbers from −5 to 5; a nudge of 1, or of about 1% or 0.1). As in JWildfire, the button is off for variations without variables and for the 73 that turn it off (the dc_ and glsl_ families, curliecue, maurer_lines / maurer_rose, the fract_formula ones, elliptic and ztwister). **🎲 Randomize** at the top of the Variations panel does every variation of the transform at once (right-click / long press: nudges one variable of one of them). Every use can be undone.
 - **0.10.19**: **Flames on the shared shelf.** With shelf v1.1, **⇄ Shelf** also carries flames: **＋ Save flame** and **Send current flame to** put this flame's XML on the shelf (the last render as its thumbnail), so Nephele and Syntaxis can open it. A flame from the shelf (**Load here**, or another app sending one) loads like an opened `.flame` file, with the same notes for anything not supported. Shelf **Copy** of a flame copies its XML, which JWildfire can paste.

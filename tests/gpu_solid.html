@@ -1,0 +1,29 @@
+<!doctype html><meta charset=utf-8><title>solid flames start on the GPU</title>
+<pre id=out>running…</pre>
+<script type=module>
+// Solid flames with shadow maps start on the GPU and draw (0.11.1: 0.10.18 lost the distant lights' shadow-map
+// matrices, so every flame with a shadow-casting distant light fell back to the CPU). Open in a WebGL2 browser;
+// window.RESULT holds the outcome.
+import { parseFlames } from '../engine/flamexml.js';
+import { GPURenderer, gpuSupport } from '../engine/gpu/gpurenderer.js';
+const FLAMES = ['light_shadow', 'globe_shadow', 'light_and_globe_shadow'];
+const out = document.getElementById('out'), lines = [];
+let bad = 0;
+const say = (ok, m) => { lines.push((ok ? 'OK   ' : 'FAIL ') + m); if (!ok) bad++; out.textContent = lines.join('\n'); };
+if (!gpuSupport().ok) { say(false, 'no WebGL2 GPU support here'); window.RESULT = { bad: 1, lines }; }
+else {
+  for (const name of FLAMES) {
+    const flame = parseFlames(await (await fetch(`solid_gpu/${name}.flame`)).text()).flames[0];
+    const img = await new Promise((res) => {
+      let done = false;
+      const r = new GPURenderer({ toneLive: false, onImage: (im) => { if (!done) { done = true; r.stop(); res(im.slice()); } } });
+      if (!r.start(flame, 240, 180, 15)) { done = true; res(r.lastError || 'start failed'); }
+      setTimeout(() => { if (!done) { done = true; r.stop(); res('no image after 60 s'); } }, 60000);
+    });
+    if (typeof img === 'string') { say(false, `${name}: ${img}`); continue; }
+    let lit = 0; for (let i = 0; i < img.length; i += 4) if (img[i] + img[i + 1] + img[i + 2] > 30) lit++;
+    say(lit > 0.05 * img.length / 4, `${name}: starts on the GPU and draws (${(100 * lit / (img.length / 4)).toFixed(1)}% lit)`);
+  }
+  window.RESULT = { bad, lines };
+}
+</script>
