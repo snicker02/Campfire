@@ -42,7 +42,7 @@ function start() {
     id: 'cf-' + s.dataset.sec, title: s.querySelector(':scope > h2').textContent, icon: ICONS[s.dataset.sec] || 'dot', el: s
   }));
   const kit = window.SnickerKit.create({
-    app: 'Campfire', version: '0.11.0',
+    app: 'Campfire', version: '0.11.2',
     viewer: $('viewbox'),
     sections,
     presets: false,
@@ -66,7 +66,7 @@ function start() {
     about: 'Campfire is a browser flame fractal editor. Its renderer and variations are ported from JWildfire by Andreas Maschke and its contributors, and it reads and writes JWildfire, Apophysis and flam3 .flame files. Campfire is an independent project, not affiliated with or endorsed by the JWildfire project; variation code keeps JWildfire\'s LGPL 2.1 licence and author credits. Export renders the final image at the chosen size with the Render section\'s quality. Created with help from Claude AI.'
   });
   window.__kit = kit;
-  ['bSaveTop', 'bTri', 'bGrid', 'bFit', 'bPause'].forEach((id) => kit.addTop($(id)));
+  ['bSaveTop', 'bTri', 'bGrid', 'bFine', 'bFit', 'bPause'].forEach((id) => kit.addTop($(id)));
   $('top').style.display = 'none'; $('app').style.display = 'none';
   new ResizeObserver(() => C.relayout()).observe($('viewbox'));
   C.relayout();

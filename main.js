@@ -24,7 +24,7 @@ import { Overlay } from './ui/overlay.js';
 import { openVarRef } from './ui/varref.js';
 import { GRID_TYPES, GRID_DEFAULTS, GRID_USES } from './ui/grid.js';
 
-const VERSION = '0.11.1';
+const VERSION = '0.11.2';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -37,6 +37,8 @@ const app = {
   editPost: false,
   editPlane: 'XY',             // which 2D slice of the 3D affine the triangles and fields edit (JWildfire's XY / YZ / ZX)
   triMode: 'move',
+  // JWildfire's Fine edit (EditingPrecision / FlamePanel.fineMovement): drags go at a fraction of the speed
+  fine: false,
   paused: false,
   history: [], hpos: -1,
   palBase: null, palAdj: { shift: 0, hue: 0, sat: 0, bri: 0 },
@@ -1642,14 +1644,33 @@ function setPaused(p) {
 $('bPause').onclick = () => setPaused(!app.paused);
 $('bTri').onclick = () => app.toggleTriangles();
 $('bGrid').onclick = () => app.toggleGrid();
+// Fine edit, as in JWildfire: dragging triangles (ui/overlay.js), the view, sliders (ui/widgets.js) and the kit's
+// fields goes at a fraction of the speed. Not kept between visits, as in JWildfire
+app.setFine = (on) => {
+  app.fine = !!on;
+  $('bFine').classList.toggle('on', app.fine);
+  document.body.classList.toggle('fine-edit', app.fine);
+  updateHint();
+};
+$('bFine').onclick = () => { app.setFine(!app.fine); toast(app.fine ? 'Fine edit on: drags go slower' : 'Fine edit off'); };
+// the kit's scrub fields already have a fine speed (Shift: a tenth); in Fine edit a drag or wheel on one acts as if
+// Shift were held
+for (const type of ['pointermove', 'wheel']) {
+  window.addEventListener(type, (e) => {
+    if (app.fine && !e.shiftKey && e.target && e.target.closest && e.target.closest('.sk-num')) {
+      try { Object.defineProperty(e, 'shiftKey', { value: true }); } catch (err) { }
+    }
+  }, { capture: true, passive: true });
+}
 $('bGrid').classList.toggle('on', app.grid.on);
 buildGrid();
 $('bUndo').onclick = undo; $('bRedo').onclick = redo;
 function updateHint() {
   const coarse = window.matchMedia('(pointer: coarse)').matches;
-  $('hint').textContent = coarse
+  if (app.fine && coarse) { $('hint').textContent = 'Fine edit: drags go slower'; return; }
+  $('hint').textContent = (app.fine ? 'FINE EDIT · ' : '') + (coarse
     ? (app.showTriangles ? 'drag corners / inside · two fingers pan · pinch zoom' + (app.grid.on && app.grid.snap ? ' · snaps to the grid' : '') : 'drag / pinch / two fingers · double-tap: triangles')
-    : (app.showTriangles ? 'triangle: left-drag moves (corners reshape) · right-drag rotates · wheel over the selected one scales' + (app.grid.on && app.grid.snap ? ' · snaps to the grid (Alt: free)' : '') + ' · elsewhere: drag pans, wheel zooms' : 'drag to pan · wheel to zoom · T triangles · G grid');
+    : (app.showTriangles ? 'triangle: left-drag moves (corners reshape) · right-drag rotates · wheel over the selected one scales' + (app.grid.on && app.grid.snap ? ' · snaps to the grid (Alt: free)' : '') + ' · elsewhere: drag pans, wheel zooms' : 'drag to pan · wheel to zoom · T triangles · G grid'));
 }
 document.addEventListener('keydown', (e) => {
   const tag = (e.target && e.target.tagName) || '';

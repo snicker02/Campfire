@@ -266,3 +266,5 @@ input[type=range].palrange::-moz-range-track { background: transparent; }
 .sk-legacy .vrbtn { top: 4px; }
 .sk-legacy .varhead { padding-right: 32px; }
 .sk-legacy .var { grid-column: 1 / -1; }
+/* 0.11.2: Fine edit: sliders are dragged by the app (ui/widgets.js fineSlider), so a touch on one doesn't scroll */
+body.fine-edit input[type=range] { touch-action: none; }

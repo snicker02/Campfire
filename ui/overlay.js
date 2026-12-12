@@ -165,15 +165,20 @@ export class Overlay {
       if (!d.moved && Math.hypot(p[0] - d.start[0], p[1] - d.start[1]) < 3) return;
       d.moved = true;
       const w0 = this.s2w(d.v, d.start[0], d.start[1]), w1 = this.s2w(d.v, p[0], p[1]);
-      f.centreX = d.cx - (w1[0] - w0[0]); f.centreY = d.cy - (w1[1] - w0[1]);
+      const k = this.app.fine ? FINE.view : 1;
+      f.centreX = d.cx - (w1[0] - w0[0]) * k; f.centreY = d.cy - (w1[1] - w0[1]) * k;
       this.app.cameraChanged(false);
     } else if (d.type === 'pinch') {
       const [a, b] = [...this.pointers.values()];
       if (!a || !b) return;
       d.moved = true;
       const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
-      const mid = [(a.x + b.x) / 2, (a.y + b.y) / 2];
-      f.pixelsPerUnit = d.ppu0 * dist / d.d0;
+      let mid = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+      if (this.app.fine) {
+        // a tenth of the zoom and of the two-finger pan
+        f.pixelsPerUnit = d.ppu0 * Math.pow(dist / d.d0, FINE.view);
+        mid = [d.mid0[0] + (mid[0] - d.mid0[0]) * FINE.view, d.mid0[1] + (mid[1] - d.mid0[1]) * FINE.view];
+      } else f.pixelsPerUnit = d.ppu0 * dist / d.d0;
       f.centreX = d.cx; f.centreY = d.cy;
       const v = this.viewFor(f);
       const W1 = this.s2w(v, mid[0], mid[1]);
@@ -186,7 +191,9 @@ export class Overlay {
       const xf = d.h.kind === 'f' ? L.finalXForms[d.h.i] : L.xforms[d.h.i];
       const c = this.coefsOf(xf), b = d.base;
       const W = this.s2w(d.v, p[0], p[1]);
-      const dx = W[0] - d.startW[0], dy = W[1] - d.startW[1];
+      // Fine edit: the triangle and its corners move a twentieth as far as the pointer
+      const fm = this.app.fine ? FINE.move : 1;
+      const dx = (W[0] - d.startW[0]) * fm, dy = (W[1] - d.startW[1]) * fm;
       const part = d.force ? 'in' : d.h.part, mode = d.force || this.app.triMode;
       // grid snapping (Alt held: off): the dragged corner, or the O corner when the whole triangle moves; rotation
       // to the grid's angles, scaling to its spacing
@@ -211,7 +218,9 @@ export class Overlay {
         const O = d.h.P.O;
         const a0 = Math.atan2(d.start[1] - O[1], d.start[0] - O[0]), a1 = Math.atan2(p[1] - O[1], p[0] - O[0]);
         if (mode === 'rotate') {
-          const da = a1 - a0, ca = Math.cos(da), sa = Math.sin(da);
+          let da = a1 - a0;
+          if (this.app.fine) da = (Math.atan2(Math.sin(da), Math.cos(da))) * FINE.rotate;
+          const ca = Math.cos(da), sa = Math.sin(da);
           c[0] = b[0] * ca - b[1] * sa; c[1] = b[0] * sa + b[1] * ca;
           c[2] = b[2] * ca - b[3] * sa; c[3] = b[2] * sa + b[3] * ca;
           if (snap > 0) {
@@ -226,6 +235,7 @@ export class Overlay {
         } else {
           const r0 = Math.hypot(d.start[0] - O[0], d.start[1] - O[1]) || 1, r1 = Math.hypot(p[0] - O[0], p[1] - O[1]);
           let s = r1 / r0;
+          if (this.app.fine) s = Math.pow(Math.max(s, 1e-6), FINE.scale);
           if (snap > 0) {
             // the X arm's length onto the grid's spacing
             const L = Math.hypot(b[0], b[1]) * s, L2 = snapLength(grid, snap, L, M);
@@ -278,7 +288,7 @@ export class Overlay {
       if (h && h.kind === sel.kind && h.i === sel.i) {
         const L = this.app.layer(), xf = h.kind === 'f' ? L.finalXForms[h.i] : L.xforms[h.i];
         const c = this.coefsOf(xf);
-        const k = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015));
+        const k = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015) * (this.app.fine ? FINE.scale : 1));
         for (let q = 0; q < 4; q++) c[q] *= k;
         this.app.affineChanged(false);
         clearTimeout(this.triWheelT);
@@ -288,7 +298,7 @@ export class Overlay {
     }
     const v0 = this.viewFor(f);
     const W0 = this.s2w(v0, p[0], p[1]);
-    const k = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015));
+    const k = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015) * (this.app.fine ? FINE.view : 1));
     f.pixelsPerUnit *= k;
     const v1 = this.viewFor(f);
     const W1 = this.s2w(v1, p[0], p[1]);
@@ -298,6 +308,10 @@ export class Overlay {
     this.wheelT = setTimeout(() => this.app.cameraChanged(true), 350);
   }
 }
+
+// JWildfire's Fine edit (FlamePanel.fineMovement), as a share of the normal speed: a triangle or corner moves at
+// 0.05 instead of 1, rotation 0.05 instead of 0.5, scaling 0.05 instead of 0.25, the view at a tenth
+export const FINE = { move: 0.05, rotate: 0.1, scale: 0.2, view: 0.1 };
 
 function inTri(px, py, a, b, c) {
   const s = (p1, p2, p3) => (p1[0] - p3[0]) * (p2[1] - p3[1]) - (p2[0] - p3[0]) * (p1[1] - p3[1]);
