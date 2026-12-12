@@ -21,6 +21,34 @@ export const fmtNum = (v, digits = 6) => {
   return s;
 };
 
+// Fine edit (body.fine-edit, main.js): dragging a slider moves its value at a tenth of the pointer's speed, from
+// where it was, instead of jumping to the pointer; input / change fire as for a normal drag
+export function fineSlider(rng) {
+  rng.addEventListener('pointerdown', (e) => {
+    if (!document.body.classList.contains('fine-edit') || e.button !== 0) return;
+    e.preventDefault();
+    const lo = parseFloat(rng.min) || 0, hi = parseFloat(rng.max), st = parseFloat(rng.step);
+    const span = (isFinite(hi) ? hi : 100) - lo, w = Math.max(40, rng.getBoundingClientRect().width);
+    const v0 = parseFloat(rng.value), x0 = e.clientX, id = e.pointerId;
+    let moved = false;
+    try { rng.setPointerCapture(id); } catch (err) { }
+    rng.focus({ preventScroll: true });
+    const mv = (ev) => {
+      if (ev.pointerId !== id) return;
+      let v = v0 + (ev.clientX - x0) / w * span * 0.1;
+      if (isFinite(st) && st > 0) v = lo + Math.round((v - lo) / st) * st;
+      v = Math.min(isFinite(hi) ? hi : v, Math.max(lo, v));
+      if (String(v) !== rng.value) { rng.value = String(v); moved = true; rng.dispatchEvent(new Event('input', { bubbles: true })); }
+    };
+    const up = (ev) => {
+      if (ev.pointerId !== id) return;
+      rng.removeEventListener('pointermove', mv); rng.removeEventListener('pointerup', up); rng.removeEventListener('pointercancel', up);
+      if (moved) rng.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    rng.addEventListener('pointermove', mv); rng.addEventListener('pointerup', up); rng.addEventListener('pointercancel', up);
+  });
+}
+
 // number row: label + optional slider + number input
 // opts: get(), set(v, final), min, max, step, slider (bool), int (bool), digits
 export function numRow(label, opts) {
@@ -55,6 +83,7 @@ export function numRow(label, opts) {
     rng = el('input', { type: 'range', min: smin, max: smax, step: int ? 1 : (opts.sstep || step) });
     rng.addEventListener('input', () => { const v = parseFloat(rng.value); inp.value = fmtNum(v, digits); apply(v, false); });
     rng.addEventListener('change', () => { apply(parseFloat(rng.value), true); });
+    fineSlider(rng);
     kids.push(rng);
   }
   kids.push(inp);
