@@ -146,6 +146,9 @@ export class GPURenderer {
       this.solid = {
         withDOF: Math.abs(flame.camDOF || 0) > EPS, legacy: !flame.newCamDOF,
         sizes: shadowMapSizes(flame, width / flame.width).map(sz => sz && sz.cube > 0 ? { cube: Math.min(sz.cube, cmax, cubeSize(flame, width / flame.width)) } : sz),
+        // the distant lights' view matrices (light-space shadow maps; 0.10.18 lost this line, so every flame with a
+        // shadow-casting distant light fell back to the CPU)
+        lights: sh ? lightView(flame).map(l => l.m) : [],
         globes: flame.solidGlobes || [],
         bounds: sh ? probeShadowBounds(flame, width, height, this.seedBase + this.gen) : null,
       };
