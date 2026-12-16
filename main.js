@@ -24,7 +24,7 @@ import { Overlay } from './ui/overlay.js';
 import { openVarRef } from './ui/varref.js';
 import { GRID_TYPES, GRID_DEFAULTS, GRID_USES } from './ui/grid.js';
 
-const VERSION = '0.11.2';
+const VERSION = '0.11.3';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -1007,7 +1007,8 @@ $('bAddVar').onclick = () => addVariation($('varSearch').value);
   const sorted = allNames.slice().sort((a, b) => a.localeCompare(b));
   // on a desktop the list opens large over the image view (left of the side panel, so the search box stays in
   // sight), the names in columns; on phones it is the dropdown under the search box
-  const big = () => !document.body.classList.contains('tabbed') && matchMedia('(pointer: fine)').matches && innerWidth >= 900;
+  // in a snicker-kit pop-out window (the Variations palette moved to its own window) it is the dropdown too
+  const big = () => inp.ownerDocument === document && !document.body.classList.contains('tabbed') && matchMedia('(pointer: fine)').matches && innerWidth >= 900;
   const place = () => {
     const isBig = big();
     list.classList.toggle('big', isBig);
