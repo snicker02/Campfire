@@ -36,11 +36,15 @@ const FS_TRI = `#version 300 es
 void main() { vec2 p = vec2(float((gl_VertexID & 1) * 4 - 1), float((gl_VertexID >> 1) * 4 - 1)); gl_Position = vec4(p, 0.0, 1.0); }`;
 
 export class GPURenderer {
-  constructor({ onImage, onProgress, onWarnings, toneLive = true, walkers = 256, tileBytes = TILE_BYTES } = {}) {
+  constructor({ onImage, onProgress, onWarnings, onContext, toneLive = true, walkers = 256, tileBytes = TILE_BYTES } = {}) {
     this.tileBytes = tileBytes;
     this.onImage = onImage || (() => {});
     this.onProgress = onProgress || (() => {});
     this.onWarnings = onWarnings || (() => {});
+    // GPU resets: onContext('lost'), then onContext('restored') once a new context can be made (the caller restarts
+    // its render), or onContext('failed') after 3 resets in a minute (start() then returns false: render on the CPU)
+    this.onContext = onContext || (() => {});
+    this.losses = []; this.gaveUp = false; this.recoverTimer = null;
     this.toneLive = toneLive;
     this.SW = walkers; this.SH = walkers;
     this.gen = 0;
@@ -58,12 +62,16 @@ export class GPURenderer {
   // ------------------------------------------------------------ GL setup
   initGL() {
     if (this.gl && !this.gl.isContextLost()) return true;
-    this.canvas = document.createElement('canvas');
+    if (this.gaveUp) { this.lastError = 'the GPU reset 3 times in a minute (pick GPU again in Device to retry)'; return false; }
+    if (this.recoverTimer) { this.lastError = 'the GPU is resetting'; return false; }
+    const cv = this.canvas = document.createElement('canvas');
     this.canvas.width = 1; this.canvas.height = 1;
     const gl = this.canvas.getContext('webgl2', { antialias: false, depth: false, stencil: false, alpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
     if (!gl || !gl.getExtension('EXT_color_buffer_float') || !gl.getExtension('EXT_float_blend')) { this.lastError = 'WebGL2 float rendering not available'; return false; }
     this.gl = gl;
-    this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.running = false; this.onWarnings(['GPU context lost — switch to CPU or restart']); });
+    // a lost context (a driver reset, the GPU process restarting, memory pressure, sleep) is recovered, not fatal
+    cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (this.canvas === cv) this.contextLost(); });
+    cv.addEventListener('webglcontextrestored', () => { if (this.canvas === cv) this.contextBack(); });
     this.progs = new Map();
     this.vao = gl.createVertexArray();
     this.maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE);
@@ -122,6 +130,33 @@ export class GPURenderer {
     for (const M of this.shadowMaps || []) if (M) { gl.deleteTexture(M.tex); gl.deleteFramebuffer(M.fb); }
     this.layers = []; this.tiles = []; this.shadowMaps = [];
   }
+
+  contextLost() {
+    this.stop();
+    this.fence = null;
+    const now = performance.now();
+    this.losses = this.losses.filter(t => now - t < 60000); this.losses.push(now);
+    // everything on the GPU is gone with the context: drop it all (nothing to delete)
+    this.layers = []; this.tiles = []; this.shadowMaps = []; this.progs = new Map();
+    this.passes = 1;   // start the next batches small; they grow back to ~28 ms
+    if (this.losses.length >= 3) {
+      this.gaveUp = true; this.gl = null; this.canvas = null;
+      this.onContext('failed');
+      return;
+    }
+    this.onContext('lost');
+    // wait for the browser's 'restored' (the GPU is ready again), or 3 s at most, then start on a fresh context
+    clearTimeout(this.recoverTimer);
+    this.recoverTimer = setTimeout(() => this.contextBack(), 3000);
+  }
+  contextBack() {
+    if (!this.recoverTimer) return;
+    clearTimeout(this.recoverTimer); this.recoverTimer = null;
+    this.gl = null; this.canvas = null;
+    this.onContext('restored');
+  }
+  // the Device switch picking GPU again, or a new flame: try the GPU again after giving up
+  retryGPU() { this.gaveUp = false; this.losses = []; }
 
   // ------------------------------------------------------------ public interface
   // returns false (with lastError) when the GPU can't render this flame
@@ -287,6 +322,8 @@ export class GPURenderer {
 
   destroy() {
     this.stop();
+    clearTimeout(this.recoverTimer); this.recoverTimer = null;
+    this.onContext = () => {};
     if (this.finisher) { this.finisher.terminate(); this.finisher = null; }
     this.freeAll();
     if (this.gl) { for (const p of this.progs.values()) this.gl.deleteProgram(p.pr); const lc = this.gl.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext(); }
