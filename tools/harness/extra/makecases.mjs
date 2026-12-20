@@ -73,5 +73,18 @@ const RING = [
   '[a.a3]C2[x^3+x-1]\n#tile 0 1 0 -2 | 1 0 0 1\n#tile 1 1 0 0 | 0 0 0 0\n#tile 1 0 0 0 | 1 0 0 1',
 ];
 for (const sp of RING) for (const m of [0, 1, 2]) L.push(['IfsTileFunc', `preset=0;seed=${pick([0, 1])};mode=${m};direct_color=${pick([1, 2, 5, 9])}`, 'spec=' + hex(sp)].join('\t'));
+
+// hopf_fibration, tpms, miura_ori, braid3D, hankin_stars (0.12.0): every mode / style / surface / tiling, then mixes
+for (const m of [0, 1, 2]) for (const dc of [0, 1, 2, 3]) add('HopfFibrationFunc', { mode: m, direct_color: dc, rings: pick([1, 3, 6]), fibers: pick([5, 18, 40]), band: pick([0, 0.5, 1]), twist: pick([0, 0.4]), thickness: pick([0, 0.03]), rotate: pick([0, 0.5]), rotate2: pick([0, 1.2]), input_scale: pick([0.5, 1, 2]) });
+mix('HopfFibrationFunc', 20, { mode: [0, 1, 2], rings: [1, 2, 5, 9], fibers: [1, 7, 30], band: [0, 0.3, 0.8, 1], twist: [0, 0.7, -1], thickness: [0, 0.01, 0.08], rotate: [0, 0.3, -1.2], rotate2: [0, 2], input_scale: [1, 0.3], direct_color: [0, 1, 2, 3] });
+for (let s = 0; s <= 6; s++) for (const m of [0, 1]) add('TpmsFunc', { surface: s, mode: m, bounds: pick([0, 1]), direct_color: (s + m) % 5, cell: pick([0.6, 1, 1.5]), size: pick([0.8, 1.5]), level: pick([0, 0.3]), thickness: pick([0, 0.05]), steps: pick([4, 6, 10]) });
+mix('TpmsFunc', 24, { surface: [0, 1, 2, 3, 4, 5, 6], mode: [0, 1], cell: [0.5, 1, 2], size: [0.5, 1, 2], bounds: [0, 1], level: [0, -0.5, 0.4], thickness: [0, 0.02, 0.1], steps: [1, 3, 6, 12], direct_color: [0, 1, 2, 3, 4] });
+for (const m of [0, 1]) for (const dc of [0, 1, 2, 3]) add('MiuraOriFunc', { mode: m, direct_color: dc, fold: pick([0, 0.4, 0.8, 1]), angle: pick([45, 60, 75]), a: pick([0.2, 0.35]), b: pick([0.15, 0.3]), cells: pick([3, 10]) });
+mix('MiuraOriFunc', 16, { mode: [0, 1], fold: [0, 0.2, 0.6, 1, 1.3, -0.2], angle: [10, 30, 60, 85, 0, 95], a: [0.1, 0.5, -0.3], b: [0.1, 0.4], cells: [1, 4, 25], direct_color: [0, 1, 2, 3] });
+for (let st = 0; st <= 3; st++) for (const ring of [0, 1]) for (const dc of [0, 1, 2, 3]) if ((st + ring + dc) % 2 === 0) add('Braid3DFunc', { style: st, ring, direct_color: dc, strands: pick([1, 3, 5]), length: pick([2, 4.5]), twist: pick([0.3, 1.1]), spread: pick([0.2, 0.4]), thickness: pick([0.05, 0.12]), ply: pick([1, 3, 4]), ply_twist: pick([2, 5]) });
+mix('Braid3DFunc', 20, { style: [0, 1, 2, 3], strands: [1, 2, 3, 7], length: [1, 4, 9, -3], twist: [0, 0.2, 1.5, -0.7], spread: [0, 0.2, 0.5], thickness: [0, 0.04, 0.2], ply: [1, 2, 5], ply_twist: [0, 3, -2], ring: [0, 1], direct_color: [0, 1, 2, 3] });
+for (let ti = 0; ti <= 5; ti++) for (const m of [0, 1]) add('HankinStarsFunc', { tiling: ti, mode: m, direct_color: (ti + m) % 5, contact_angle: pick([30, 60, 67.5, 80]), delta: pick([0, 0.1]), width: pick([0, 0.02]), edges: pick([0, 0.3]), size: pick([0.4, 1]), cells: pick([1, 4, 7]) });
+mix('HankinStarsFunc', 20, { tiling: [0, 1, 2, 3, 4, 5], contact_angle: [0, 20, 45, 72, 90], delta: [0, 0.05, 0.3], width: [0, 0.01, 0.05], edges: [0, 0.2, 1], size: [0.3, 1, -0.5], cells: [1, 3, 8], mode: [0, 1], direct_color: [0, 1, 2, 3, 4] });
+
 fs.writeFileSync(process.argv[2], L.join('\n') + '\n');
 console.log(L.length + ' cases');
