@@ -24,7 +24,7 @@ import { Overlay } from './ui/overlay.js';
 import { openVarRef } from './ui/varref.js';
 import { GRID_TYPES, GRID_DEFAULTS, GRID_USES } from './ui/grid.js';
 
-const VERSION = '0.12.0';
+const VERSION = '0.12.1';
 const LS_LAST = 'campfire.last';
 const $ = (id) => document.getElementById(id);
 
@@ -105,11 +105,18 @@ function setDeviceStatus(dev, why) {
   note.hidden = !(app.device === 'gpu' && why);
   note.textContent = why ? 'Rendering on the CPU: ' + why : '';
 }
+// the GPU preview's context was lost: it restarts by itself once the GPU is back, or falls back to the CPU
+function previewContext(state) {
+  if (preview !== gpuPreview) return;
+  if (state === 'lost') { toast('GPU reset — restarting the render…'); return; }
+  if (state === 'failed') toast('The GPU reset 3 times in a minute — rendering on the CPU');
+  restart();
+}
 function startPreview(w, h, q) {
   if (app.device === 'gpu') {
     const sup = gpuSupport();
     if (sup.ok) {
-      if (!gpuPreview) gpuPreview = new GPURenderer({ ...previewOpts, walkers: 256 });
+      if (!gpuPreview) gpuPreview = new GPURenderer({ ...previewOpts, walkers: 256, onContext: previewContext });
       if (gpuPreview.start(app.flame, w, h, q)) {
         cpuPreview.stop();
         preview = gpuPreview;
@@ -256,6 +263,7 @@ app.overlay = overlay; // for debugging and the tests
 
 // ------------------------------------------------------------------ loading
 function setFlame(f, { fit = false, keepSel = false } = {}) {
+  if (gpuPreview && f !== app.flame) gpuPreview.retryGPU();   // a new flame may run on the GPU after resets
   app.flame = f;
   if (fit) fitView(f);
   if (!keepSel) { app.sel = { kind: 'x', i: 0 }; app.layerIdx = 0; }
@@ -1521,6 +1529,7 @@ $('selPrevQ').addEventListener('change', () => { app.previewQ = +$('selPrevQ').v
   sel.addEventListener('change', () => {
     app.device = sel.value === 'gpu' ? 'gpu' : 'cpu';
     try { localStorage.setItem('campfire.device', app.device); } catch (e) { }
+    if (app.device === 'gpu' && gpuPreview) gpuPreview.retryGPU();
     $('rowThreads').hidden = app.device === 'gpu';
     restart();
   });
@@ -1576,14 +1585,24 @@ function startFinalRender(svg, size) {
   };
   const fl = cloneFlame(app.flame);
   renderXml = flameToXML(app.flame, VERSION);
+  const cpuFinal = () => {
+    finalR = new Renderer({ workers, toneLive: false, postEvery: 1500, float32: rasterBytes > 64e6, memBudget: rasterBytes * 4 > budget ? 0 : budget, ...finalOpts });
+    finalR.start(fl, w, h, q);
+  };
   if (app.device === 'gpu' && gpuSupport().ok) {
-    finalR = new GPURenderer({ ...finalOpts, toneLive: false, walkers: 512 });
-    if (finalR.start(fl, w, h, q)) return;
-    toast('Rendering on the CPU: ' + finalR.lastError);
-    finalR.destroy();
+    const gr = finalR = new GPURenderer({ ...finalOpts, toneLive: false, walkers: 512, onContext: (state) => {
+      if (finalR !== gr) return;
+      if (state === 'lost') { $('rProg').lastElementChild.textContent = 'GPU reset — restarting…'; return; }
+      // the render starts over on a fresh context, or on the CPU after repeated resets
+      if (state === 'restored' && gr.start(fl, w, h, q)) return;
+      toast('Rendering on the CPU: ' + (gr.lastError || 'the GPU reset'));
+      gr.destroy(); cpuFinal();
+    } });
+    if (gr.start(fl, w, h, q)) return;
+    toast('Rendering on the CPU: ' + gr.lastError);
+    gr.destroy();
   }
-  finalR = new Renderer({ workers, toneLive: false, postEvery: 1500, float32: rasterBytes > 64e6, memBudget: rasterBytes * 4 > budget ? 0 : budget, ...finalOpts });
-  finalR.start(fl, w, h, q);
+  cpuFinal();
 }
 $('bRenderCancel').onclick = () => { if (finalR) { finalR.destroy(); finalR = null; } endRender(); kitFail('cancelled'); toast('Render cancelled'); };
 let kitJob = null;   // { res, rej } while a snicker-kit Export is rendering

@@ -4,7 +4,7 @@ A browser flame fractal editor and renderer that reads and writes JWildfire `.fl
 The renderer pipeline and the variations are ported from [JWildfire](https://github.com/thargor6/JWildfire)
 (Andreas Maschke and contributors). No dependencies, no build step: open `index.html` from any static server.
 
-**Version 0.12.0**
+**Version 0.12.1**
 
 Campfire is an independent project and is not affiliated with or endorsed by the JWildfire project.
 
@@ -260,6 +260,7 @@ node tools/build_scripts.mjs /path/to/JWildfire/resources/org/jwildfire/create/t
 
 ## Changelog
 
+- **0.12.1**: **Recovers from a lost GPU context.** When the browser or driver resets the GPU (a driver timeout, the GPU process restarting, memory pressure, waking from sleep), the GPU render used to stop with "GPU context lost — switch to CPU or restart". It now waits for the GPU to come back (the browser's restore signal, or 3 seconds at most), rebuilds on a fresh context and starts the render again, with a short note. That covers the preview and a final render or export in progress. If the GPU resets 3 times within a minute, Campfire renders that flame on the CPU and says why; picking GPU again in Device, or loading another flame, tries the GPU again. Checked in the browser on desktop and phone by forcing context loss: restored at once, never restored, three resets in a row, and a reset during a final render, which then finishes on a new GPU context.
 - **0.12.0**: **Five new variations**, written as JWildfire Java so they can go into JWildfire too: **hopf_fibration** (the Hopf fibration: linked circles on nested tori), **tpms** (seven triply periodic minimal surfaces: gyroid, Schwarz P and D, Neovius, Lidinoid, I-WP, Fischer-Koch S), **miura_ori** (the Miura-ori fold, as a folded input plane or a generated sheet), **braid3D** (plaits, ropes, cables and waves of tubes, straight or in a ring) and **hankin_stars** (Islamic star patterns over six tilings). All run on the GPU and have JWildfire-style 🎲 randomize; see *New in 0.12.0* above for their settings. Checked: the translations match the compiled Java on 170 new cases (868 in all); each GPU version matches the CPU point for point; tpms puts every kept point within 0.001 of its surface; hankin_stars' tiles cover each cell exactly once. The variations sheet ("?") lists them.
 - **0.11.3**: the variation search opens as a dropdown under its box when the Variations palette is popped out into its own window (snicker-kit 0.6.0), instead of opening in the main window.
 - **0.11.2**: **Fine edit, as in JWildfire.** A **Fine** toggle on the top bar slows every drag to JWildfire's fine speeds (`EditingPrecision`, `FlamePanel.fineMovement`): moving a triangle or a corner 5% of the pointer's movement, rotating 10%, scaling 20%, panning and zooming the view 10% (drag, wheel, two-finger pan, pinch), sliders 10% (they no longer jump to the pointer: the value moves from where it was), and the kit's fields at their Shift speed (a tenth). Checked in the browser on desktop and phone, with and without the kit: each drag's change with Fine edit on, divided by the same drag's change with it off, is 0.05 / 0.10 / 0.20 / 0.10 as above.

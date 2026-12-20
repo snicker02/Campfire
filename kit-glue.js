@@ -42,7 +42,7 @@ function start() {
     id: 'cf-' + s.dataset.sec, title: s.querySelector(':scope > h2').textContent, icon: ICONS[s.dataset.sec] || 'dot', el: s
   }));
   const kit = window.SnickerKit.create({
-    app: 'Campfire', version: '0.12.0',
+    app: 'Campfire', version: '0.12.1',
     viewer: $('viewbox'),
     sections,
     presets: false,
