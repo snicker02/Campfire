@@ -1079,14 +1079,19 @@ Jump to: [On the GPU](#on-the-gpu) · [CPU only](#cpu-only) · [Not in Campfire 
 
 ## Not in JWildfire yet
 
-7 variations written for JWildfire (by Brad Stefanov) that aren't in its repository yet. Campfire has their Java sources in `tools/jwf_extra/` and translates them with `tools/j2js.mjs`; `tools/build_extra.sh` checks the translation against the compiled Java (not counted above). When JWildfire includes one, its own translation takes over.
+12 variations written for JWildfire (by Brad Stefanov) that aren't in its repository yet. Campfire has their Java sources in `tools/jwf_extra/` and translates them with `tools/j2js.mjs`; `tools/build_extra.sh` checks the translation against the compiled Java (not counted above). When JWildfire includes one, its own translation takes over.
 
 | Variation | Class | GPU |
 |---|---|---|
 | aperiodic_tiles | AperiodicTilesFunc | written for Campfire |
+| braid3D | Braid3DFunc | its own GPU code (in the Java source) |
 | friezeGroups | FriezeGroupsFunc | written for Campfire |
+| hankin_stars | HankinStarsFunc | its own GPU code (in the Java source) |
+| hopf_fibration | HopfFibrationFunc | its own GPU code (in the Java source) |
 | ifs_tile | IfsTileFunc | written for Campfire |
 | inversion3D | Inversion3DFunc | its own GPU code (in the Java source) |
 | kleinian3D | Kleinian3DFunc | its own GPU code (in the Java source) |
+| miura_ori | MiuraOriFunc | its own GPU code (in the Java source) |
 | polyhedral_sphere | PolyhedralSphereFunc | written for Campfire; projection 5 (sphere chain) stays on the CPU: it remembers the variation's own recent outputs |
 | space_group | SpaceGroupFunc | written for Campfire |
+| tpms | TpmsFunc | its own GPU code (in the Java source) |
