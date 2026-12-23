@@ -59,7 +59,7 @@ export function newFlame() {
     bgColor: [0, 0, 0], bgTransparency: false,
     spatialFilterRadius: 0.75, spatialFilterKernel: 'SINEPOW10', spatialFilterSharpness: 4, spatialFilterLowDensity: 0.025,
     spatialOversampling: 1,
-    sampleDensity: 100,
+    sampleDensity: 500,   // the final render's Quality for a new flame (JWildfire's default is 100)
     antialiasAmount: 0, antialiasRadius: 0,
     postSymmetryType: 'NONE', postSymmetryOrder: 3, postSymmetryCentreX: 0, postSymmetryCentreY: 0, postSymmetryDistance: 1, postSymmetryRotation: 6,
     ...extensionDefaults(),
