@@ -4,12 +4,14 @@ A browser flame fractal editor and renderer that reads and writes JWildfire `.fl
 The renderer pipeline and the variations are ported from [JWildfire](https://github.com/thargor6/JWildfire)
 (Andreas Maschke and contributors). No dependencies, no build step: open `index.html` from any static server.
 
-**Version 0.12.1**
+**Version 0.13.0**
 
 Campfire is an independent project and is not affiliated with or endorsed by the JWildfire project.
 
 ## What it does
 
+- **Simple, My setup, Full** (top bar): *Simple* is a short fixed list, and the first visit opens there: **Flames** (the examples, new random flames and JWildfire's scripts, as pictures), **More like this**, **Evolve**, **Surprise me**, **Triangles** and **Reset view** under the picture, with Save, Undo, Theme, Shelf, Fullscreen and Help above it. *My setup* starts as a copy of Simple; tick what else you want to see. *Full* shows everything. Switching only hides or shows controls: the flame never changes.
+- **Mutation grid** (Flame panel; **More like this** in Simple): the flame with 8 or 15 mutations of it, side by side. Click one to breed from it, Back returns to the one before.
 - **Render**: progressive chaos-game renderer running in Web Workers. Uses JWildfire's transform pipeline (pre / normal / post variations, post affine, final transforms, xaos tables, colour symmetry, opacity), view projection (2D rotate, 3D pitch / yaw / bank / perspective), depth of field (JWildfire's 14 blur shapes), solid rendering (lit 3D surfaces with lights, materials, ambient occlusion and shadows), post symmetry, log-density tone mapping, gamma threshold, vibrancy, white level, saturation and spatial filter kernels.
 - **CPU or GPU**: a Device switch in the Render panel picks the CPU renderer (Web Workers) or the GPU renderer (WebGL2) for both the preview and the final PNG. The GPU renderer runs 981 of the variations (see *GPU* below); a flame that uses any of the others is rendered on the CPU and the status bar shows **CPU (fallback)** with the reason.
 - **1010 variations** from JWildfire, of its 1029 (see [VARIATIONS.md](VARIATIONS.md) for all of them, with CPU / GPU support and why the missing ones are missing). Each one is a mechanical translation of its Java source, and only variations whose output matched the compiled Java code on the same inputs are included (see *Variations* below).
@@ -47,6 +49,11 @@ On wide screens (1200 px and up) the panels split into two bars beside the image
 
 ```
 index.html, main.js, css/app.css
+kit-glue.js         the panels as snicker-kit sections, and what Simple shows
+kit/                Campfire's own copy of snicker-kit, with the Simple / My setup / Full setups
+ui/simple.js        the bar under the picture, the triangles' strip, the flame gallery
+ui/mutgrid.js       the mutation grid
+thumbs/             the gallery's pictures, made by tools/thumbs.py (run it after adding an example or a script)
 engine/
   flame.js          data model (Flame / Layer / XForm, as in JWildfire)
   flamexml.js       .flame reader / writer, .map / .ugr gradients
@@ -260,6 +267,7 @@ node tools/build_scripts.mjs /path/to/JWildfire/resources/org/jwildfire/create/t
 
 ## Changelog
 
+- **0.13.0** — Simple, My setup and Full: Campfire now opens with six buttons under the picture instead of every panel, My setup shows just what you tick, and Full is Campfire as it was. New **mutation grid**, a flame gallery with pictures of the examples and scripts, and a one-press Save in Simple. Turn on **Triangles** in Simple and Move, Turn, Resize, Add and Remove come with them, so shaping a flame doesn't need the Transforms panel.
 - **0.12.1**: **Recovers from a lost GPU context.** When the browser or driver resets the GPU (a driver timeout, the GPU process restarting, memory pressure, waking from sleep), the GPU render used to stop with "GPU context lost — switch to CPU or restart". It now waits for the GPU to come back (the browser's restore signal, or 3 seconds at most), rebuilds on a fresh context and starts the render again, with a short note. That covers the preview and a final render or export in progress. If the GPU resets 3 times within a minute, Campfire renders that flame on the CPU and says why; picking GPU again in Device, or loading another flame, tries the GPU again. Checked in the browser on desktop and phone by forcing context loss: restored at once, never restored, three resets in a row, and a reset during a final render, which then finishes on a new GPU context.
 - **0.12.0**: **Five new variations**, written as JWildfire Java so they can go into JWildfire too: **hopf_fibration** (the Hopf fibration: linked circles on nested tori), **tpms** (seven triply periodic minimal surfaces: gyroid, Schwarz P and D, Neovius, Lidinoid, I-WP, Fischer-Koch S), **miura_ori** (the Miura-ori fold, as a folded input plane or a generated sheet), **braid3D** (plaits, ropes, cables and waves of tubes, straight or in a ring) and **hankin_stars** (Islamic star patterns over six tilings). All run on the GPU and have JWildfire-style 🎲 randomize; see *New in 0.12.0* above for their settings. Checked: the translations match the compiled Java on 170 new cases (868 in all); each GPU version matches the CPU point for point; tpms puts every kept point within 0.001 of its surface; hankin_stars' tiles cover each cell exactly once. The variations sheet ("?") lists them.
 - **0.11.3**: the variation search opens as a dropdown under its box when the Variations palette is popped out into its own window (snicker-kit 0.6.0), instead of opening in the main window.

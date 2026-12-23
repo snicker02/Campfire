@@ -1,4 +1,5 @@
-/* Campfire on snicker-kit, the shared snicker02 desktop controls (loaded from the site root). Every panel section
+/* Campfire on snicker-kit, the snicker02 desktop controls (kit/: Campfire's own copy, with the Simple / My setup /
+   Full setups). Every panel section
    (Flame, Transforms, Variations, … Render) becomes a kit section: a floating palette on desktop, a tab on phones.
    The kit turns sliders, toggles and lists into compact fields; the transform list, affine grid, xaos table and
    variation list keep their own layout. MIT License, Copyright (c) 2026 Brad Stefanov (snicker02) */
@@ -27,6 +28,53 @@ function skSave(canvas, o, base) {
   }, o.mime, o.quality));
 }
 
+// Name what's in the sections for the setups. A field: data-lv = section + label, which stays the same when the app
+// rebuilds a panel. Blocks that change with the flame or with a choice in them (the transform's fields, the variation
+// cards, symmetry, effects…) are one item each, so a choice never shows without the fields it needs; so is each row of
+// buttons. Headings and notes go with the items under or above them.
+const BLOCKS = { layerProps: '', xfList: 'Transform list', xfProps: 'Transform settings', affine: 'Affine numbers', gridBox: 'Editing grid',
+  varList: 'Variations', xaosGrid: 'Xaos table', solidProps: 'Solid settings', symProps: 'Symmetry settings', confProps: 'Conformal settings', fxProps: 'Effects settings',
+  flameList: '', rbStatus: '', batchGrid: '', gradList: '', palStrip: 'Gradient strip', palIris: 'Iris gradients', rProg: '', rResult: '', devNote: '', camHint: '', varCount: '', varTarget: '' };
+const GOES_WITH = { layerProps: 'selLayer', flameList: 'b.flame.bOpen', rbStatus: 'b.flame.bBatch', batchGrid: 'b.flame.bBatch', gradList: 'b.palette.bPalReverse', rProg: 'b.render.bRender',
+  rResult: 'b.render.bRender', devNote: 'selDevice', camHint: 'b.camera.bFit2', varCount: 'varList', varTarget: 'varList' };
+const CTRL = 'input[type=range], input[type=checkbox], input[type=color], select';
+const plain = (t) => t.replace(/[^\p{L}\p{N}\s.()/&+-]/gu, '').replace(/\s+/g, ' ').trim();
+const slug = (t) => plain(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+function nameNew(sec) { if ([...sec.querySelectorAll(CTRL)].some((c) => !c.dataset.lv && !c.dataset.skDone && !c.closest('[data-item], [data-with]'))) nameItems(sec); }
+const NAMES = { rotL: 'Rotate, size, flip and reset buttons' };
+function nameItems(sec) {
+  // the heading a control is under ("Quality" of the preview or of the final image)
+  const above = (c) => { let n = c; while (n.parentElement !== sec) n = n.parentElement; while (n && !n.matches('h3')) n = n.previousElementSibling; return n ? plain(n.firstChild.textContent) : ''; };
+  const S = sec.dataset.sec, seen = new Set([...sec.querySelectorAll('[data-lv]')].map((c) => c.dataset.lv));
+  for (const id in BLOCKS) { const n = $(id); if (!n || !sec.contains(n)) continue; if (GOES_WITH[id]) n.dataset.with = GOES_WITH[id]; else { n.dataset.item = id; n.dataset.itemLabel = BLOCKS[id]; } }
+  sec.querySelectorAll(CTRL).forEach((c) => {
+    if (c.dataset.lv || c.closest('[data-item], [data-with]')) return;
+    const row = c.closest('.row') || c.parentElement, l = c.closest('label') || (row && row.querySelector('label'));
+    const k = c.id || S + '.' + slug(l ? l.textContent : c.title || 'x'); let q = k, i = 1;
+    while (seen.has(q)) q = k + '-' + (++i);
+    seen.add(q); c.dataset.lv = q;
+    if (!c.title) c.dataset.tip = above(c);
+  });
+  let head = null, last = '';
+  const under = (id) => { last = id; if (head) head.dataset.with = (head.dataset.with + ' ' + id).trim(); };
+  for (const n of sec.children) {
+    if (n.matches('h3')) { head = n; n.dataset.with = ''; if (!n.querySelector('button, input')) continue; under(S + '.affine-plane'); continue; }
+    if (n.matches('h2, .sk-cell, .sk-btnrow, .sk-adopted')) continue;
+    if (n.dataset.item) { under(n.dataset.item); continue; }
+    if (n.dataset.with) { if (head) head.dataset.with += ' ' + n.dataset.with; continue; }
+    const cs = [...(n.matches(CTRL) ? [n] : []), ...n.querySelectorAll(CTRL)].map((c) => c.dataset.lv).filter(Boolean);
+    if (cs.length) { cs.forEach(under); continue; }
+    const btns = n.matches('button') ? [n] : [...n.querySelectorAll('button')], box = n.querySelector('input[type=text], input[type=number]');
+    if (!btns.length && !box) { if (last && n.matches('p')) n.dataset.with = last; continue; }
+    if (n.matches('.vrbtn')) { n.dataset.with = 'varList'; continue; }
+    const id = 'b.' + S + '.' + ((btns.find((b) => b.id) || box || {}).id || slug(btns[0].textContent));
+    n.dataset.item = id;
+    n.dataset.itemLabel = n.matches('.addvar') ? 'Add a variation' : box && !btns.length ? plain((n.querySelector('label') || n).textContent) : (n.querySelector('label') ? plain(n.querySelector('label').textContent) + ': ' : '') + (NAMES[btns[0] && btns[0].dataset.aff] || btns.slice(0, 4).map((b) => plain(b.textContent)).filter(Boolean).join(', '));
+    n.dataset.tip = btns.length === 1 && btns[0].title || (head ? plain(head.firstChild.textContent) : '');
+    under(id);
+  }
+}
+
 function start() {
   if (!window.SnickerKit) return;   // no kit: the original layout and phone tabs stay
   const C = window.campfireKit;
@@ -41,8 +89,41 @@ function start() {
   const sections = [...document.querySelectorAll('#panel > .sec, #panelL > .sec')].map((s) => ({
     id: 'cf-' + s.dataset.sec, title: s.querySelector(':scope > h2').textContent, icon: ICONS[s.dataset.sec] || 'dot', el: s
   }));
+  // the setups: named now, and again when the app rebuilds a panel (before the kit turns its new fields into its own)
+  sections.forEach((s) => { nameItems(s.el); new MutationObserver(() => nameNew(s.el)).observe(s.el, { childList: true, subtree: true }); });
+  const B = C.simple.btn, on = 'On the picture';
+  const levels = {
+    simple: ['top.undo', 'top.export', 'bar.flames', 'bar.more', 'bar.evolve', 'bar.surprise', 'bar.tri', 'bar.view'],
+    labels: { export: 'Save' },
+    save: async (kit) => {
+      if (C.busy()) { kit.toast('Still saving the last one'); return; }
+      const sv = C.simple.saving; sv.show(true);
+      try { const c = await C.exportCanvas(...C.size()); await skSave(c, { ext: 'png', mime: 'image/png' }, 'campfire'); kit.toast('Saved ' + c.width + ' × ' + c.height); }
+      catch (e) { if (e.message !== 'cancelled') kit.toast('Not saved: ' + e.message); }
+      finally { sv.show(false); }
+    },
+    items: [
+      { id: 'bar.flames', label: 'Flames', group: on, tip: 'Examples, new random flames and scripts, as pictures', els: [B.flames] },
+      { id: 'bar.more', label: 'More like this', group: on, tip: 'Eight variations to pick from', els: [B.more] },
+      { id: 'bar.evolve', label: 'Evolve', group: on, tip: 'Change the flame a little', els: [B.evolve] },
+      { id: 'bar.surprise', label: 'Surprise me', group: on, tip: 'A brand-new random flame', els: [B.surprise] },
+      { id: 'bar.tri', label: 'Triangles', group: on, tip: 'Drag the triangles the flame is made of', els: [B.tri, C.simple.strip] },
+      { id: 'bar.view', label: 'Reset view', group: on, tip: 'Shows once you have moved', els: [B.view] },
+      { id: 'status', label: 'Render info', group: on, tip: 'Device, density and speed, in the corner', els: [$('status')] },
+      { id: 'hint', label: 'Mouse and touch hint', group: on, els: [$('hint')] },
+      { id: 'warn', label: 'Render notes', group: on, tip: 'What a loaded flame uses that Campfire cannot draw', els: [$('warn')] },
+      { id: 'top.saveflame', label: 'Save .flame', group: 'Top bar', els: [$('bSaveTop')] },
+      { id: 'top.tri', label: 'Triangles button', group: 'Top bar', els: [$('bTri')] },
+      { id: 'top.grid', label: 'Grid', group: 'Top bar', tip: 'Editing grid with snapping', els: [$('bGrid')] },
+      { id: 'top.fine', label: 'Fine', group: 'Top bar', tip: 'Drags go slower', els: [$('bFine')] },
+      { id: 'top.fit', label: 'Fit', group: 'Top bar', tip: 'Fit the view to the flame', els: [$('bFit')] },
+      { id: 'top.pause', label: 'Pause', group: 'Top bar', tip: 'Pause the preview', els: [$('bPause')] }
+    ],
+    note: false,   // every flame sets most values: "hidden in use" would always be on
+    onChange: () => setTimeout(() => C.relayout(), 0)
+  };
   const kit = window.SnickerKit.create({
-    app: 'Campfire', version: '0.12.1',
+    app: 'Campfire', version: '0.13.0', levels,
     viewer: $('viewbox'),
     sections,
     presets: false,
