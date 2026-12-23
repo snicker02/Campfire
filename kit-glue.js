@@ -123,7 +123,7 @@ function start() {
     onChange: () => setTimeout(() => C.relayout(), 0)
   };
   const kit = window.SnickerKit.create({
-    app: 'Campfire', version: '0.13.0', levels,
+    app: 'Campfire', version: '0.13.1', levels,
     viewer: $('viewbox'),
     sections,
     presets: false,
