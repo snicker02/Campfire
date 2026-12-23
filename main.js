@@ -13,7 +13,9 @@ import { loadObjFile, objInfo, MESH_PRIMITIVES, OBJ_RES } from './engine/variati
 import { paramChoices, choiceText } from './engine/variations/choices.js';
 import { SCRIPT_LIST } from './engine/scripts/list.js';
 import { GENERATOR_LIST, SYMMETRY_LIST, GRADIENT_LIST } from './engine/randgen/list.js';
-import { GENERATORS, goodRandomFlame, mutateFlame, fitView, randomPalette, PALETTE_PRESETS, presetPalette, NICE, randomVariation } from './engine/random.js';
+import { GENERATORS, goodRandomFlame, mutateFlame, fitView, randomPalette, PALETTE_PRESETS, presetPalette, NICE, randomVariation, flameQuality } from './engine/random.js';
+import { buildBar, buildTriStrip, buildStart, buildSaving, FlameGallery, NO_PICTURE } from './ui/simple.js';
+import { MutationGrid } from './ui/mutgrid.js';
 import { KERNEL_NAMES } from './engine/filters.js';
 import { el, numRow, selectRow, toast, download, fmtNum } from './ui/widgets.js';
 import { initTabs } from './ui/tabs.js';
@@ -24,8 +26,9 @@ import { Overlay } from './ui/overlay.js';
 import { openVarRef } from './ui/varref.js';
 import { GRID_TYPES, GRID_DEFAULTS, GRID_USES } from './ui/grid.js';
 
-const VERSION = '0.12.1';
+const VERSION = '0.13.0';
 const LS_LAST = 'campfire.last';
+const VIEW_KEYS = ['centreX', 'centreY', 'pixelsPerUnit', 'camZoom', 'camRoll', 'camPitch', 'camYaw', 'camBank', 'camPerspective'];
 const $ = (id) => document.getElementById(id);
 
 // ------------------------------------------------------------------ app state
@@ -151,6 +154,7 @@ function restart(draft = false) {
     restartPending = null;
     if (!app.flame) return;
     const go = () => {
+      if (mutGrid && mutGrid.isOpen) return;   // the mutation grid has the workers; it restarts the preview when it closes
       const [w, h] = renderSize(draft);
       startPreview(w, h, draft ? Math.min(10, app.previewQ) : app.previewQ);
       if (app.paused) setPaused(false);
@@ -169,12 +173,16 @@ function layout() {
   const bw = box.clientWidth, bh = box.clientHeight;
   if (!app.flame || bw < 4 || bh < 4) return;
   const aspect = app.flame.width / app.flame.height;
+  // Simple / My setup: the picture stays clear of the bar under it (and of the triangles' strip, where there's room)
+  const under = (n) => (n && n.offsetHeight ? n.offsetHeight + 10 : 0), low = bh < 420 && bw > bh;   // (a phone on its side has no height to spare)
+  const pad = low ? 0 : under(simple.bar) + under(simple.strip);
+  const ah = bh - pad;
   let w = bw, h = bw / aspect;
-  if (h > bh) { h = bh; w = bh * aspect; }
+  if (h > ah) { h = ah; w = ah * aspect; }
   w = Math.floor(w); h = Math.floor(h);
   const st = $('stage');
   st.style.width = w + 'px'; st.style.height = h + 'px';
-  st.style.left = Math.floor((bw - w) / 2) + 'px'; st.style.top = Math.floor((bh - h) / 2) + 'px';
+  st.style.left = Math.floor((bw - w) / 2) + 'px'; st.style.top = Math.floor((ah - h) / 2) + 'px';
   const changed = w !== stageW || h !== stageH;
   stageW = w; stageH = h;
   overlay.resize(w, h);
@@ -218,8 +226,8 @@ function changed(kind, final) {
   if (kind === 'tone') retone(); else restart(!final);
   if (final) pushHistory();
 }
-app.cameraChanged = (final) => { changed('render', final); overlay.draw(); refreshCamera(); };
-app.affineChanged = (final) => { changed('render', final); overlay.draw(); refreshAffine(); };
+app.cameraChanged = (final) => { app.viewMoved = true; syncSimple(); changed('render', final); overlay.draw(); refreshCamera(); };
+app.affineChanged = (final) => { app.shapeMoved = true; syncSimple(); changed('render', final); overlay.draw(); refreshAffine(); };
 app.select = (kind, i) => {
   if (app.sel.kind === kind && app.sel.i === i) return;
   app.sel = { kind, i };
@@ -254,6 +262,7 @@ function buildGrid() {
 app.toggleTriangles = () => {
   app.showTriangles = !app.showTriangles;
   $('bTri').classList.toggle('on', app.showTriangles);
+  syncSimple(); layout();
   updateHint();
   overlay.draw();
 };
@@ -271,6 +280,9 @@ function setFlame(f, { fit = false, keepSel = false } = {}) {
   afterLoad(true);
 }
 function afterLoad(push) {
+  // where this flame's view started, for Reset view
+  app.view0 = Object.fromEntries(VIEW_KEYS.map((k) => [k, app.flame[k]]));
+  app.viewMoved = app.shapeMoved = false;
   const L = app.layer();
   if (app.sel.kind === 'x' && app.sel.i >= L.xforms.length) app.sel = { kind: 'x', i: Math.max(0, L.xforms.length - 1) };
   if (app.sel.kind === 'f' && app.sel.i >= L.finalXForms.length) app.sel = { kind: 'x', i: 0 };
@@ -279,6 +291,7 @@ function afterLoad(push) {
   layout();
   overlay.draw();
   if (push) pushHistory(); else { updateUndo(); saveSession(); }
+  syncSimple();
 }
 
 function showWarnings(list, title) {
@@ -343,18 +356,22 @@ $('bPasteXml').onclick = async () => {
   if (text.trim()) loadXML(text, 'clipboard');
 };
 
+let exampleList = null;
+const examplesList = () => exampleList || (exampleList = fetch('examples/index.json').then((r) => r.json()).catch((e) => { exampleList = null; throw e; }));
+async function loadExample(f) {
+  try { loadXML(await (await fetch('examples/' + f)).text(), f); } catch (e) { toast('Could not load example'); }
+}
 async function loadExamplesList() {
   const sel = $('selExample');
   sel.append(el('option', { value: '', text: 'Choose an example…' }));
   try {
-    const list = await (await fetch('examples/index.json')).json();
+    const list = await examplesList();
     for (const it of list) sel.append(el('option', { value: it.file, text: it.name }));
   } catch (e) { sel.append(el('option', { value: '', text: '(examples unavailable)' })); }
 }
 $('selExample').addEventListener('change', async () => {
   const f = $('selExample').value;
-  if (!f) return;
-  try { loadXML(await (await fetch('examples/' + f)).text(), f); } catch (e) { toast('Could not load example'); }
+  if (f) loadExample(f);
 });
 
 for (const g of GENERATORS) $('selGen').append(el('option', { value: g, text: g }));
@@ -390,60 +407,72 @@ for (const g of GENERATORS) $('selGen').append(el('option', { value: g, text: g 
     $(id).addEventListener('change', () => { try { localStorage.setItem(key, $(id).value); } catch (e) { } });
   }
 }
-let batchWorker = null, batchId = 0;
+let batchWorker = null, batchId = 0, batchDone = null;
 function stopBatch() {
   if (batchWorker) batchWorker.postMessage({ stop: true });
   batchId++;
-  $('bBatch').disabled = false; $('bBatchStop').disabled = true;
+  if (batchDone) { const d = batchDone; batchDone = null; d(); }
 }
-function runBatch() {
+// count random flames from JWildfire's generators as thumbnails in grid; o: opts for the generators, status(done, count),
+// done(), pick() after one is chosen, cls of a tile
+function batchInto(grid, count, o) {
+  if (batchId) stopBatch();
   if (!batchWorker) {
     batchWorker = new Worker(new URL('./engine/randgen/batch-worker.js', import.meta.url), { type: 'module' });
     batchWorker.onerror = (e) => { console.warn(e); toast('Random batch failed to start'); stopBatch(); };
   }
-  const id = ++batchId;
-  const count = +$('rbCount').value || 12;
-  const grid = $('batchGrid');
+  const id = ++batchId, cls = o.cls || 'thumb';
+  batchDone = o.done;
   grid.textContent = '';
   const cells = [];
-  for (let i = 0; i < count; i++) { const b = el('button', { class: 'thumb pending', title: 'working…' }); b.disabled = true; grid.append(b); cells.push(b); }
+  for (let i = 0; i < count; i++) { const b = el('button', { class: cls + ' pending', title: 'working…' }); b.disabled = true; grid.append(b); cells.push(b); }
   let done = 0;
-  const status = $('rbStatus');
-  status.hidden = false; status.textContent = `0 / ${count}`;
-  $('bBatch').disabled = true; $('bBatchStop').disabled = false;
+  o.status(0, count);
   batchWorker.onmessage = (e) => {
     const m = e.data;
     if (m.id !== batchId) return;
-    if (m.done) { status.textContent = `${done} of ${count} done`; $('bBatch').disabled = false; $('bBatchStop').disabled = true; return; }
+    if (m.done) { batchDone = null; o.done(done, count); return; }
     const b = cells[m.i];
     done++;
-    status.textContent = `${done} / ${count}`;
-    if (m.error || !m.flame) { b.className = 'thumb fail'; b.title = m.error || 'failed'; return; }
-    b.className = 'thumb'; b.disabled = false; b.title = m.flame.name || '';
+    o.status(done, count);
+    if (m.error || !m.flame) { b.className = cls + ' fail'; b.title = m.error || 'failed'; return; }
+    b.className = cls; b.disabled = false; b.title = m.flame.name || '';
+    b.setAttribute('aria-label', 'Random flame ' + (m.i + 1));
     if (m.image && m.w) {
       const c = el('canvas'); c.width = m.w; c.height = m.h;
       c.getContext('2d').putImageData(new ImageData(m.image, m.w, m.h), 0, 0);
       b.append(c);
     }
-    b.onclick = () => { for (const x of cells) x.classList.remove('on'); b.classList.add('on'); setFlame(JSON.parse(JSON.stringify(m.flame))); showWarnings([], ''); };
+    b.onclick = () => { for (const x of cells) x.classList.remove('on'); b.classList.add('on'); setFlame(JSON.parse(JSON.stringify(m.flame))); showWarnings([], ''); if (o.pick) o.pick(); };
   };
-  batchWorker.postMessage({ id, count, opts: { generator: $('rbGen').value, symmetry: $('rbSym').value, gradient: $('rbGrad').value, quality: $('rbQual').value, w: 96, h: 72 } });
+  batchWorker.postMessage({ id, count, opts: { generator: '(All)', symmetry: 'None', gradient: '(All)', quality: 'NORMAL', w: o.w || 96, h: o.h || 72, ...o.opts } });
+}
+function runBatch() {
+  const status = $('rbStatus');
+  batchInto($('batchGrid'), +$('rbCount').value || 12, {
+    opts: { generator: $('rbGen').value, symmetry: $('rbSym').value, gradient: $('rbGrad').value, quality: $('rbQual').value },
+    status: (d, n) => { status.hidden = false; status.textContent = `${d} / ${n}`; },
+    done: (d, n) => { if (n) status.textContent = `${d} of ${n} done`; $('bBatch').disabled = false; $('bBatchStop').disabled = true; },
+  });
+  $('bBatch').disabled = true; $('bBatchStop').disabled = false;
 }
 $('bBatch').onclick = runBatch;
 $('bBatchStop').onclick = () => { stopBatch(); $('rbStatus').textContent += ' — stopped'; };
 
 let scriptMod = null;
-async function randomFlameAction() {
-  const g = $('selGen').value || 'Classic';
+async function randomFlameAction() { await generateFlame($('selGen').value || 'Classic'); }
+// g: a style, 'script:<name>' or 'script:' (any script); good: only one that passes the quality check, or false
+async function generateFlame(g, good = false) {
   let f;
   if (g.startsWith('script:')) {
     try {
       if (!scriptMod) { toast('Loading JWildfire scripts…'); scriptMod = await import('./engine/scripts/runscript.js'); }
       f = scriptMod.randomScriptFlame(g.slice(7) || null);
-    } catch (e) { console.warn(e); toast('Script failed: ' + (e.message || e)); return; }
-    if (!f) { toast('That script did not produce a flame — try again'); return; }
+    } catch (e) { console.warn(e); if (!good) toast('Script failed: ' + (e.message || e)); return false; }
+    if (!f) { if (!good) toast('That script did not produce a flame — try again'); return false; }
   } else f = goodRandomFlame(g);
-  if (!f) return;
+  if (!f) return false;
+  if (good) { let q = 0; try { q = flameQuality(f); } catch (e) { } if (!(q > 0)) return false; }
   // keep the viewer's size: a generated flame is fitted to it again; a script's keeps its horizontal framing
   if (app.flame && (f.width !== app.flame.width || f.height !== app.flame.height)) {
     const w0 = f.width;
@@ -451,8 +480,9 @@ async function randomFlameAction() {
     if (g.startsWith('script:') || !fitView(f)) f.pixelsPerUnit *= f.width / w0;
   }
   setFlame(f); showWarnings([], '');
+  return true;
 }
-$('bRandom').onclick = randomFlameAction; $('bRandomTop').onclick = randomFlameAction;
+$('bRandom').onclick = () => randomFlameAction(); $('bRandomTop').onclick = () => randomFlameAction();
 // start from scratch: default camera, colouring and gradient, one linear3D transform; the image size is kept
 // a blank flame with one linear3D transform (New, and how each visit starts)
 function blankFlame() {
@@ -472,6 +502,73 @@ function newFlameAction() {
 $('bNewTop').onclick = newFlameAction;
 $('bMutSmall').onclick = () => { setFlame(mutateFlame(app.flame, 0.35), { keepSel: true }); };
 $('bMutBig').onclick = () => { setFlame(mutateFlame(app.flame, 1.0), { keepSel: true }); };
+
+$('bMutGrid').onclick = () => { if (needFlame()) mutGrid.open(); };
+$('bFlames').onclick = () => gallery.open('examples');
+
+// ------------------------------------------------------------------ Simple / My setup: the controls on the picture
+// (ui/simple.js, ui/mutgrid.js; kit-glue.js decides which ones show)
+function isBlank(f) {
+  const L = f && f.layers.length === 1 && f.layers[0], x = L && L.xforms.length === 1 && !L.finalXForms.length && L.xforms[0];
+  return !!x && x.variations.length === 1 && x.variations[0].name === 'linear3D' && String(x.coefs) === String(identity6());
+}
+function needFlame() {
+  if (!isBlank(app.flame)) return true;
+  toast('This flame is still blank. Pick one or make a random one first.');
+  return false;
+}
+// Surprise me: half the time one of Campfire's own styles, half the time one of JWildfire's scripts
+async function surpriseMe() {
+  if (app.surprising) return;
+  app.surprising = true; simple.btn.surprise.disabled = true;
+  try {
+    for (let k = 0; k < 6; k++) if (await generateFlame(Math.random() < 0.5 ? 'script:' : GENERATORS[Math.floor(Math.random() * GENERATORS.length)], true)) return;
+    await generateFlame('Classic');
+  } finally { app.surprising = false; simple.btn.surprise.disabled = false; }
+}
+// Evolve: a small change that leaves a flame worth looking at
+function evolveFlame() {
+  if (!needFlame()) return;
+  const q = (f) => { try { return flameQuality(f); } catch (e) { return 0; } }, q0 = q(app.flame);
+  let f = null;
+  for (let k = 0; k < 8; k++) { f = mutateFlame(app.flame, 0.6); const v = q(f); if (v > 0 ? v > q0 * 0.4 : !(q0 > 0)) break; f = null; }
+  setFlame(f || mutateFlame(app.flame, 0.3), { keepSel: true });
+}
+// Reset view: a view that was only moved goes back to where it was; a reshaped flame is fitted again
+function resetView() {
+  if (app.shapeMoved) fitView(app.flame); else Object.assign(app.flame, app.view0);
+  afterLoad(true);
+}
+const simple = buildBar($('viewbox'), {
+  flames: () => gallery.open(),
+  more: () => { if (needFlame()) mutGrid.open(true); },
+  evolve: evolveFlame, surprise: surpriseMe, view: resetView,
+  tri: () => app.toggleTriangles(),
+});
+const triStrip = buildTriStrip($('viewbox'), {
+  mode: (m) => document.querySelector(`#triMode [data-m=${m}]`).click(),
+  add: () => $('bAddXf').click(), remove: () => $('bDelXf').click(),
+});
+simple.strip = triStrip.strip;
+const startCard = buildStart($('viewbox'), { flames: () => gallery.open('examples'), surprise: surpriseMe });
+const saving = buildSaving($('viewbox'), () => $('bRenderCancel').click());
+const gallery = new FlameGallery({
+  host: $('viewbox'), version: VERSION, examples: () => examplesList().catch(() => []), scripts: SCRIPT_LIST.filter((s) => !NO_PICTURE.includes(s.name)),
+  onExample: loadExample, onScript: (n) => generateFlame('script:' + n), batch: batchInto, stopBatch,
+});
+const mutGrid = new MutationGrid({
+  host: $('viewbox'), getFlame: () => app.flame, onPick: (f) => setFlame(f, { keepSel: true }),
+  workers: () => Math.min(4, threadCount()),
+  onOpen: () => { preview.stop(); cpuPreview.release(); }, onClose: () => restart(),
+});
+function syncSimple() {
+  if (!app.flame) return;
+  const on = app.showTriangles;
+  simple.btn.tri.classList.toggle('on', on); simple.btn.tri.setAttribute('aria-pressed', String(on));
+  simple.btn.view.hidden = !(app.viewMoved || app.shapeMoved);
+  startCard.hidden = !isBlank(app.flame) || on;
+  triStrip.sync(on, app.triMode, !$('bDelXf').disabled);
+}
 
 // ------------------------------------------------------------------ panels: Transforms
 function xfColorCss(xf) {
@@ -522,6 +619,7 @@ function buildXforms() {
     list.append(el('button', { class: 'final' + (on ? ' on' : ''), title: 'final: ' + xf.variations.map(v => v.name).join(' + '), onclick: () => app.select('f', i) }, 'F' + (i + 1)));
   });
   $('bDelXf').disabled = !(app.sel.kind === 'f' || L.xforms.length > 1);
+  syncSimple();
   // props
   const props = $('xfProps'); props.innerHTML = '';
   const xf = app.curXf();
@@ -634,7 +732,7 @@ document.querySelectorAll('[data-aff]').forEach(b => b.addEventListener('click',
 document.querySelectorAll('#triMode button').forEach(b => b.addEventListener('click', () => {
   app.triMode = b.dataset.m;
   document.querySelectorAll('#triMode button').forEach(x => x.classList.toggle('on', x === b));
-  if (!app.showTriangles) app.toggleTriangles();
+  if (!app.showTriangles) app.toggleTriangles(); else syncSimple();
 }));
 
 // "Scatter new transforms" (on by default, remembered): a new transform at half size and a random offset, a duplicate
@@ -1576,6 +1674,7 @@ function startFinalRender(svg, size) {
     onProgress: (p) => {
       const frac = Math.min(1, p.density / p.target);
       $('rProg').firstElementChild.style.width = (frac * 100).toFixed(1) + '%';
+      saving.set(frac);
       const el2 = (performance.now() - t0) / 1000;
       const eta = frac > 0.02 ? el2 * (1 - frac) / frac : 0;
       $('rProg').lastElementChild.textContent = `${p.gpu ? 'GPU' : 'CPU'}  ·  ${(frac * 100).toFixed(1)}%  ·  ${(p.rate / 1e6).toFixed(1)} M it/s${eta ? '  ·  ~' + Math.ceil(eta) + ' s left' : ''}`;
@@ -1791,4 +1890,6 @@ window.campfireKit = {
   history: () => ({ undo: app.hpos > 0, redo: app.hpos < app.history.length - 1 }),
   undo, redo,
   relayout: () => layout(),
+  simple: { btn: simple.btn, strip: triStrip.strip, start: startCard, saving },
+  busy: () => !!(kitJob || finalR),
 };

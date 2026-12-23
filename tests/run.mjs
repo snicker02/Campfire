@@ -1209,5 +1209,26 @@ for (const st of GENERATORS) {
   ok(Object.keys(dp).some(k => rp[k] !== dp[k]), 'random flames randomize hopalong too');
 }
 
+// the mutation grid's checks (ui/mutgrid.js) and the gallery's pictures
+{
+  const { coverage, difference, childOK, breed } = await import('../ui/mutgrid.js');
+  const { scriptFile, scriptLabel, NO_PICTURE } = await import('../ui/simple.js');
+  const { SCRIPT_LIST } = await import('../engine/scripts/list.js');
+  const W = 32, H = 32, img = (f) => { const a = new Uint8ClampedArray(W * H * 4); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) a.set([...f(x, y), 255], (y * W + x) * 4); return a; };
+  const left = img((x) => x < 16 ? [200, 90, 20] : [0, 0, 0]), top = img((x, y) => y < 16 ? [200, 90, 20] : [0, 0, 0]), none = img(() => [0, 0, 0]);
+  ok(Math.abs(coverage(left) - 0.5) < 1e-9 && coverage(none) === 0, 'coverage of a tile');
+  ok(difference(left, left, W, H) === 0 && difference(left, top, W, H) > 0.1, 'difference between tiles');
+  ok(childOK(top, left, W, H, [0, 0, 0]) && !childOK(left, left, W, H, [0, 0, 0]) && !childOK(none, left, W, H, [0, 0, 0]), 'a child must show something, and not the same as its parent');
+  for (let k = 0; k < 40; k++) {
+    const p = goodRandomFlame('Classic'), before = JSON.stringify(p), c = breed(p, 0.6, true);
+    ok(JSON.stringify(p) === before && JSON.stringify(c.layers[0].palette) === JSON.stringify(p.layers[0].palette) && c.layers[0].xforms.every((x, i) => x.color === p.layers[0].xforms[i].color), 'breed leaves the parent alone and can keep the colours');
+  }
+  const files = SCRIPT_LIST.filter((s) => !NO_PICTURE.includes(s.name)).map((s) => scriptFile(s.name)), root = path.join(here, '..');
+  ok(new Set(files).size === files.length && SCRIPT_LIST.every((s) => scriptLabel(s.name)), 'every script has its own picture name and a label');
+  ok(NO_PICTURE.every((n) => SCRIPT_LIST.some((s) => s.name === n)), 'the scripts without a picture exist');
+  const lost = files.filter((f) => !fs.existsSync(path.join(root, 'thumbs/scripts', f + '.jpg'))), ex = JSON.parse(fs.readFileSync(path.join(root, 'examples/index.json'), 'utf8')).filter((e) => !fs.existsSync(path.join(root, 'thumbs/examples', e.file.replace(/\.flame$/, '.jpg'))));
+  ok(!lost.length && !ex.length, 'every example and script in the gallery has a picture: ' + lost.concat(ex.map((e) => e.file)).join(', '));
+}
+
 console.log(`${checks - fails}/${checks} checks passed`);
 process.exit(fails ? 1 : 0);

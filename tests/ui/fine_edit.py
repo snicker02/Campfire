@@ -1,6 +1,5 @@
 # Fine edit in the browser (Playwright, Python): each drag with Fine edit on vs off, on desktop, a phone, and without
-# the kit. Run from the repo: python3 tests/ui/fine_edit.py (serves the repo on :8765). The kit comes from
-# snicker02.github.io; put snicker-kit.js / .css in tests/ui/kit/ to test offline.
+# the kit. Run from the repo: python3 tests/ui/fine_edit.py (serves the repo on :8765).
 import asyncio, subprocess, sys, time, math
 from playwright.async_api import async_playwright
 srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8765', '--bind', '127.0.0.1'], cwd=__import__('os').path.dirname(__import__('os').path.abspath(__file__)) + '/../..', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -42,13 +41,11 @@ async def run(pw, label, vp, touch, nokit=False):
     b = await pw.chromium.launch(args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
     ctx = await b.new_context(viewport=vp, has_touch=touch, is_mobile=touch)
     pg = await ctx.new_page()
-    if nokit: await pg.route('https://snicker02.github.io/**', lambda r: r.abort())
-    elif __import__('os').path.exists(__import__('os').path.dirname(__import__('os').path.abspath(__file__)) + '/kit/snicker-kit.js'):
-        await pg.route('https://snicker02.github.io/snicker-kit.js', lambda r: r.fulfill(path=__import__('os').path.dirname(__import__('os').path.abspath(__file__)) + '/kit/snicker-kit.js', content_type='application/javascript'))
-        await pg.route('https://snicker02.github.io/snicker-kit.css', lambda r: r.fulfill(path=__import__('os').path.dirname(__import__('os').path.abspath(__file__)) + '/kit/snicker-kit.css', content_type='text/css'))
+    if nokit: await pg.route('**/kit/snicker-kit.*', lambda r: r.abort())
     errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
     await pg.goto('http://127.0.0.1:8765/index.html'); await pg.wait_for_timeout(3500)
+    await pg.evaluate("() => window.__kit && window.__kit.setLevel('full')"); await pg.wait_for_timeout(300)   # Fine isn't in Simple
     await pg.evaluate("""() => { const a = window.campfire; if (!a.showTriangles) a.toggleTriangles();
       const o = a.overlay, f = a.flame, v = o.viewFor(f), L = a.layer(), c = a.affOf(L.xforms[0]);
       const A = o.s2w(v, o.cssW * 0.45, o.cssH * 0.62), B = o.s2w(v, o.cssW * 0.45 + 70, o.cssH * 0.62), s = Math.hypot(B[0] - A[0], B[1] - A[1]);
