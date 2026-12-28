@@ -4,7 +4,7 @@ A browser flame fractal editor and renderer that reads and writes JWildfire `.fl
 The renderer pipeline and the variations are ported from [JWildfire](https://github.com/thargor6/JWildfire)
 (Andreas Maschke and contributors). No dependencies, no build step: open `index.html` from any static server.
 
-**Version 0.13.1**
+**Version 0.14.0**
 
 Campfire is an independent project and is not affiliated with or endorsed by the JWildfire project.
 
@@ -23,6 +23,7 @@ Campfire is an independent project and is not affiliated with or endorsed by the
 - **Explore**: random flame generator (Classic, Symmetric, Spiral, Blur-lit, Exotic), plus JWildfire's script-based random generator with 119 of its built-in scripts (see *JWildfire scripts* below), Nudge / Mutate, the 33 JWildfire example flames, undo / redo; each visit starts with a blank flame (as ✦ New makes), and ↺ Reopen last flame brings back the previous one.
 - **Shelf**: the ⇄ Shelf button in the top bar puts the current image on the shared shelf of snicker02.github.io apps, or sends it straight to one of them (Catoptron, Databender, Entoptica, Painterly, ...). It takes the last finished PNG render if the flame hasn't changed since, otherwise the preview. It also carries **flames**: **＋ Save flame** / **Send current flame to** hand this flame to apps that take flames (Nephele, Syntaxis), and a flame from the shelf opens here like a `.flame` file.
 - **Output**: PNG render at any size and quality with progress and ETA (transparent background supported).
+- **Animation** (on a computer; hidden on phones and touch tablets): JWildfire's **motion curves**. Flames animated in JWildfire play as they do there, and Campfire's animations open in JWildfire. Go to a frame and change anything (a slider, a triangle, the view): it gets keyed on that frame, as in JWildfire's editor. A curve editor shows each curve with its keys (drag, double-click to add, Spline / Bézier / Linear, Loop). **Render animation** makes an **MP4** (H.264) or **WebM** (VP9) video, or a .zip of PNG frames (see *Animation* below).
 
 ## Controls
 
@@ -41,6 +42,7 @@ Campfire is an independent project and is not affiliated with or endorsed by the
 | Fine edit | **Fine** on the top bar, as JWildfire's Fine edit: while it's on, dragging goes slower. A triangle or one of its corners moves 5% as far as the pointer, rotation goes at 10%, scaling at 20%, panning and zooming the view at 10% (wheel too), and sliders and the kit's fields at 10% (the kit's Shift speed). The hint under the view says when it's on. Not kept between visits | the same; also slows two-finger pan and pinch zoom |
 | Randomize a variation's variables | 🎲 on its card randomizes them as JWildfire's randomize button does (each variation's own ranges); right-click nudges one variable picked at random, and the toast says which. **🎲 Randomize** at the top of the panel does it for every variation of the transform. Undo takes it back | tap 🎲; a long press nudges one variable |
 | Undo / redo | Ctrl+Z / Ctrl+Shift+Z (or Ctrl+Y) | ↶ ↷ |
+| Animation | the Animation section: the Frame slider, ▶ Play, ◆◀ / ▶◆ for the previous / next key; **,** and **.** step a frame | not on phones and tablets |
 | Open / save | Ctrl+O / Ctrl+S, or drop a `.flame` / `.map` / `.ugr` file on the page | buttons |
 
 On wide screens (1200 px and up) the panels split into two bars beside the image: Transforms, Variations, Xaos and Palette on the right, everything else on the left. Narrower windows have one panel on the right; on phones the view stays docked and the panels become tabs underneath it. New transforms (and new flames) start with linear3D, which is linear that also keeps z.
@@ -53,10 +55,13 @@ kit-glue.js         the panels as snicker-kit sections, and what Simple shows
 kit/                Campfire's own copy of snicker-kit, with the Simple / My setup / Full setups
 ui/simple.js        the bar under the picture, the triangles' strip, the flame gallery
 ui/mutgrid.js       the mutation grid
+ui/animpanel.js     the Animation section: frames, playback, the curve list and editor, rendering
 thumbs/             the gallery's pictures, made by tools/thumbs.py (run it after adding an example or a script)
 engine/
   flame.js          data model (Flame / Layer / XForm, as in JWildfire)
   flamexml.js       .flame reader / writer, .map / .ugr gradients
+  motion.js         JWildfire's motion curves: evaluation, the animatable properties, keys from edits
+  video/            WebCodecs video (MP4 / WebM muxers from Organon) and a .zip writer for PNG frames
   iterator.js       chaos game: XForm.transformPoint, xaos tables, view projection, plotting
   postsym.js        the v1.15 post-processing chain: cut -> post symmetry -> conformal map (JWildfire extensions)
   trail.js          trail mode (TrailPlotter)
@@ -249,23 +254,38 @@ node tools/build_scripts.mjs /path/to/JWildfire/resources/org/jwildfire/create/t
 
 - 19 JWildfire variations (see [VARIATIONS.md](VARIATIONS.md)): they compile user-written Java code at run time, draw with java.awt (msTruchet), read fonts, SVG or files, or use code the translator doesn't handle yet. **sunvoroni** needs QuickHull3D exactly as the quickhull3d 1.4 jar inside JWildfire runs it, and the published QuickHull3D source differs from that jar, so its output can't be checked against JWildfire yet. They are kept on save.
 - 11 `dc_*` variations on the GPU (dc_butterflies, dc_circuits, dc_gnarly, dc_hoshi, dc_portal, dc_quadtree, dc_randomoctree, dc_rotations, dc_turbulence, dc_voronoise, dc_warping): their colour functions don't match the CPU version on the GPU (32-bit float hashes or JWildfire GPU code that differs from its Java), so they render on the CPU.
-- Z dimming (`cam_zdimish`: fading far points), weighting fields, background gradients and images, gradient maps, smooth gradients, motion curves and blur, and `mod_gamma` / `mod_contrast` / `mod_saturation` / `mod_hue`.
+- Z dimming (`cam_zdimish`: fading far points), weighting fields, background gradients and images, gradient maps, smooth gradients, motion blur, and `mod_gamma` / `mod_contrast` / `mod_saturation` / `mod_hue`.
 - Solid rendering's reflection maps (JWildfire names a picture on its user's disk).
-- Motion curves for the v1.15 settings (JWildfire can animate Pan, Phason, Zoom and others).
+- The motion curves of things Campfire doesn't have: the channel mixer, the gradient editor, the palette shift, solid rendering's lights, weighting fields, Z dimming. They are not played.
 - The adaptive filter approximates JWildfire's `MITCHELL_SINEPOW` choice per pixel.
 - Very large renders are limited by browser memory. Each worker holds a full-resolution histogram, so the app uses fewer workers for big images.
+
+## Animation
+
+On a computer, the **Animation** section animates a flame the way JWildfire does, with its motion curves. A phone or a touch tablet doesn't show it. A flame with curves opened there shows its own current frame.
+
+- **Frames**: the Frame slider (or **,** / **.**), Frames (JWildfire's frame count, 100 for a new flame) and FPS (25). **▶ Play** runs the animation in the preview. It's quick and noisy, and each frame waits until the preview has drawn it.
+- **Keys from edits**, as JWildfire's editor does (`FrameControlsUtil.updateKeyFrame`). On a frame after 1, changing anything that can be animated gives it a curve with a key at frame 1 (the value it had) and one at this frame. Changing it again moves the key. That covers sliders, fields, triangles, the view, variation amounts and parameters. On frame 1, a setting without a curve just changes. *Key edits on this frame* turns this off. Undo takes a key back like any edit. ◆◀ / ▶◆ jump between keys, and *Delete keys on this frame* removes them.
+- **Curves**: the list shows every curve of the flame. Each can be switched off, removed, or picked for the editor. The editor draws the curve with its keys over the animation's frames. Drag a key to move it (Shift: value only), double-click to add one, right-click or Delete to remove one, or type its frame and value. Interpolation is Spline, Bézier or Linear, as in JWildfire. *Key here* puts a key on the current frame, *Loop* gives the last frame the value of frame 1, and a click elsewhere goes to that frame. **+ Curve** animates a property directly: any of the flame's (camera, colouring, DOF, symmetry, conformal, relief, contours, trail), the selected transform's (weight, colour, opacity, every affine coefficient, and JWildfire's relative **rotate** / **scale** curves, which turn or scale the triangle), or its variations' amounts and parameters. A new rotate curve starts as one full turn.
+- **Evaluation** is JWildfire's own (`Envelope.evaluate` with its spline, Bézier and linear interpolation, parent curves, the relative rotate / scale handlers). An integer parameter is rounded by its variation's `setParameter`, as there. The fields hold the curves' values at the current frame, so every panel shows them.
+- **Files**: curves are read and written as JWildfire's attributes (`brightnessCurve_point_count`, `julian_amountCurve_x0`, `julian_power_y1`, …, with `frame`, `frame_count` and `fps`). A flame without an animation writes none.
+- **Render animation**: each frame gets a final render at the flame's size (Render section) and the Quality set here (100 by default, lower than a still because a video hides noise), on the GPU or the CPU as the Device switch says. MP4 (H.264) and WebM (VP9) use the browser's WebCodecs encoder, with Draft / Good / High / Maximum quality (0.05–0.4 bits per pixel). A browser without one encoder falls back to the other format. Video sizes round down to even numbers. PNG frames come as a .zip and work in every browser. Files are named "Campfire YYMMDDHHmm.mp4". The progress bar shows the frame and the time left, and Cancel stops it.
+- **Checked against JWildfire**: `tests/motion/` has 100 random curves evaluated by JWildfire's Envelope classes (4,000 values), and a flame JWildfire wrote (`JwfAnimHarness.java.txt` makes it) with JWildfire's values at all 60 frames. The flame has 12 curves: flame, layer, transform, coefficient, rotate / scale / post-rotate, variation amount and parameters, and a parent curve. Campfire matches every value (to 1e-16), and JWildfire reads Campfire's file back to the same values.
 
 ## Tests
 
 - `tests/gpu_compare.html` renders the example flames on the CPU and the GPU in the browser and compares them.
 - `tests/ui/fine_edit.py` (Playwright) checks Fine edit's speeds in the browser, on desktop, a phone and without the kit.
+- `tests/ui/animation.py` (Playwright) checks the Animation section in the browser. It covers a JWildfire flame's values at a frame, a key from an edit, undo, the curve editor, + Curve and Play. It checks the section shows on desktop but not on phones, a touch tablet or without the kit, and it renders a small MP4 (checked with ffprobe if installed).
 - `tests/gpu_solid.html` starts solid flames with each kind of shadow map (a distant light's, a light globe's, both) on the GPU and checks that none falls back to the CPU.
-- `node tests/run.mjs` runs 1702 checks. It exercises every variation; parses, round-trips and renders all examples; covers Apophysis / flam3 / multi-layer input, gradients, filter normalisation and the generators; checks the j2js variations against the Java (`tests/more_java_cases.jsonl.gz`) and the JWildfire extensions v1.15 against the Java (`tests/ext_java_cases.json.gz`), their file attributes, random symmetry, the GPU's choices and a render of every new colour type and effect.
+- `node tests/run.mjs` runs 1995 checks. It exercises every variation; parses, round-trips and renders all examples; covers Apophysis / flam3 / multi-layer input, gradients, filter normalisation and the generators; checks the j2js variations against the Java (`tests/more_java_cases.jsonl.gz`) and the JWildfire extensions v1.15 against the Java (`tests/ext_java_cases.json.gz`), their file attributes, random symmetry, the GPU's choices and a render of every new colour type and effect, and the motion curves against JWildfire (`tests/motion/`).
 - `tests/gpu_colortypes.html` checks the GPU colour types against the CPU ones in the browser.
 - `tests/solid_workers.html` checks that the solid finisher worker, with its ambient occlusion shared out between helper workers, gives the same image as one thread.
 - The UI was checked in headless Chrome at 1440×900, 390×844 and 844×390. Checks covered pan, wheel zoom, pinch, double-tap, the triangle drag, undo, adding a variation, tone-only edits, the XML round trip and the final PNG render.
 
 ## Changelog
+
+- **0.14.0** — **Animation with JWildfire's motion curves** (on a computer; hidden on phones and touch tablets). A new Animation section has a frame slider, Play, previous / next key, frames and FPS. Changing anything on a frame keys it there, as in JWildfire's editor. A list of the flame's curves sits above a curve editor (drag, double-click and delete keys; Spline / Bézier / Linear; Key here; Loop). **+ Curve** animates any flame, transform, affine coefficient, rotate / scale, variation amount or parameter. **Render animation** makes an MP4 (H.264) or WebM (VP9) video, or a .zip of PNG frames, named "Campfire YYMMDDHHmm". JWildfire's animated flames now play, and their curves are saved in JWildfire's format. Checked against JWildfire itself: its Envelope classes on 4,000 random points, and a flame JWildfire wrote with 12 kinds of curve, matching at all 60 frames in both directions (see *Animation*). The videos decode cleanly in ffmpeg (H.264 and VP9, 24 frames at 30 fps).
 
 - **0.13.1** — The default Quality for the final render is now 500 (was 100, JWildfire's default), for new and random flames and for loaded flames that don't set a quality. Flames that set their own quality keep it.
 - **0.13.0** — Simple, My setup and Full: Campfire now opens with six buttons under the picture instead of every panel, My setup shows just what you tick, and Full is Campfire as it was. New **mutation grid**, a flame gallery with pictures of the examples and scripts, and a one-press Save in Simple. Turn on **Triangles** in Simple and Move, Turn, Resize, Add and Remove come with them, so shaping a flame doesn't need the Transforms panel.

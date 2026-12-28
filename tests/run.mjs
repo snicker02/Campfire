@@ -1230,5 +1230,70 @@ for (const st of GENERATORS) {
   ok(!lost.length && !ex.length, 'every example and script in the gallery has a picture: ' + lost.concat(ex.map((e) => e.file)).join(', '));
 }
 
+// motion curves (engine/motion.js): JWildfire's Envelope.evaluate, a flame JWildfire wrote and its values per frame,
+// the round trip, and keys recorded from edits as JWildfire's editor does
+{
+  const M = await import('../engine/motion.js');
+  const { newFlame, cloneFlame } = await import('../engine/flame.js');
+  const mdir = path.join(here, 'motion');
+  // a) the envelope, against JWildfire's own classes (Envelope + Spline / Bezier / Linear interpolation)
+  const cases = JSON.parse(fs.readFileSync(path.join(mdir, 'envelope_java_cases.json'), 'utf8'));
+  let n = 0, bad = 0;
+  for (const c of cases) c.t.forEach((t, k) => { n++; const v = M.evalEnvelope({ x: c.x, y: c.y, interpolation: c.i }, t); if (Math.abs(v - c.v[k]) > 1e-9 * Math.max(1, Math.abs(c.v[k]))) bad++; });
+  ok(bad === 0, `envelope matches JWildfire on ${n} points (${bad} differ)`);
+  // b) a flame written by JWildfire (JwfAnimHarness.java.txt) and JWildfire's values at every frame
+  const xml = fs.readFileSync(path.join(mdir, 'jwf_anim.flame'), 'utf8');
+  const ref = JSON.parse(fs.readFileSync(path.join(mdir, 'jwf_anim_frames.json'), 'utf8'));
+  const check = (f, tag) => {
+    let worst = 0;
+    const d = (a, b) => { const e = Math.abs(a - b) / Math.max(1, Math.abs(b)); if (!(e <= worst)) worst = e; };
+    for (const r of ref) {
+      const g = M.frameFlame(f, r.frame), L = g.layers[0], x1 = L.xforms[0], x2 = L.xforms[1], v = x1.variations[0];
+      d(g.brightness, r.brightness); d(g.camRoll, r.camRoll); d(g.pixelsPerUnit, r.pixelsPerUnit); d(L.density, r.density); d(x1.weight, r.w1);
+      r.c1.forEach((c, i) => d(x1.coefs[i], c)); r.c2.forEach((c, i) => d(x2.coefs[i], c)); r.p2.forEach((c, i) => d(x2.post[i], c));
+      d(v.amount, r.amount); d(v.params.power, r.power); d(v.params.dist, r.dist);
+    }
+    ok(worst < 1e-12, `${tag}: every curve matches JWildfire at all ${ref.length} frames (worst ${worst})`);
+  };
+  const f = parseFlames(xml).flames[0];
+  ok(f.frameCount === 60 && f.fps === 30 && f.frame === 1, 'frame, frame_count and fps read');
+  const names = M.allCurves(f).map(c => c.name).sort().join(' ');
+  ok(names === 'amount brightness camRoll density dist pixelsPerUnit power weight xyCoeff20 xyPostRotate xyRotate xyScale', 'all its curves read: ' + names);
+  ok(!!f.curves.pixelsPerUnit.parent && f.curves.pixelsPerUnit.parent.x.length === 2, 'a parent curve is read');
+  ok(!Object.keys(f.extra).some(k => /Curve_/.test(k)) && f.layers[0].xforms.every(x => !Object.keys(x.extra).some(k => /Curve_|_point_count/.test(k))), 'curve attributes do not stay in extra');
+  check(f, 'read');
+  const back = parseFlames(flameToXML(f, 'test')).flames[0];
+  check(back, 'written and read again');
+  ok(/brightnessCurve_point_count="3"/.test(flameToXML(f, 'test')) && /julian_amountCurve_x1="60"/.test(flameToXML(f, 'test')) && /julian_power_point_count="3"/.test(flameToXML(f, 'test')), 'written with JWildfire\'s attribute names');
+  const plain = parseFlames(flameToXML(newFlame(), 'test')).flames[0];
+  ok(!/frame_count|Curve_/.test(flameToXML(newFlame(), 'test')) && plain.frameCount === 100 && plain.fps === 25, 'a flame without animation writes none');
+  // c) materialized: the fields hold the frame's values; only rotate / scale curves need a copy to render
+  const g = cloneFlame(f);
+  M.applyFrame(g, 30);
+  ok(Math.abs(g.brightness - ref[29].brightness) < 1e-12 && Math.abs(g.layers[0].xforms[0].weight - ref[29].w1) < 1e-12, 'applyFrame sets the fields');
+  ok(M.renderFlame(g, 30) !== g && M.renderFlame(newFlame(), 1).layers.length === 1, 'renderFlame copies only for rotate / scale curves');
+  const nf = newFlame(); ok(M.renderFlame(nf, 5) === nf && !M.hasCurves(nf) && M.hasCurves(f), 'hasCurves / renderFlame of a still flame');
+  // d) recording keys (FrameControlsUtil.updateKeyFrame)
+  const h = newFlame();
+  let snap = M.snapshot(h);
+  h.brightness = 5; ok(M.record(h, snap, 1).length === 0 && !h.curves, 'an edit on frame 1 without a curve is just an edit');
+  snap = M.snapshot(h); h.brightness = 7;
+  const r1 = M.record(h, snap, 40);
+  ok(r1.length === 1 && h.curves.brightness.enabled && h.curves.brightness.x.join() === '1,40' && h.curves.brightness.y.join() === '5,7', 'an edit on frame 40 keys frame 1 (old value) and 40');
+  snap = M.snapshot(h); h.brightness = 8; M.record(h, snap, 40);
+  ok(h.curves.brightness.x.join() === '1,40' && h.curves.brightness.y[1] === 8, 'a second edit updates the key');
+  snap = M.snapshot(h); h.brightness = 4; M.record(h, snap, 1);
+  ok(h.curves.brightness.y[0] === 4, 'an edit on frame 1 updates the curve\'s first key');
+  const xf0 = h.layers[0].xforms[0] || (h.layers[0].xforms[0] = { weight: 0.5, color: 0, colorSymmetry: 0, opacity: 1, material: 0, materialSpeed: 0, coefs: [1, 0, 0, 1, 0, 0], post: [1, 0, 0, 1, 0, 0], yz: [1, 0, 0, 1, 0, 0], yzPost: [1, 0, 0, 1, 0, 0], zx: [1, 0, 0, 1, 0, 0], zxPost: [1, 0, 0, 1, 0, 0], variations: [{ name: 'julia', amount: 1, params: {} }], extra: {} });
+  snap = M.snapshot(h); xf0.coefs[4] = 0.25; xf0.variations[0].amount = 0.5; M.record(h, snap, 20);
+  ok(xf0.curves.xyCoeff20.x.join() === '1,20' && xf0.curves.xyCoeff20.y[1] === 0.25 && xf0.variations[0].curves.amount.y.join() === '1,0.5', 'transform and variation edits are keyed');
+  M.applyFrame(h, 10);
+  ok(h.brightness > 4 && h.brightness < 8, 'between keys the value is interpolated');
+  ok(M.nextKeyFrame(h, 1, true) === 20 && M.nextKeyFrame(h, 20, true) === 40 && M.nextKeyFrame(h, 40, false) === 20 && M.hasKeyAt(h, 40), 'next / previous key');
+  ok(M.deleteKeysAt(h, 40) === 1 && h.curves.brightness.x.join() === '1', 'deleting the keys at a frame');
+  const nc = M.newCurve([1, 50], [0, 1]); M.setKey(nc, 25, 3); M.moveKey(nc, 1, 60, 2);
+  ok(nc.x.join() === '1,49,50' && nc.y.join() === '0,2,1', 'keys stay in frame order');
+}
+
 console.log(`${checks - fails}/${checks} checks passed`);
 process.exit(fails ? 1 : 0);

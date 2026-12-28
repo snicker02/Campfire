@@ -33,7 +33,7 @@ function skSave(canvas, o, base) {
 // cards, symmetry, effects…) are one item each, so a choice never shows without the fields it needs; so is each row of
 // buttons. Headings and notes go with the items under or above them.
 const BLOCKS = { layerProps: '', xfList: 'Transform list', xfProps: 'Transform settings', affine: 'Affine numbers', gridBox: 'Editing grid',
-  varList: 'Variations', xaosGrid: 'Xaos table', solidProps: 'Solid settings', symProps: 'Symmetry settings', confProps: 'Conformal settings', fxProps: 'Effects settings',
+  varList: 'Variations', xaosGrid: 'Xaos table', animList: 'Motion curves', animCurve: 'Curve editor', solidProps: 'Solid settings', symProps: 'Symmetry settings', confProps: 'Conformal settings', fxProps: 'Effects settings',
   flameList: '', rbStatus: '', batchGrid: '', gradList: '', palStrip: 'Gradient strip', palIris: 'Iris gradients', rProg: '', rResult: '', devNote: '', camHint: '', varCount: '', varTarget: '' };
 const GOES_WITH = { layerProps: 'selLayer', flameList: 'b.flame.bOpen', rbStatus: 'b.flame.bBatch', batchGrid: 'b.flame.bBatch', gradList: 'b.palette.bPalReverse', rProg: 'b.render.bRender',
   rResult: 'b.render.bRender', devNote: 'selDevice', camHint: 'b.camera.bFit2', varCount: 'varList', varTarget: 'varList' };
@@ -85,7 +85,7 @@ function start() {
   // long labels get a full-width field
   document.querySelectorAll('#panel label, #panelL label').forEach((l) => { if (l.textContent.trim().length > 14) { l.dataset.wide = ''; const r = l.closest('.row'); if (r) r.dataset.wide = ''; } });
   const ICONS = { flame: 'preset', xforms: 'shape', vars: 'sparkle', xaos: 'layers', camera: 'camera', solid: 'shape', color: 'color',
-    symmetry: 'detail', conformal: 'warp', effects: 'light', palette: 'color', render: 'render' };
+    symmetry: 'detail', conformal: 'warp', effects: 'light', palette: 'color', render: 'render', anim: 'anim' };
   const sections = [...document.querySelectorAll('#panel > .sec, #panelL > .sec')].map((s) => ({
     id: 'cf-' + s.dataset.sec, title: s.querySelector(':scope > h2').textContent, icon: ICONS[s.dataset.sec] || 'dot', el: s
   }));
@@ -123,7 +123,7 @@ function start() {
     onChange: () => setTimeout(() => C.relayout(), 0)
   };
   const kit = window.SnickerKit.create({
-    app: 'Campfire', version: '0.13.1', levels,
+    app: 'Campfire', version: '0.14.0', levels,
     viewer: $('viewbox'),
     sections,
     presets: false,
@@ -143,7 +143,7 @@ function start() {
         catch (e) { kit.toast('Export failed: ' + e.message); }
       }
     },
-    keys: [['Drag', 'Pan'], ['Wheel / pinch', 'Zoom'], ['Two fingers', 'Pan'], ['T / double-tap', 'Triangles'], ['G', 'Grid'], ['R', 'Random flame'], ['Ctrl+Z / Ctrl+Shift+Z', 'Undo / redo']],
+    keys: [['Drag', 'Pan'], ['Wheel / pinch', 'Zoom'], ['Two fingers', 'Pan'], ['T / double-tap', 'Triangles'], ['G', 'Grid'], ['R', 'Random flame'], [', / .', 'Animation: frame back / on'], ['Ctrl+Z / Ctrl+Shift+Z', 'Undo / redo']],
     about: 'Campfire is a browser flame fractal editor. Its renderer and variations are ported from JWildfire by Andreas Maschke and its contributors, and it reads and writes JWildfire, Apophysis and flam3 .flame files. Campfire is an independent project, not affiliated with or endorsed by the JWildfire project; variation code keeps JWildfire\'s LGPL 2.1 licence and author credits. Export renders the final image at the chosen size with the Render section\'s quality. Created with help from Claude AI.'
   });
   window.__kit = kit;
@@ -152,5 +152,6 @@ function start() {
   new ResizeObserver(() => C.relayout()).observe($('viewbox'));
   C.relayout();
   kit.syncHistory();
+  C.animAllowed();   // the Animation section: desktop only
 }
 (function wait(n) { if (window.campfireKit || n > 400) start(); else setTimeout(() => wait(n + 1), 25); })(0);
