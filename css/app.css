@@ -343,3 +343,32 @@ body.sk-simple #toast, body.sk-mysetup #toast, body.sk-simple .sk-toast, body.sk
   body.sk-simple .cf-bar, body.sk-mysetup .cf-bar { overflow-x: auto; scrollbar-width: none; }
   .mg p { display: none; } .mg-bar { padding: 4px 8px 4px 14px; }
 }
+
+/* Animation section (ui/animpanel.js) */
+.anframerow input[type=range] { flex: 1; }
+.anframerow .anframe { width: 64px; flex: none; }
+.anframe.onkey { border-color: #ff8a3d; color: #ffd28a; }
+.antransport button { min-width: 38px; }
+.antransport button.on { background: #5a2a12; border-color: #ff8a3d; }
+.anhint { margin: 2px 0 6px; }
+.anlist { position: relative; max-height: 190px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; margin: 6px 0; }
+.anlist .anempty { padding: 8px; }
+.anitem { display: grid; grid-template-columns: auto 1fr auto auto; grid-template-areas: "cb name keys del" "cb where keys del"; align-items: center; column-gap: 6px; padding: 4px 6px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.anitem:last-child { border-bottom: 0; }
+.anitem:hover { background: var(--bg3); }
+.anitem.on { background: #2a1d17; box-shadow: inset 3px 0 0 #ff8a3d; }
+.anitem.off .anname { color: var(--mut); text-decoration: line-through; }
+.anitem input[type=checkbox] { grid-area: cb; margin: 0; }
+.anitem .anname { grid-area: name; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.anitem .anwhere { grid-area: where; color: var(--mut); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.anitem .ankeys { grid-area: keys; color: var(--mut); font-size: 11px; }
+.anitem .andel { grid-area: del; padding: 1px 6px; font-size: 11px; }
+.anedit { margin: 6px 0; }
+.anedit .antitle { font-size: 12px; color: var(--mut); margin: 2px 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ancanvas { display: block; width: 100%; height: 160px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; cursor: crosshair; touch-action: none; }
+.ancanvas:focus { outline: 1px solid #ff8a3d; }
+.ankey { display: flex; align-items: center; gap: 5px; margin: 5px 0; flex-wrap: wrap; }
+.ankey input[type=number] { width: 70px; }
+.ankey select { flex: 1; min-width: 80px; }
+.ankey button { padding: 3px 8px; font-size: 12px; }
+.addcurve select { flex: 1; min-width: 0; }

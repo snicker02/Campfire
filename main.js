@@ -25,8 +25,12 @@ import { COLOR_TYPES } from './engine/colortypes.js';
 import { Overlay } from './ui/overlay.js';
 import { openVarRef } from './ui/varref.js';
 import { GRID_TYPES, GRID_DEFAULTS, GRID_USES } from './ui/grid.js';
+import { applyFrame, renderFlame, frameFlame, snapshot, record, deleteKeysAt, DEFAULT_FRAME_COUNT } from './engine/motion.js';
+import { AnimPanel } from './ui/animpanel.js';
+import { pickEncoder, VideoWriter, videoBitrate, canEncodeVideo } from './engine/video/video.js';
+import { ZipWriter } from './engine/video/zip.js';
 
-const VERSION = '0.13.1';
+const VERSION = '0.14.0';
 const LS_LAST = 'campfire.last';
 const VIEW_KEYS = ['centreX', 'centreY', 'pixelsPerUnit', 'camZoom', 'camRoll', 'camPitch', 'camYaw', 'camBank', 'camPerspective'];
 const $ = (id) => document.getElementById(id);
@@ -46,7 +50,9 @@ const app = {
   history: [], hpos: -1,
   palBase: null, palAdj: { shift: 0, hue: 0, sat: 0, bri: 0 },
   previewQ: 50, previewRes: 1,
+  frame: 1,                    // the animation's current frame (engine/motion.js: the flame's fields hold its values)
 };
+let anim = null;              // the Animation section (ui/animpanel.js)
 // the editing grid over the render (ui/grid.js): an editor setting, kept in the browser, not in the flame
 const LS_GRID = 'campfire.grid';
 app.grid = { ...GRID_DEFAULTS };
@@ -83,8 +89,10 @@ const previewOpts = {
     if (!imgData || imgData.width !== w || imgData.height !== h) imgData = new ImageData(w, h);
     imgData.data.set(rgba);
     g2d.putImageData(imgData, 0, 0);
+    app.imageAt = performance.now();   // (the animation's Play waits for each frame to show)
   },
   onProgress: (p) => {
+    app.previewDensity = p.density;
     $('stDensity').textContent = `density ${p.density.toFixed(1)} / ${p.target}${p.done ? ' ✓' : ''}`;
     $('stRate').textContent = p.rate ? `${(p.rate / 1e6).toFixed(1)} M it/s` : '';
   },
@@ -120,7 +128,7 @@ function startPreview(w, h, q) {
     const sup = gpuSupport();
     if (sup.ok) {
       if (!gpuPreview) gpuPreview = new GPURenderer({ ...previewOpts, walkers: 256, onContext: previewContext });
-      if (gpuPreview.start(app.flame, w, h, q)) {
+      if (gpuPreview.start(renderSrc(), w, h, q)) {
         cpuPreview.stop();
         preview = gpuPreview;
         setDeviceStatus('gpu');
@@ -131,7 +139,7 @@ function startPreview(w, h, q) {
   } else setDeviceStatus('cpu');
   if (gpuPreview) gpuPreview.stop();
   preview = cpuPreview;
-  cpuPreview.start(app.flame, w, h, q, renderSize(false));
+  cpuPreview.start(renderSrc(), w, h, q, renderSize(false));
 }
 
 let stageW = 1, stageH = 1;
@@ -156,6 +164,7 @@ function restart(draft = false) {
     const go = () => {
       if (mutGrid && mutGrid.isOpen) return;   // the mutation grid has the workers; it restarts the preview when it closes
       const [w, h] = renderSize(draft);
+      app.startedAt = performance.now(); app.previewDensity = 0;
       startPreview(w, h, draft ? Math.min(10, app.previewQ) : app.previewQ);
       if (app.paused) setPaused(false);
     };
@@ -166,7 +175,7 @@ function restart(draft = false) {
     ensureFlameImages(fl).catch(() => false).then(any => { if (app.flame !== fl) return; if (any) buildVars(); go(); });
   });
 }
-function retone() { preview.retone(app.flame); }
+function retone() { preview.retone(renderSrc()); }
 
 function layout() {
   const box = $('viewbox');
@@ -191,6 +200,7 @@ function layout() {
 
 // ------------------------------------------------------------------ change plumbing
 function pushHistory() {
+  animRecord();
   const s = JSON.stringify(app.flame);
   if (app.history[app.hpos] === s) return;
   app.history = app.history.slice(0, app.hpos + 1);
@@ -232,6 +242,7 @@ app.select = (kind, i) => {
   if (app.sel.kind === kind && app.sel.i === i) return;
   app.sel = { kind, i };
   buildXforms(); buildVars(); overlay.draw();
+  if (anim) anim.buildAddList();
 };
 function saveGrid() { try { localStorage.setItem(LS_GRID, JSON.stringify(app.grid)); } catch (e) { } }
 app.toggleGrid = () => {
@@ -274,12 +285,16 @@ app.overlay = overlay; // for debugging and the tests
 function setFlame(f, { fit = false, keepSel = false } = {}) {
   if (gpuPreview && f !== app.flame) gpuPreview.retryGPU();   // a new flame may run on the GPU after resets
   app.flame = f;
+  app.frame = Math.max(1, Math.min(f.frameCount || DEFAULT_FRAME_COUNT, Math.round(f.frame) || 1));
   if (fit) fitView(f);
   if (!keepSel) { app.sel = { kind: 'x', i: 0 }; app.layerIdx = 0; }
   resetPalAdjust();
   afterLoad(true);
 }
 function afterLoad(push) {
+  // the animation: the flame's fields take its curves' values at the current frame
+  app.frame = Math.max(1, Math.min(app.flame.frameCount || DEFAULT_FRAME_COUNT, app.frame || 1));
+  animSync();
   // where this flame's view started, for Reset view
   app.view0 = Object.fromEntries(VIEW_KEYS.map((k) => [k, app.flame[k]]));
   app.viewMoved = app.shapeMoved = false;
@@ -1636,6 +1651,7 @@ $('selPrevRes').addEventListener('change', () => { app.previewRes = +$('selPrevR
 // the final image is the flame's size (setFlameSize: the viewer follows)
 function syncRenderSize() {
   $('rW').value = app.flame.width; $('rH').value = app.flame.height;
+  if (anim) anim.refreshSize();
   $('rQ').value = app.flame.sampleDensity;
   showPreset($('selSize'), app.flame);
 }
@@ -1682,7 +1698,7 @@ function startFinalRender(svg, size) {
     onImage: (rgba, iw, ih) => finishRender(rgba, iw, ih),
     onWarnings: (w) => showRenderWarnings(w),
   };
-  const fl = cloneFlame(app.flame);
+  const fl = renderFlame(cloneFlame(app.flame), app.frame);
   renderXml = flameToXML(app.flame, VERSION);
   const cpuFinal = () => {
     finalR = new Renderer({ workers, toneLive: false, postEvery: 1500, float32: rasterBytes > 64e6, memBudget: rasterBytes * 4 > budget ? 0 : budget, ...finalOpts });
@@ -1754,6 +1770,172 @@ function finishRender(rgba, w, h) {
   endRender();
 }
 
+// ------------------------------------------------------------------ animation (JWildfire's motion curves)
+// The flame's fields hold its curves' values at app.frame (engine/motion.js applyFrame); an edit on a frame is keyed
+// there (record, from pushHistory), as in JWildfire's editor. Desktop only: the Animation section is hidden on phones
+// and touch-only tablets (a flame's curves still apply there, at its own frame).
+let animSnap = null;
+function renderSrc() { return app.flame ? renderFlame(app.flame, app.frame) : app.flame; }
+function animSync() {
+  if (!app.flame) return;
+  applyFrame(app.flame, app.frame);
+  app.flame.frame = app.frame;
+  animSnap = snapshot(app.flame);
+}
+function animRecord() {
+  if (!app.flame) return;
+  if (animSnap && anim && anim.keying && app.animDesktop()) {
+    const ch = record(app.flame, animSnap, app.frame);
+    if (ch.length) {
+      anim.buildList();
+      if (!app.keyedOnce && app.frame > 1) { app.keyedOnce = true; toast(`Keyed on frame ${app.frame}: ${ch.map(c => c.t.name).slice(0, 3).join(', ')}${ch.length > 3 ? '…' : ''} (Animation section)`); }
+    }
+  }
+  animSnap = snapshot(app.flame);
+}
+function setFrame(n, quick = false) {
+  if (!app.flame) return;
+  n = Math.max(1, Math.min(app.flame.frameCount || DEFAULT_FRAME_COUNT, Math.round(n) || 1));
+  app.frame = n;
+  app.frameSetAt = performance.now();
+  animSync();
+  if (quick) { restart(true); overlay.draw(); if (anim) anim.refreshFrame(); return; }
+  buildAll(); overlay.draw(); restart(); saveSession();
+}
+const ANIM_MQ = window.matchMedia('(max-width: 760px), (max-height: 500px) and (orientation: landscape)');
+const TOUCH_ONLY = window.matchMedia('(hover: none) and (pointer: coarse)');
+app.animDesktop = () => !ANIM_MQ.matches && !TOUCH_ONLY.matches;
+function syncAnimAllowed() {
+  const ok = app.animDesktop();
+  if (!ok && anim) anim.stopPlay();
+  const sec = document.querySelector('.sec[data-sec="anim"]');
+  if (window.__kit && window.__kit.setSectionHidden) window.__kit.setSectionHidden('cf-anim', !ok);
+  else if (sec) sec.hidden = !ok;   // ui/tabs.js rebuilds its tabs when a section's hidden changes
+}
+for (const m of [ANIM_MQ, TOUCH_ONLY]) m.addEventListener('change', syncAnimAllowed);
+
+// rendering the animation: every frame a final render (GPU, or the CPU), into an MP4 / WebM (WebCodecs, engine/video)
+// or a .zip of PNGs
+let animJob = null;
+const stamp = (ext) => {
+  if (ext && window.SnickerUI && window.SnickerUI.fileName) return window.SnickerUI.fileName(ext);
+  const d = new Date(), p = (v) => String(v).padStart(2, '0');
+  return `Campfire ${p(d.getFullYear() % 100)}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${ext ? '.' + ext : ''}`;
+};
+function renderOne(job, fl, w, h, q) {
+  return new Promise((res, rej) => {
+    job.res = res; job.rej = rej; job.fl = fl; job.size = [w, h, q];
+    const opts = {
+      onProgress: (p) => { if (job.onFrac) job.onFrac(Math.min(1, p.density / p.target), !!p.gpu); },
+      onImage: (rgba) => { const r = job.res; job.res = null; if (r) r(new Uint8ClampedArray(rgba)); },
+      onWarnings: (wn) => showRenderWarnings(wn),
+    };
+    const cpu = () => {
+      if (!job.cpu) {
+        const os = Math.max(1, fl.spatialOversampling | 0), rasterBytes = w * h * os * os * 16, budget = Math.min(1.5e9, MEM * 0.3);
+        job.cpu = new Renderer({ workers: Math.max(1, Math.min(threadCount(), Math.floor(budget / (rasterBytes * 2.2)) - 1)), toneLive: false, postEvery: 1500, float32: rasterBytes > 64e6, memBudget: rasterBytes * 4 > budget ? 0 : budget, ...opts });
+      }
+      job.cpu.start(job.fl, w, h, q);
+    };
+    if (app.device === 'gpu' && !job.noGPU && gpuSupport().ok) {
+      if (!job.gpu) job.gpu = new GPURenderer({ ...opts, toneLive: false, walkers: 512, onContext: (state) => {
+        if (state === 'lost' || animJob !== job) return;
+        if (state === 'restored' && job.res && job.gpu.start(job.fl, ...job.size)) return;
+        job.noGPU = true; if (job.res) cpu();
+      } });
+      if (job.gpu.start(fl, w, h, q)) return;
+      job.gpuNote = job.gpu.lastError;
+    }
+    cpu();
+  });
+}
+async function renderAnimation(o) {
+  if (animJob || finalR || kitJob) { toast('A render is already running'); return; }
+  const f = app.flame, fps = f.fps || 25;
+  let w = f.width, h = f.height;
+  let writer = null, zip = null;
+  if (o.format === 'png') zip = new ZipWriter();
+  else {
+    w -= w % 2; h -= h % 2;   // H.264 / VP9 want even sizes
+    if (!canEncodeVideo()) { toast('This browser can\'t encode video (no WebCodecs). PNG frames work everywhere.'); return; }
+    const enc = await pickEncoder(o.format === 'webm' ? 1 : 0, w, h, fps, videoBitrate(w, h, fps, o.quality)).catch(() => null);
+    if (!enc) { toast(`This browser can't encode ${w} × ${h} video: try a smaller size, or PNG frames`); return; }
+    if (enc.kind !== o.format) toast(`No ${o.format.toUpperCase()} encoder in this browser: making ${enc.kind.toUpperCase()} instead`);
+    writer = new VideoWriter(enc, fps);
+  }
+  const job = animJob = { cancelled: false };
+  anim.rendering(true);
+  preview.stop();
+  let released = false;
+  if (preview === cpuPreview) { cpuPreview.release(); released = true; }
+  const cv = el('canvas', { width: w, height: h }), g = cv.getContext('2d');
+  const total = o.to - o.from + 1, t0 = performance.now();
+  const base = (f.name || 'campfire').replace(/[^\w\-.]+/g, '_');
+  try {
+    await ensureFlameImages(f).catch(() => false);
+    for (let fr = o.from; fr <= o.to; fr++) {
+      if (job.cancelled) throw new Error('cancelled');
+      const k = fr - o.from;
+      job.onFrac = (frac, gpu) => {
+        const done = (k + frac) / total, el2 = (performance.now() - t0) / 1000, eta = done > 0.01 ? el2 * (1 - done) / done : 0;
+        anim.progress(done, `Frame ${fr} of ${o.from}–${o.to}  ·  ${gpu ? 'GPU' : 'CPU'}  ·  ${(done * 100).toFixed(1)}%${eta ? '  ·  ~' + (eta > 90 ? Math.ceil(eta / 60) + ' min' : Math.ceil(eta) + ' s') + ' left' : ''}`);
+      };
+      const rgba = await renderOne(job, frameFlame(f, fr), w, h, o.q);
+      if (job.cancelled) throw new Error('cancelled');
+      g.putImageData(new ImageData(rgba, w, h), 0, 0);
+      if (zip) {
+        const b = await new Promise((r) => cv.toBlob(r, 'image/png'));
+        zip.add(`${base}_${String(fr).padStart(4, '0')}.png`, new Uint8Array(await b.arrayBuffer()));
+      } else await writer.add(cv);
+    }
+    anim.progress(1, zip ? 'Packing the frames…' : 'Finishing the video…');
+    const blob = zip ? zip.blob() : await writer.finish();
+    const ext = zip ? 'zip' : writer.kind;
+    // snicker-ui.js renames a video download to "Campfire YYMMDDHHmm.mp4" itself; the .zip gets that name here
+    download(zip ? stamp('zip') : (window.SnickerUI ? 'campfire' : stamp('')) + '.' + ext, blob);
+    toast(`Animation saved: ${total} frames, ${(blob.size / 1e6).toFixed(1)} MB${job.gpuNote ? ' (CPU: ' + job.gpuNote + ')' : ''}`);
+  } catch (e) {
+    if (writer) writer.abort();
+    toast(e.message === 'cancelled' ? 'Animation render cancelled' : 'Animation render failed: ' + e.message);
+  } finally {
+    if (job.gpu) job.gpu.destroy();
+    if (job.cpu) job.cpu.destroy();
+    animJob = null;
+    anim.rendering(false);
+    if (released) restart(); else if (!app.paused) preview.resume();
+  }
+}
+function cancelAnimation() {
+  const job = animJob; if (!job) return;
+  job.cancelled = true;
+  if (job.gpu) job.gpu.stop();
+  if (job.cpu) job.cpu.stop();
+  if (job.rej) { const r = job.rej; job.rej = null; job.res = null; r(new Error('cancelled')); }
+}
+anim = new AnimPanel($('animProps'), {
+  flame: () => app.flame,
+  frame: () => app.frame,
+  size: () => app.flame ? [app.flame.width, app.flame.height] : [0, 0],
+  setFrame,
+  curvesChanged: (final) => {
+    animSync();
+    if (final) { buildAll(); overlay.draw(); restart(); pushHistory(); }
+    else { restart(true); overlay.draw(); }
+  },
+  flameChanged: () => { app.frame = Math.min(app.frame, app.flame.frameCount || DEFAULT_FRAME_COUNT); animSync(); restart(); pushHistory(); },
+  deleteKeysHere: () => {
+    const n = deleteKeysAt(app.flame, app.frame);
+    toast(n ? `Deleted ${n} key${n > 1 ? 's' : ''} on frame ${app.frame}` : `No keys on frame ${app.frame}`);
+    if (n) { animSync(); buildAll(); overlay.draw(); restart(); pushHistory(); }
+  },
+  selection: () => ({ layer: app.layer(), li: app.layerIdx, xf: app.curXf(), xfLabel: (app.sel.kind === 'f' ? 'Final ' : 'Transform ') + (app.sel.i + 1) }),
+  render: (o) => renderAnimation(o),
+  // the preview has drawn this frame (started after the frame was set, and painted since)
+  painted: () => app.startedAt > app.frameSetAt && app.imageAt > app.startedAt && app.previewDensity > 0,
+  cancelRender: cancelAnimation,
+});
+syncAnimAllowed();
+
 // ------------------------------------------------------------------ misc UI
 function setPaused(p) {
   app.paused = p;
@@ -1805,6 +1987,8 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'g' || e.key === 'G') app.toggleGrid();
   else if (e.key === 'r' || e.key === 'R') randomFlameAction();
   else if (e.key === 'f' || e.key === 'F') $('bFit').click();
+  // the animation (desktop): , / . a frame back / on
+  else if ((e.key === ',' || e.key === '.') && app.animDesktop() && !animJob) { if (anim) anim.stopPlay(); setFrame(app.frame + (e.key === '.' ? 1 : -1)); }
 });
 // drop .flame files onto the page
 window.addEventListener('dragover', (e) => { e.preventDefault(); });
@@ -1821,6 +2005,7 @@ window.addEventListener('drop', async (e) => {
 function buildAll() {
   buildFlamePanel(); buildXforms(); buildVars(); buildXaos(); buildCamera(); buildColoring(); buildExtPanels(); drawPalStrip(); syncRenderSize();
   for (const r of palRows) r.refresh();
+  if (anim) anim.refresh();
 }
 
 // ------------------------------------------------------------------ boot
@@ -1891,5 +2076,6 @@ window.campfireKit = {
   undo, redo,
   relayout: () => layout(),
   simple: { btn: simple.btn, strip: triStrip.strip, start: startCard, saving },
-  busy: () => !!(kitJob || finalR),
+  busy: () => !!(kitJob || finalR || animJob),
+  animAllowed: () => syncAnimAllowed(),
 };

@@ -1,0 +1,87 @@
+// Writes tests/motion/jwf_anim.flame and jwf_anim_frames.json with JWildfire itself (motion curves written by
+// JWFFlameWriter, values by AnimationService.evalMotionCurves). Compile against the JWildfire sources:
+//   javac -encoding ISO-8859-1 -sourcepath <jwildfire>/src -cp "<jwildfire>/lib/*" -d out Harness.java
+//   java -Djava.awt.headless=true -cp "out:<jwildfire>/lib/*:<jwildfire>/src" Harness [campfire-written.flame]
+// (with an argument it also reads that file back and prints its curves' values at frames 1, 13, 30, 47, 60)
+import org.jwildfire.create.tina.base.*;
+import org.jwildfire.create.tina.base.motion.MotionCurve;
+import org.jwildfire.create.tina.animate.AnimationService;
+import org.jwildfire.create.tina.io.JWFFlameWriter;
+import org.jwildfire.create.tina.io.JWFFlameReader;
+import org.jwildfire.create.tina.variation.*;
+import org.jwildfire.envelope.Envelope;
+import org.jwildfire.base.Prefs;
+import java.util.*;
+import java.nio.file.*;
+
+public class Harness {
+  static MotionCurve set(MotionCurve c, int[] x, double[] y, Envelope.Interpolation ip) {
+    c.setEnabled(true); c.setPoints(x, y); c.setInterpolation(ip); c.autoFitRange(); return c;
+  }
+  public static void main(String[] a) throws Exception {
+    Flame f = new Flame();
+    f.setFrameCount(60); f.setFps(30); f.setFrame(1);
+    f.setBrightness(4); f.setPixelsPerUnit(50);
+    Layer L = f.getFirstLayer();
+    XForm x1 = new XForm(); x1.setWeight(0.5); x1.setCoeff00(0.7); x1.setCoeff01(0.2); x1.setCoeff10(-0.3); x1.setCoeff11(0.6); x1.setCoeff20(0.1); x1.setCoeff21(-0.2);
+    VariationFunc jul = VariationFuncList.getVariationFuncInstance("julian", true);
+    Variation v1 = x1.addVariation(0.8, jul);
+    XForm x2 = new XForm(); x2.setWeight(0.3);
+    x2.addVariation(1.0, VariationFuncList.getVariationFuncInstance("spherical", true));
+    L.getXForms().add(x1); L.getXForms().add(x2);
+    // curves
+    set(AnimationService.getPropertyCurve(f, "brightness"), new int[]{1, 20, 60}, new double[]{2.0, 6.5, 3.0}, Envelope.Interpolation.SPLINE);
+    set(AnimationService.getPropertyCurve(f, "camRoll"), new int[]{1, 60}, new double[]{0, 90}, Envelope.Interpolation.LINEAR);
+    MotionCurve ppu = set(AnimationService.getPropertyCurve(f, "pixelsPerUnit"), new int[]{1, 30, 45, 60}, new double[]{40, 55, 52, 70}, Envelope.Interpolation.BEZIER);
+    MotionCurve par = new MotionCurve(); par.setEnabled(true); par.setPoints(new int[]{1, 60}, new double[]{0, 10}); par.setInterpolation(Envelope.Interpolation.LINEAR);
+    ppu.setParent(par);
+    set(AnimationService.getPropertyCurve(x1, "weight"), new int[]{1, 30, 60}, new double[]{0.5, 1.5, 0.5}, Envelope.Interpolation.SPLINE);
+    set(AnimationService.getPropertyCurve(x1, "xyRotate"), new int[]{1, 60}, new double[]{0, 360}, Envelope.Interpolation.LINEAR);
+    set(AnimationService.getPropertyCurve(x2, "xyScale"), new int[]{1, 30, 60}, new double[]{1, 0.6, 1}, Envelope.Interpolation.SPLINE);
+    set(AnimationService.getPropertyCurve(x2, "xyPostRotate"), new int[]{1, 60}, new double[]{0, -45}, Envelope.Interpolation.LINEAR);
+    set(AnimationService.getPropertyCurve(x1, "xyCoeff20"), new int[]{1, 25, 60}, new double[]{0.1, 0.4, -0.1}, Envelope.Interpolation.SPLINE);
+    set(AnimationService.getPropertyCurve(v1, "amount"), new int[]{1, 60}, new double[]{0.8, 0.2}, Envelope.Interpolation.LINEAR);
+    MotionCurve pc = v1.createMotionCurve("power");
+    set(pc, new int[]{1, 30, 60}, new double[]{2, 7, 3}, Envelope.Interpolation.SPLINE);
+    MotionCurve dc = v1.createMotionCurve("dist");
+    set(dc, new int[]{5, 40}, new double[]{1, -0.5}, Envelope.Interpolation.LINEAR);
+    set(AnimationService.getPropertyCurve(L, "density"), new int[]{1, 60}, new double[]{1, 0.5}, Envelope.Interpolation.LINEAR);
+    // a second layer so the layer curves are written
+    Layer L2 = new Layer(); L2.getXForms().add(new XForm()); L2.getXForms().get(0).addVariation(1.0, VariationFuncList.getVariationFuncInstance("linear3D", true)); f.getLayers().add(L2);
+    String xml = new JWFFlameWriter().getFlameXML(f);
+    Files.write(Paths.get("anim.flame"), xml.getBytes());
+    // evaluated values per frame
+    StringBuilder sb = new StringBuilder("[");
+    for (int fr = 1; fr <= 60; fr++) {
+      Flame g = AnimationService.evalMotionCurves(f.makeCopy(), fr);
+      XForm g1 = g.getFirstLayer().getXForms().get(0), g2 = g.getFirstLayer().getXForms().get(1);
+      if (fr > 1) sb.append(",\n");
+      sb.append("{\"frame\":").append(fr)
+        .append(",\"brightness\":").append(g.getBrightness()).append(",\"camRoll\":").append(g.getCamRoll()).append(",\"pixelsPerUnit\":").append(g.getPixelsPerUnit())
+        .append(",\"density\":").append(g.getFirstLayer().getDensity())
+        .append(",\"w1\":").append(g1.getWeight())
+        .append(",\"c1\":[").append(g1.getXYCoeff00()).append(',').append(g1.getXYCoeff01()).append(',').append(g1.getXYCoeff10()).append(',').append(g1.getXYCoeff11()).append(',').append(g1.getXYCoeff20()).append(',').append(g1.getXYCoeff21()).append(']')
+        .append(",\"c2\":[").append(g2.getXYCoeff00()).append(',').append(g2.getXYCoeff01()).append(',').append(g2.getXYCoeff10()).append(',').append(g2.getXYCoeff11()).append(',').append(g2.getXYCoeff20()).append(',').append(g2.getXYCoeff21()).append(']')
+        .append(",\"p2\":[").append(g2.getXYPostCoeff00()).append(',').append(g2.getXYPostCoeff01()).append(',').append(g2.getXYPostCoeff10()).append(',').append(g2.getXYPostCoeff11()).append(',').append(g2.getXYPostCoeff20()).append(',').append(g2.getXYPostCoeff21()).append(']')
+        .append(",\"amount\":").append(g1.getVariation(0).getAmount())
+        .append(",\"power\":").append(g1.getVariation(0).getFunc().getParameterValues()[0])
+        .append(",\"dist\":").append(g1.getVariation(0).getFunc().getParameterValues()[1]).append('}');
+    }
+    sb.append("]");
+    Files.write(Paths.get("frames.json"), sb.toString().getBytes());
+    // read back a file given as argument (Campfire's output) and print its curves' values at a few frames
+    if (a.length > 0) {
+      Flame r = new org.jwildfire.create.tina.io.FlameReader(Prefs.getPrefs()).readFlamesfromXML(new String(Files.readAllBytes(Paths.get(a[0])))).get(0);
+      StringBuilder rb = new StringBuilder();
+      for (int fr : new int[]{1, 13, 30, 47, 60}) {
+        Flame g = AnimationService.evalMotionCurves(r.makeCopy(), fr);
+        XForm g1 = g.getFirstLayer().getXForms().get(0), g2 = g.getFirstLayer().getXForms().get(1);
+        rb.append(fr).append(' ').append(g.getBrightness()).append(' ').append(g.getCamRoll()).append(' ').append(g.getPixelsPerUnit()).append(' ').append(g.getFirstLayer().getDensity())
+          .append(' ').append(g1.getWeight()).append(' ').append(g1.getXYCoeff00()).append(' ').append(g1.getXYCoeff20()).append(' ').append(g2.getXYCoeff00()).append(' ').append(g2.getXYPostCoeff00())
+          .append(' ').append(g1.getVariation(0).getAmount()).append(' ').append(g1.getVariation(0).getFunc().getParameterValues()[0]).append(' ').append(g1.getVariation(0).getFunc().getParameterValues()[1])
+          .append(" frames=").append(r.getFrameCount()).append(" fps=").append(r.getFps()).append('\n');
+      }
+      System.out.print(rb);
+    }
+  }
+}

@@ -6,6 +6,7 @@ import { newFlame, newLayer, newXForm, identity6, isIdentity, PALETTE_SIZE, exte
 import { POST_SYMMETRY_TYPES, POST_KINDS } from './postsym.js';
 import { hasVariation, resolveName, variationInfo, isKnownUnsupported, createVariation, isDynamicVariation, allParamNames, visibleParams } from './variations/registry.js';
 import { isImageRes } from './variations/images.js';
+import { FLAME_PROPS, LAYER_PROPS, xformCurveNames, takeCurves, curveAttrs, curvePrefix, varCurvePrefix, DEFAULT_FRAME_COUNT, DEFAULT_FPS } from './motion.js';
 
 const unesc = (s) => s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -220,6 +221,7 @@ function parseXForm(attrs, isFinal, warnings) {
       // a variation with a dynamic parameter list may have saved parameters that are hidden at its defaults
       if (isDynamicVariation(name)) for (const pn of allParamNames(name)) { const pk = raw + '_' + pn; if (!(pn in params) && attrs.has(pk)) { params[pn] = num(attrs.get(pk)); used.add(pk); } }
       const vr = { name, amount: num(val), params, priority: null };
+      Object.defineProperty(vr, 'raw', { value: raw, enumerable: false, writable: true });   // for its motion curves
       // text resources (formulas of the plot variations), hex-encoded UTF-8 as JWildfire writes them
       const resNames = resourceNames(name);
       if (resNames) {
@@ -240,6 +242,14 @@ function parseXForm(attrs, isFinal, warnings) {
   }
   for (const [k, val] of attrs) if (!used.has(k)) xf.extra[k] = val;
   if (!xf.unsupported.length) delete xf.unsupported;
+  // motion curves (engine/motion.js): the transform's ("weightCurve_…", "xyRotateCurve_…") and its variations'
+  // ("<variation>_amountCurve_…", "<variation>_<param>_…")
+  const xc = takeCurves(xf.extra, xformCurveNames());
+  if (xc) xf.curves = xc;
+  for (const v of xf.variations) {
+    const vc = takeCurves(xf.extra, ['amount', ...Object.keys(v.params)], (n) => varCurvePrefix(v.raw, n));
+    if (vc) v.curves = vc;
+  }
   return xf;
 }
 
@@ -303,6 +313,12 @@ function parseFlameAttrs(f, attrs) {
     f.extra[k] = val;
   }
   readSolidAttrs(f, attrs);
+  // the animation (JWildfire's frame, frame_count, fps) and the flame's motion curves
+  for (const [a, k] of [['frame', 'frame'], ['frame_count', 'frameCount'], ['fps', 'fps']]) {
+    if (a in f.extra) { const v = parseInt(f.extra[a], 10); if (v > 0) f[k] = v; delete f.extra[a]; }
+  }
+  const fc = takeCurves(f.extra, FLAME_PROPS.map(p => p[0]));
+  if (fc) f.curves = fc;
   if (!(f.spatialOversampling >= 1)) f.spatialOversampling = 1;
   if (f.spatialOversampling > 6) f.spatialOversampling = 6;
 }
@@ -324,6 +340,8 @@ export function parseFlames(xml) {
       if (la.has('visible')) layer.visible = parseInt(la.get('visible'), 10) === 1;
       if (la.has('name')) layer.name = la.get('name');
       for (const [k, v] of la) if (!['weight', 'density', 'visible', 'name'].includes(k)) layer.extra[k] = v;
+      const lc = takeCurves(layer.extra, LAYER_PROPS.map(p => p[0]));
+      if (lc) layer.curves = lc;
       fillLayer(layer, le.body, warnings);
       f.layers.push(layer);
     }
@@ -380,6 +398,7 @@ function xformXML(xf, tag, isFinal) {
     if (isDynamicVariation(v.name)) for (const p of visibleParams(v.name, v.params)) s += attr(raw + '_' + p.name, fmt(p.value));
     else for (const [pn, pv] of Object.entries(v.params || {})) s += attr(raw + '_' + pn, fmt(pv));
     if (v.priority !== null && v.priority !== undefined) s += attr(raw + '_fx_priority', String(v.priority));
+    for (const [n, c] of Object.entries(v.curves || {})) for (const [k, val] of curveAttrs(varCurvePrefix(raw, n), c)) s += attr(k, val);
     for (const [rn, rv] of Object.entries(v.res || {})) s += attr(raw + '_' + rn, isBinRes(v.name, rn) ? String(rv) : textToHex(rv));
   }
   for (const u of xf.unsupported || []) for (const [k, v] of Object.entries(u.attrs)) s += attr(k, v);
@@ -390,6 +409,7 @@ function xformXML(xf, tag, isFinal) {
   if (!isIdentity(xf.zx)) s += attr('zxCoefs', xf.zx.map(fmt).join(' '));
   if (!isIdentity(xf.zxPost)) s += attr('zxPost', xf.zxPost.map(fmt).join(' '));
   if (!isFinal && xf.modWeights && xf.modWeights.some(w => Math.abs(w - 1) > 1e-8)) s += attr('chaos', xf.modWeights.map(fmt).join(' '));
+  for (const [n, c] of Object.entries(xf.curves || {})) for (const [k, v] of curveAttrs(curvePrefix(n), c)) s += attr(k, v);
   for (const [k, v] of Object.entries(xf.extra || {})) s += attr(k, v);
   return s + '/>';
 }
@@ -425,12 +445,19 @@ function flameAttrsXML(f, appVersion) {
     s += attr(a, kind === 'e' ? v : kind === 'b' ? (v ? '1' : '0') : kind === 'i' ? String(v | 0) : fmt(v));
   }
   s += writeSolidAttrs(f, attr, fmt);
+  // the animation: written when the flame has one (motion curves or a frame count / rate of its own)
+  const curves = Object.entries(f.curves || {}).flatMap(([n, c]) => curveAttrs(curvePrefix(n), c));
+  const anim = curves.length || f.layers.some(L => L.curves && Object.keys(L.curves).length) || f.layers.some(L => [...L.xforms, ...L.finalXForms].some(x => (x.curves && Object.keys(x.curves).length) || x.variations.some(v => v.curves && Object.keys(v.curves).length)));
+  if (anim || (f.frameCount && f.frameCount !== DEFAULT_FRAME_COUNT) || (f.fps && f.fps !== DEFAULT_FPS) || (f.frame && f.frame !== 1)) {
+    s += attr('frame', String(f.frame || 1)) + attr('frame_count', String(f.frameCount || DEFAULT_FRAME_COUNT)) + attr('fps', String(f.fps || DEFAULT_FPS));
+  }
+  for (const [k, v] of curves) s += attr(k, v);
   for (const [k, v] of Object.entries(f.extra || {})) if (!s.includes(` ${k}="`) && !isSolidAttr(k)) s += attr(k, v);
   if (!('preserve_z' in (f.extra || {}))) s += attr('preserve_z', f.preserveZ ? '1' : '0');
   return s;
 }
 
-export function flameToXML(f, appVersion = '0.13.1') {
+export function flameToXML(f, appVersion = '0.14.0') {
   if (f.layers.length === 1) {
     const L = f.layers[0];
     let s = `<flame${flameAttrsXML(f, appVersion)}>\n`;
@@ -441,7 +468,8 @@ export function flameToXML(f, appVersion = '0.13.1') {
   }
   let s = `<jwf-flame${flameAttrsXML(f, appVersion)}>\n`;
   for (const L of f.layers) {
-    s += `  <layer${attr('weight', fmt(L.weight))}${attr('density', fmt(L.density))}${attr('visible', L.visible ? '1' : '0')}${L.name ? attr('name', L.name) : ''}>\n`;
+    const lc = Object.entries(L.curves || {}).flatMap(([n, c]) => curveAttrs(curvePrefix(n), c)).map(([k, v]) => attr(k, v)).join('');
+    s += `  <layer${attr('weight', fmt(L.weight))}${attr('density', fmt(L.density))}${attr('visible', L.visible ? '1' : '0')}${L.name ? attr('name', L.name) : ''}${lc}>\n`;
     for (const xf of L.xforms) s += '    ' + xformXML(xf, 'xform', false) + '\n';
     for (const xf of L.finalXForms) s += '    ' + xformXML(xf, 'finalxform', true) + '\n';
     s += '    ' + paletteXML(L.palette).replace(/\n/g, '\n    ') + '\n  </layer>\n';

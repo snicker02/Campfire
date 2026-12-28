@@ -64,6 +64,8 @@ export function newFlame() {
     postSymmetryType: 'NONE', postSymmetryOrder: 3, postSymmetryCentreX: 0, postSymmetryCentreY: 0, postSymmetryDistance: 1, postSymmetryRotation: 6,
     ...extensionDefaults(),
     preserveZ: false,
+    // the animation (JWildfire's frame, frame_count, fps; the motion curves are in engine/motion.js)
+    frame: 1, frameCount: 100, fps: 25,
     layers: [newLayer()],
     extra: {},
   };
